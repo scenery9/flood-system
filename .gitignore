@@ -15,3 +15,5 @@ docs/daily-updates.md
 docs/references.md
 docs/literature.md
 docs/report
+# Local JKR logger output
+logger/jkr_local.log

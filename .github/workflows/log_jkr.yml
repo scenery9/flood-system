@@ -6,9 +6,11 @@ name: Log JKR disaster incidents (bencana.jkr.gov.my)
 # (log_weather.yml) also forecasts the rain at these places, and the daily archive
 # job (archive_jps.yml) saves finished days to data/incidents/.
 # The portal is slow (up to about a minute per page), hence the long timeout.
+#
+# NOT SCHEDULED: the portal refuses connections from cloud servers (GitHub's runners and
+# Supabase both time out at the TCP handshake), so the hourly run is on a PC in Malaysia
+# instead (logger/run_jkr_local.ps1 + Windows Task Scheduler). Kept for manual runs.
 on:
-  schedule:
-    - cron: '27 * * * *'
   workflow_dispatch: {}
 
 permissions:

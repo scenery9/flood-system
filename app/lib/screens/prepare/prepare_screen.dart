@@ -344,8 +344,6 @@ class HouseholdSummaryCard extends StatelessWidget {
       if (p.babies > 0) context.tr('${p.babies} baby or toddler', '${p.babies} bayi', '${p.babies} 名婴幼儿'),
       if (p.children > 0) context.tr('${p.children} ${p.children == 1 ? 'child' : 'children'}', '${p.children} kanak-kanak', '${p.children} 名儿童'),
       if (p.mobility > 0) context.tr('${p.mobility} with wheelchair or walking aid', '${p.mobility} dengan kerusi roda atau alat bantu jalan', '${p.mobility} 人使用轮椅或助行器'),
-      if (p.dailyMedicine) context.tr('daily medicine', 'ubat harian', '每日服药'),
-      if (p.powerMachine) context.tr('oxygen or machine', 'oksigen atau mesin', '氧气机或医疗设备'),
       if (p.pets > 0) context.tr('${p.pets} ${p.pets == 1 ? 'pet' : 'pets'}', '${p.pets} haiwan peliharaan', '${p.pets} 只宠物'),
     ];
     return AppCard(

@@ -775,3 +775,28 @@ Run as before: `dart test` in `packages/flood_core`, `flutter test` in `app`,
 | TP102 | flood_core forecast_test | `next_1h` read, one hour after the reading; missing, broken or implausible ones dropped while the 3-hour forecast stays |
 | TP103 | flood_core forecast_test | "River rose 0.50 m in the last 9 hours" wording for the 6-36 h inputs |
 | TP104 | app round7_ui_test | next-hour line under the gauge and in Read aloud |
+
+## Round 11: Weather page with MET Malaysia rain radar (30 Nov 2026)
+
+- **App.** The Home shortcut *How the AI works* is replaced by **Weather**
+  (`app/lib/screens/home/weather_screen.dart`, `feature_grid.dart`). It shows MET Malaysia's
+  latest rain radar picture (`https://www.met.gov.my/data/radar_malaysia.gif`, `radar_peninsular.gif`,
+  `radar_east.gif`). It opens on the user's region (east of 107°E: Sabah & Sarawak, otherwise
+  Peninsular; all of Malaysia without a real location), switches between the three, and pinches to
+  zoom. Refresh adds a time to the address so the phone does not reuse its saved copy. If the picture
+  fails, it offers MET's own radar page. *How the AI works* stays in More and on the forecast
+  explanation page. No new packages.
+- **Why pictures, not map data.** MET publishes radar only as flat pictures with the map, colour key
+  and time drawn in (one frame, 826 x 640, about 140-230 KB). Its API (api.met.gov.my) and
+  api.data.gov.my have no radar. So the radar cannot be laid over the street map, and it is not a
+  model input.
+- **Limits.** The picture addresses are not a promised API and may change. MET's copyright notice
+  needs its written permission for commercial reuse; this project is non-commercial and credits
+  MET Malaysia on the page, and permission should be asked before any public release.
+
+### Round 11 test plans
+
+| Plan | File | What it checks |
+|---|---|---|
+| TP105 | app round7_ui_test | Home shortcut grid now includes Weather instead of How the AI works |
+| TP107 | app round7_ui_test | Weather opens on the user's region, switches region, shows the fallback offline; region chosen from location (KL, Kuching, Kota Kinabalu, refused) |

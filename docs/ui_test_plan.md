@@ -14,7 +14,7 @@ How to run:
     flutter pub get
     flutter test                                 # TP43, TP47-TP59, TP57b, TP61, TP62
 
-Test household used by the app tests: 4 people, someone 60+, daily medicine, lift
+Test household used by the app tests: 4 people, someone 60+, lift
 from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kasap
 (Alert), Kajang (Normal).
 
@@ -43,6 +43,7 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | TP60 | Forecast fields for translated AI text | flood_core/test/forecast_fields_test.dart | 2 | – |
 | TP61 | Read aloud for the AI forecast | app/test/ui_test.dart | 4 | M15 |
 | TP62 | Phone location with sample fallback | app/test/ui_test.dart | 3 | M16 |
+| TP107 | Weather: MET Malaysia rain radar | app/test/round7_ui_test.dart | 2 | M29, M30 |
 
 ## Cases
 
@@ -71,7 +72,7 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | 45.1 | Each level, no profile | Every level has items |
 | 45.2 | Household with every need | Ids unique, start with the level name |
 | 45.3 | No profile | No personal items, no reasons |
-| 45.4 | Daily medicine | Medicine items with "Because someone needs daily medicine" |
+| 45.4 | No profile, or any profile | Go-bag lists daily medicine for 7 days and the oxygen or machine battery |
 | 45.5 | No own transport | Driver items and "Leave early"; no "Move your vehicle" |
 | 45.6 | Own car | "Move your vehicle"; no driver items |
 | 45.7 | Older adult, child, mobility aid, pet | Each adds its items |
@@ -135,7 +136,7 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | ID | Steps | Expected |
 |---|---|---|
 | 53.1 | Open Prepare (area at Danger) | "When river is at Danger", "0 of 2 done" (3 safety cards not counted), household item listed |
-| 53.2 | Tap Alert | Alert list, "0 of 7 done", driver item |
+| 53.2 | Tap Alert | Alert list, "0 of 6 done", driver item |
 | 53.3 | Tick an item; Clear ticks > Clear | "1 of 2 done" and saved; asks first; back to 0 |
 | 53.4 | Home checklist card | Same progress; Open checklist goes to Prepare |
 
@@ -238,15 +239,15 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 ### TP78 Headcount
 | ID | Steps | Expected |
 |---|---|---|
-| 78.1 | Centres > Tell this centre we're coming > Not now > Adults + > Oxygen or machine on > Send | 4 people, 1 aged 60+, 1 adult, daily medicine and machine; "1 of 4 counted" before; sent to SK Buloh Kasap; Arrived; Remove asks first |
+| 78.1 | Centres > Tell this centre we're coming > Not now > Adults + > Oxygen or machine on > Send | 4 people, 1 aged 60+, 1 adult, machine (medicine starts off); "1 of 4 counted" before; sent to SK Buloh Kasap; Arrived; Remove asks first |
 | 78.2 | 2 people: +60+, +baby; then People − | Every group + stops at the total; lowering the total gives "1 of 1 counted" |
 
 ### TP79 Fewer things to type
 | ID | Steps | Expected |
 |---|---|---|
-| 79.1 | Household form: 2 people > Adults + > Babies + > Pets + > machine on > Save | "2 of 2 counted"; Children + off; saved 1 baby, 1 adult, 1 pet, machine |
+| 79.1 | Household form: 2 people > Adults + > Babies + > Pets + > Save | "2 of 2 counted"; Children + off; no medicine or machine switches; saved 1 baby, 1 adult, 1 pet |
 | 79.4 | Prepare at Danger | Three tinted safety cards with no tick box; Call 999 opens the phone app with 999 |
-| 79.5 | Prepare > Warning | Go-bag item shows "What to bring" including medicine for 7 days |
+| 79.5 | Prepare > Warning | Go-bag item shows "What to bring" including daily medicine for 7 days, if anyone takes it |
 | 79.2 | Emergency numbers > Choose from contacts | Number from the phone's contacts saved |
 | 79.3 | Add an area; Centres > River > star | Distances shown, nearest first; star saves the station |
 
@@ -264,6 +265,14 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | ID | Steps | Expected |
 |---|---|---|
 | 89.1 | Home forecast card | "Now 19.97 m → By (time) 20.04 m"; "Rising slowly (+7 cm)" with "2 cm above the Danger line" smaller on the next line; Read aloud says the same |
+
+### TP107 Weather: MET Malaysia rain radar
+| ID | Steps | Expected |
+|---|---|---|
+| 107.1 | Home > Weather (location in the Peninsula) | Weather page opens on Peninsular |
+| 107.2 | Tap Sabah & Sarawak | The Sabah & Sarawak radar picture is asked for; zoom starts fresh |
+| 107.3 | No internet | "Radar not available" with an Open MET Malaysia button |
+| 107.4 | Region from location | KL: Peninsular; Kuching or Kota Kinabalu: Sabah & Sarawak; no location or refused: Malaysia |
 
 ## Manual checks on a real phone
 
@@ -297,3 +306,5 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | M26 | Fresh install > Allow location > "Only this time"; close the app fully; reopen | Only Android's pop-up shows again (no FloodReady screen) | |
 | M27 | Fresh install > "Don't allow" twice on Android's pop-up; reopen | No pop-up; Centres button opens the app's permission page | |
 | M28 | Allow with "Approximate" (Android 12+) | App still works; nearest station from the rough position | |
+| M29 | Home > Weather; pinch, drag, switch region, tap Refresh | Radar picture loads with MET's time on it; zoom and drag work; Refresh shows the newest time | |
+| M30 | Largest text size > Home > Weather | Region buttons stay readable; picture still fits on screen | |

@@ -81,9 +81,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
           adults: p.adults,
           elderly: p.elderly,
           mobility: p.mobility,
-          pets: p.pets,
-          dailyMedicine: p.dailyMedicine,
-          powerMachine: p.powerMachine);
+          pets: p.pets); // medicine and machine: the household form no longer asks, so they start off here
       _needs = {if (p.mobility > 0) SpecialNeed.wheelchair};
     }
     _fit();

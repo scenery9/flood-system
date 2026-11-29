@@ -43,29 +43,54 @@ class ForecastGauge extends StatelessWidget {
           ),
         ]),
       ),
-      const SizedBox(height: 8),
-      Text(changeParts(context, status, f).$1, key: const ValueKey('gauge-change'),
-          style: context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular)),
-      // Distance to the next line: smaller, on its own line.
-      if (changeParts(context, status, f).$2 case final line?)
-        Text(line, key: const ValueKey('gauge-line'),
-            style: context.text.bodyMedium!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
-      // The separate 1-hour model (t+1), when the forecast file has it.
-      if (f.nextHour case final n?) ...[
-        const SizedBox(height: 4),
-        Text(nextHourLine(context, n), key: const ValueKey('gauge-next-hour'),
-            style: context.text.bodyMedium!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
-      ],
+      const SizedBox(height: 10),
+      // The change and the distance to the next line, side by side (wraps on narrow screens).
+      Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text(changeParts(context, status, f).$1, key: const ValueKey('gauge-change'),
+            style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600, fontFeatures: AppText.tabular)),
+        if (changeParts(context, status, f).$2 case final line?)
+          Text(line, key: const ValueKey('gauge-line'),
+              style: context.text.bodyMedium!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
+      ]),
+      const SizedBox(height: 10),
+      // Two small facts side by side: the 1-hour model (t+1, when the file has it) and the likely range.
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (f.nextHour case final n?) ...[
+          Expanded(
+              child: _Fact(
+                  label: context.tr('In 1 hour (${_clock(context, n.validAt)})', 'Dalam 1 jam (${_clock(context, n.validAt)})', '1小时后（${_clock(context, n.validAt)}）'),
+                  value: context.tr('about ${metres(n.predictedLevelM)}', 'kira-kira ${metres(n.predictedLevelM)}', '约 ${metres(n.predictedLevelM)}'),
+                  valueKey: 'gauge-next-hour')),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+            child: _Fact(
+                label: context.tr('Likely range by $time', 'Julat mungkin menjelang $time', '到 $time 的可能范围'),
+                value: '${f.lowM.toStringAsFixed(2)} – ${metres(f.highM)}',
+                valueKey: 'gauge-range')),
+      ]),
     ]);
   }
 }
 
-/// "In 1 hour (11:30 AM): about 18.23 m (18.21-18.26 m)".
-String nextHourLine(BuildContext context, NextHourForecast n) {
-  final t = _clock(context, n.validAt);
-  final range = '${n.lowM.toStringAsFixed(2)}-${metres(n.highM)}';
-  return context.tr('In 1 hour ($t): about ${metres(n.predictedLevelM)} ($range)',
-      'Dalam 1 jam ($t): kira-kira ${metres(n.predictedLevelM)} ($range)', '1小时后（$t）：约 ${metres(n.predictedLevelM)}（$range）');
+/// A small label over a value, on a light grey ground.
+class _Fact extends StatelessWidget {
+  const _Fact({required this.label, required this.value, required this.valueKey});
+  final String label;
+  final String value;
+  final String valueKey;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(color: context.colors.divider.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(12)),
+        child: MergeSemantics(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: context.text.bodySmall!.copyWith(color: context.colors.textMuted)),
+            Text(value, key: ValueKey(valueKey), style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600, fontFeatures: AppText.tabular)),
+          ]),
+        ),
+      );
 }
 
 /// Clock time the forecast is for, e.g. "1:30 PM" (phone's 12/24-hour style).

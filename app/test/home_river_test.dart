@@ -12,6 +12,8 @@ import 'helpers.dart';
 /// The sample stations, plus Kg. Sg. Putat: a rain gauge and, at the same
 /// place, a river gauge at Warning; and Stor Bukit Baru, a rain gauge ~4.8 km away.
 class PutatRepository implements StationRepository {
+  PutatRepository({this.ago = const Duration(minutes: 10)});
+  final Duration ago;
   final _sample = SampleStationRepository();
   static final _putat = GeoPoint(2.25697, 102.272);
 
@@ -27,7 +29,7 @@ class PutatRepository implements StationRepository {
 
   @override
   Future<Map<String, StationReading>> getLatestReadings() async {
-    final now = DateTime.now().subtract(const Duration(minutes: 10));
+    final now = DateTime.now().subtract(ago);
     return {
       ...await _sample.getLatestReadings(),
       '0290491RF': StationReading.fromRaw(stationId: '0290491RF', time: now, rainfall: 0.5),
@@ -64,10 +66,17 @@ void main() {
       expect(app.controller.checklistLevel, RiskLevel.warning);
       expect(app.controller.alerts.now.any((a) => a.status.station.id == '0290491WL'), isTrue);
       // the AI forecast card is about that river
-      await reveal(tester, find.textContaining('AI forecast · Kg. Sg. Putat'));
-      expect(find.textContaining('AI forecast · Kg. Sg. Putat'), findsOneWidget);
+      await reveal(tester, find.byKey(const ValueKey('forecast-place')));
+      expect(tester.widget<Text>(find.byKey(const ValueKey('forecast-place'))).data, 'Kg. Sg. Putat');
     });
 
+    testWidgets('the "not updated" warning shows only once JPS is 2 hours late', (tester) async {
+      final banner = find.byKey(const ValueKey('amber-banner'));
+      await TestApp(followed: const ['0290491RF'], repository: PutatRepository(ago: const Duration(minutes: 90))).start(tester);
+      expect(banner, findsNothing);
+      await TestApp(followed: const ['0290491RF'], repository: PutatRepository(ago: const Duration(minutes: 130))).start(tester);
+      expect(find.descendant(of: banner, matching: find.textContaining('JPS portal has not updated since')), findsOneWidget);
+    });
   });
 
   group('TP100 Order of the saved areas', () {

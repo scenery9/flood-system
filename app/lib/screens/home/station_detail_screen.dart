@@ -131,8 +131,16 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
               _Line(context.tr('Rainfall', 'Hujan'), s.rainfall == null ? '—' : '${s.rainfall!.toStringAsFixed(1)} mm/h'),
               _Line(context.tr('Updated', 'Dikemas kini'), formatAge(context, s.age)),
               const SizedBox(height: 8),
-              Text(dataIssueText(context, s) ?? s.mainCause, key: const ValueKey('station-cause'), style: context.text.bodyMedium),
-              if (app.areaChanceFor(s) case final chance?) ...[const SizedBox(height: 12), AreaChanceLine(chance)],
+              // A data problem stays in normal text; the usual one-line reason is supporting text (grey).
+              Text(dataIssueText(context, s) ?? s.mainCause,
+                  key: const ValueKey('station-cause'),
+                  style: dataIssueText(context, s) == null ? context.text.bodyMedium!.copyWith(color: context.colors.textMuted) : context.text.bodyMedium),
+              if (app.areaChanceFor(s) case final chance?) ...[
+                const SizedBox(height: 16),
+                Divider(height: 1, color: context.colors.divider),
+                const SizedBox(height: 16),
+                AreaChanceBlock(chance),
+              ],
             ]),
           ),
         ),
@@ -203,13 +211,18 @@ class _Line extends StatelessWidget {
   final String label;
   final String value;
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(children: [
-          Expanded(child: Text(label, style: context.text.bodyLarge)),
-          Text(value, style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600, fontFeatures: AppText.tabular)),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    // Label quieter than the value, so the numbers stand out.
+    final l = Text(label, style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted));
+    final v = Text(value, style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600, fontFeatures: AppText.tabular));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      // Large text: label above value. Otherwise label left, value right.
+      child: largeText(context)
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [l, v])
+          : Row(children: [Expanded(child: l), const SizedBox(width: 12), Flexible(child: v)]),
+    );
+  }
 }
 
 /// What was picked on the level sheet.

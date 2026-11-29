@@ -113,6 +113,8 @@ class _AreaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    // Same river as the Home card: a nearby gauge when this one has no usable reading.
+    final g = AppScope.of(context).riverStatusFor(status);
     return Container(
       constraints: const BoxConstraints(minHeight: 64),
       padding: const EdgeInsets.only(right: 4),
@@ -146,7 +148,7 @@ class _AreaRow extends StatelessWidget {
                       Text('${status.station.district}, ${status.station.state}', style: context.text.bodyMedium),
                     ]),
                   ),
-                  RiskBadge(status.isActionable ? status.level : null),
+                  RiskBadge(g.isActionable ? g.level : null, label: g.isActionable ? null : dataIssueLabel(context, g)),
                 ]),
               ),
             ),

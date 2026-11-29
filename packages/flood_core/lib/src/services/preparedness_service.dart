@@ -56,7 +56,7 @@ class _Def {
   final bool bring;
 }
 
-enum _Reason { olderAdult, youngChild, mobilityAid, dailyMedicine, pet, noTransport, leaveEarly, powerMachine }
+enum _Reason { olderAdult, youngChild, mobilityAid, pet, noTransport, leaveEarly }
 
 const _en = AppLanguage.en;
 const _ms = AppLanguage.ms;
@@ -100,15 +100,6 @@ class PreparednessService {
       _ms: '999 untuk semua kecemasan. 994 Bomba. 991 Angkatan Pertahanan Awam (APM).',
       _zh: '所有紧急情况拨999。消防局994。民防部队（APM）991。',
     }),
-    _Def('normal.medicine', RiskLevel.normal, {
-      _en: 'Keep 7 days of medicine in the go-bag',
-      _ms: 'Simpan ubat untuk 7 hari dalam beg kecemasan',
-      _zh: '在紧急包里放7天的药物',
-    }, {
-      _en: 'Add a copy of the prescription. Keep medicine that needs cold in a cool box.',
-      _ms: 'Sertakan salinan preskripsi. Simpan ubat yang perlu sejuk dalam kotak sejuk.',
-      _zh: '附上处方副本。需要冷藏的药物放进冷藏盒。',
-    }, when: (p) => p.dailyMedicine, reason: _Reason.dailyMedicine),
     _Def('normal.driver', RiskLevel.normal, {
       _en: 'Agree who will drive you out',
       _ms: 'Tetapkan siapa yang akan membawa anda keluar',
@@ -165,15 +156,6 @@ class PreparednessService {
       _ms: 'Jika tiada sesiapa, rancang untuk menghubungi 999 awal, bukan pada saat akhir.',
       _zh: '如果没有人能载，请提早拨打999，不要等到最后一刻。',
     }, when: _needsHelp, reason: _Reason.noTransport),
-    _Def('alert.medicine', RiskLevel.alert, {
-      _en: 'Check the medicine is in the go-bag',
-      _ms: 'Pastikan ubat ada dalam beg kecemasan',
-      _zh: '确认药物已放进紧急包',
-    }, {
-      _en: 'Count the days left and refill now if it is low.',
-      _ms: 'Kira baki hari dan dapatkan bekalan baharu jika hampir habis.',
-      _zh: '数一数剩下几天的量，不足的话现在补充。',
-    }, when: (p) => p.dailyMedicine, reason: _Reason.dailyMedicine),
     _Def('alert.aids', RiskLevel.alert, {
       _en: 'Pack walking aid, glasses and hearing aid',
       _ms: 'Sediakan alat bantu jalan, cermin mata dan alat bantu dengar',
@@ -192,15 +174,6 @@ class PreparednessService {
       _ms: 'Pastikan ia muat dalam kereta yang akan membawa anda, dan siapa yang akan membantu mengangkatnya.',
       _zh: '确认能放进载您的车，并安排谁来帮忙抬。',
     }, when: (p) => p.mobilityAid, reason: _Reason.mobilityAid),
-    _Def('alert.machine', RiskLevel.alert, {
-      _en: 'Charge the spare battery for the oxygen or machine',
-      _ms: 'Cas bateri simpanan untuk oksigen atau mesin',
-      _zh: '为氧气机或医疗设备的备用电池充电',
-    }, {
-      _en: 'Power may be cut. Tell the relief centre you need power for it.',
-      _ms: 'Bekalan elektrik mungkin terputus. Beritahu pusat pemindahan anda perlukan elektrik untuknya.',
-      _zh: '可能会停电。告知疏散中心您需要为它供电。',
-    }, when: (p) => p.powerMachine, reason: _Reason.powerMachine),
     _Def('alert.updates', RiskLevel.alert, {
       _en: 'Listen for official updates',
       _ms: 'Dengar maklumat rasmi',
@@ -326,10 +299,11 @@ class PreparednessService {
       t('Torch with spare batteries', 'Lampu suluh dengan bateri ganti', '手电筒和备用电池'),
       t('Clothes for 3 days and a towel', 'Pakaian untuk 3 hari dan tuala', '3天的衣物和毛巾'),
       t('Toothbrush, soap and sanitary pads', 'Berus gigi, sabun dan tuala wanita', '牙刷、肥皂和卫生巾'),
-      if (p != null && p.dailyMedicine)
-        t('Medicine for 7 days and a copy of the prescription', 'Ubat untuk 7 hari dan salinan preskripsi', '7天的药物和处方副本'),
-      if (p != null && p.powerMachine)
-        t('Spare battery and charger for the oxygen or machine', 'Bateri simpanan dan pengecas untuk oksigen atau mesin', '氧气机或医疗设备的备用电池和充电器'),
+      // For everyone: the household form no longer asks about medicine or machines.
+      t('Daily medicine for 7 days and a copy of the prescription, if anyone takes it', 'Ubat harian untuk 7 hari dan salinan preskripsi, jika ada yang mengambilnya',
+          '如有人每日服药：7天的药物和处方副本'),
+      t('Spare battery and charger for any oxygen or medical machine', 'Bateri simpanan dan pengecas untuk oksigen atau mesin perubatan, jika ada',
+          '如有氧气机或医疗设备：备用电池和充电器'),
       if (p != null && p.youngChild)
         t('Milk, bottles and nappies for the baby', 'Susu, botol dan lampin untuk bayi', '婴儿的奶粉、奶瓶和尿布'),
       if (p != null && p.olderAdult)
@@ -343,11 +317,9 @@ class PreparednessService {
     _Reason.olderAdult: {_en: 'Because someone is 60 or older', _ms: 'Kerana ada yang berumur 60 tahun ke atas', _zh: '因为家中有60岁或以上的人'},
     _Reason.youngChild: {_en: 'Because there is a baby or young child', _ms: 'Kerana ada bayi atau kanak-kanak kecil', _zh: '因为家中有婴儿或幼儿'},
     _Reason.mobilityAid: {_en: 'Because someone uses a wheelchair or walking aid', _ms: 'Kerana ada yang menggunakan kerusi roda atau alat bantu jalan', _zh: '因为家中有人使用轮椅或助行器'},
-    _Reason.dailyMedicine: {_en: 'Because someone needs daily medicine', _ms: 'Kerana ada yang perlukan ubat harian', _zh: '因为家中有人需要每日用药'},
     _Reason.pet: {_en: 'Because you have a pet', _ms: 'Kerana anda ada haiwan peliharaan', _zh: '因为您有宠物'},
     _Reason.noTransport: {_en: 'Because you have no own transport', _ms: 'Kerana anda tiada kenderaan sendiri', _zh: '因为您没有自己的交通工具'},
     _Reason.leaveEarly: {_en: 'Because your household needs more time to leave', _ms: 'Kerana isi rumah anda perlukan lebih masa untuk keluar', _zh: '因为您的家庭需要更多时间撤离'},
-    _Reason.powerMachine: {_en: 'Because someone uses oxygen or a machine that needs power', _ms: 'Kerana ada yang menggunakan oksigen atau mesin yang perlukan elektrik', _zh: '因为家中有人使用需要供电的氧气机或医疗设备'},
   };
 
   static String _pick(Map<AppLanguage, String> m, AppLanguage l) => m[l] ?? m[_en]!;

@@ -128,7 +128,7 @@ class _HouseholdSetupScreenState extends State<HouseholdSetupScreen> {
           child: AppCard(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(context.tr('Pets and health', 'Haiwan peliharaan dan kesihatan', '宠物和健康'), style: context.text.titleMedium),
+              Text(context.tr('Pets', 'Haiwan peliharaan', '宠物'), style: context.text.titleMedium),
               CountStepper(
                 keyPrefix: 'pets',
                 label: context.tr('Pets', 'Haiwan peliharaan', '宠物'),
@@ -138,21 +138,6 @@ class _HouseholdSetupScreenState extends State<HouseholdSetupScreen> {
                 lessLabel: context.tr('Fewer', 'Kurang', '减少'),
                 moreLabel: context.tr('More', 'Lebih', '增加'),
                 onChanged: (n) => setState(() => _p = p.copyWith(pets: n)),
-              ),
-              Divider(height: 1, color: c.divider),
-              SwitchRow(
-                key: const ValueKey('hh-medicine'),
-                label: context.tr('Someone needs daily medicine', 'Ada yang perlukan ubat harian', '有人需要每日服药'),
-                value: p.dailyMedicine,
-                onChanged: (v) => setState(() => _p = p.copyWith(dailyMedicine: v)),
-              ),
-              Divider(height: 1, color: c.divider),
-              SwitchRow(
-                key: const ValueKey('hh-machine'),
-                label: context.tr('Someone uses oxygen or a machine that needs power', 'Ada yang menggunakan oksigen atau mesin yang perlukan elektrik',
-                        '有人使用需要供电的氧气机或医疗设备'),
-                value: p.powerMachine,
-                onChanged: (v) => setState(() => _p = p.copyWith(powerMachine: v)),
               ),
             ]),
           ),

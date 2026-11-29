@@ -1,6 +1,6 @@
 # FloodReady: explainable AI flood early-warning app
 
-FloodReady is a final-year project (FYP): a mobile app that helps households in **Selangor and
+FloodReady is a mobile app that helps households in **Selangor and
 Melaka, Malaysia** follow river levels near them, get flood alerts, prepare, and find a relief
 centre. It also predicts the river level 3 hours ahead with an AI model and **explains each
 forecast in plain words** (for example, "42 mm of rain in the last 3 hours raises the forecast").
@@ -32,10 +32,15 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
   and a read-aloud button. *Why does the AI say this?* lists the readings that pushed the
   forecast up or down the most.
 - A **High-risk stations** list, an alert banner, and a **Report flooding** button.
+- A shortcut grid: Relief centres, Alerts, My areas, Household, Emergency numbers and **Weather**.
+  *Weather* shows MET Malaysia's latest rain radar picture. It opens on the user's side of
+  Malaysia (Peninsular or Sabah & Sarawak, or all of Malaysia when the real location is unknown),
+  can be switched between the three, and pinched to zoom. It is for people to look at only; the
+  AI forecast does not use it.
 
 ### Prepare
-- A household profile (people by age group, older adults, daily medicine, oxygen or other
-  powered equipment, wheelchair, pets, transport). It can be locked behind the phone's
+- A household profile (people by age group, older adults, wheelchair, pets, transport).
+  It does not ask about medicine or oxygen; every go-bag list includes them instead. It can be locked behind the phone's
   fingerprint, face or PIN.
 - A checklist that changes with the current risk level, a go-bag list matched to the
   household, and safety cards with one-tap *Call 999*.
@@ -348,6 +353,7 @@ Retraining, then running the debug app on live data, step by step:
 | Data logger | Python, `requests`, pandas, run by GitHub Actions, started every 15 min by Supabase `pg_cron` |
 | CI | GitHub Actions: Dart, Flutter, Supabase SQL, Edge Function, ML and logger tests on every push |
 | Data source | JPS Selangor public API, JPS Melaka public pages, national JPS pages (publicinfobanjir.water.gov.my); each state has a first and a second source |
+| Weather | Open-Meteo and MET Malaysia (api.data.gov.my) rain forecast for the model; MET Malaysia rain radar pictures (`www.met.gov.my/data/radar_*.gif`) shown in the app's Weather page |
 
 ---
 

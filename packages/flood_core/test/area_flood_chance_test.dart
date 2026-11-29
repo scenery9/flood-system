@@ -59,6 +59,9 @@ void main() {
       expect(a.rivers.map((r) => r.gauge.station.id), ['HIGH', 'CALM']);
       expect(a.top.chance, 0.5);
       expect(a.top.distanceKm, closeTo(4.4, 0.1));
+      // the nearest river is shown first, the riskier one under it
+      expect(a.nearest.gauge.station.id, 'CALM');
+      expect(a.higher!.gauge.station.id, 'HIGH');
       expect(a.heavyRainNow, isTrue);
       expect(areaFloodChance(area, [area, far], t), isNull);
     });
@@ -68,6 +71,11 @@ void main() {
       final a = areaFloodChance(river('A', here, 15), [river('B', GeoPoint(3.02, 101.5), 16.3)], t)!;
       expect(a.top.gauge.station.id, 'B');
       expect(a.top.atDanger, isTrue);
+      expect(a.nearest.gauge.station.id, 'A'); // the area's own river
+      expect(a.higher!.gauge.station.id, 'B');
+      // no riskier river: nothing extra
+      final calm = areaFloodChance(river('A', here, 16.3), [river('B', GeoPoint(3.02, 101.5), 11)], t)!;
+      expect((calm.nearest.gauge.station.id, calm.higher), ('A', null));
     });
 
     test('percent text', () {

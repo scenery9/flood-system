@@ -116,6 +116,12 @@ class AreaFloodChance {
   final String from;
   final String to;
   RiverDangerChance get top => rivers.first;
+
+  /// The river shown first: the area's own, else the nearest, so it matches the place the user saved.
+  RiverDangerChance get nearest => rivers.reduce((a, b) => (b.distanceKm ?? 0) < (a.distanceKm ?? 0) ? b : a);
+
+  /// A riskier river nearby, shown under the nearest; null when the nearest is the riskiest.
+  RiverDangerChance? get higher => top.score > nearest.score ? top : null;
 }
 
 /// Null when no river gauge with JPS levels is near enough or none has enough history.

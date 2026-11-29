@@ -1,58 +1,65 @@
-import 'package:flood_core/flood_core.dart';
+﻿import 'package:flood_core/flood_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/common.dart' show largeText;
 import 'flood_chance_card.dart' show chanceBandColor;
 
 Color _colour(RiverDangerChance r) => r.atDanger ? chanceBandColor(null) : chanceBandColor(ChanceBand.fromChance(r.chance!));
 
 String _value(BuildContext c, RiverDangerChance r) => r.atDanger ? c.tr('Danger', 'Bahaya', '危险') : percentText(r.chance!);
 
-/// The big number in the forecast card's corner: "4%" over "flood chance · 24 h".
+/// The big number: "17%" over "flood chance" (the block's heading already says 24 hours).
 class AreaChanceStat extends StatelessWidget {
   const AreaChanceStat(this.a, {super.key});
   final AreaFloodChance a;
 
   @override
   Widget build(BuildContext context) {
-    final r = a.top;
+    final r = a.nearest;
     final colour = _colour(r);
-    final label = r.atDanger ? context.tr('river now', 'sungai kini', '河流现在') : context.tr('flood chance · 24 h', 'peluang banjir · 24 j', '水灾概率 · 24 小时');
+    final label = r.atDanger ? context.tr('river now', 'sungai kini', '河流现在') : context.tr('flood chance', 'peluang banjir', '水灾概率');
     return Semantics(
       key: const ValueKey('forecast-chance'),
       label: '${_value(context, r)} $label',
       excludeSemantics: true,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(color: colour.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-          Text(_value(context, r), style: TextStyle(fontSize: 22, height: 1.1, fontWeight: FontWeight.w800, color: colour, fontFeatures: AppText.tabular)),
-          Text(label, style: TextStyle(fontSize: 11, color: context.colors.textMuted)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(_value(context, r), style: TextStyle(fontSize: 26, height: 1.1, fontWeight: FontWeight.w800, color: colour, fontFeatures: AppText.tabular)),
+          Text(label, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
         ]),
       ),
     );
   }
 }
 
-/// What the number means, in one or two lines, and where it comes from; plus a
-/// flash-flood note when the rain near the area is heavy now.
-class AreaChanceLine extends StatelessWidget {
-  const AreaChanceLine(this.a, {super.key});
+/// The "Next 24 hours" block, on Home and the station page:
+///   heading
+///   [17%]  Chance the nearest river reaches Danger     <- number beside its meaning
+///   JALAN MERANTI · 8.1 km                              <- which river, full width
+///   From 132 past hours ...                             <- where the number comes from
+///   ↑ Higher nearby: Sg. Duyong · 7.1 km, 11%          <- only when another river is riskier
+class AreaChanceBlock extends StatelessWidget {
+  const AreaChanceBlock(this.a, {super.key});
   final AreaFloodChance a;
 
   @override
   Widget build(BuildContext context) {
-    final r = a.top;
+    final r = a.nearest;
+    final h = a.higher;
     final c = context.colors;
-    final name = r.gauge.station.name;
-    final km = r.distanceKm == null || r.distanceKm! < 0.1 ? '' : ' (${r.distanceKm!.toStringAsFixed(1)} km)';
-    final main = r.atDanger
-        ? context.tr('$name$km is at the JPS Danger level now. Follow JPS and NADMA instructions.',
-            '$name$km kini di paras Bahaya JPS. Ikut arahan JPS dan NADMA.', '$name$km 现已达到 JPS 危险水位。请遵从 JPS 和 NADMA 的指示。')
-        : context.tr('Chance a river near you reaches Danger in 24 hours: ${percentText(r.chance!)} ($name$km).',
-            'Peluang sungai berdekatan mencapai Bahaya dalam 24 jam: ${percentText(r.chance!)} ($name$km).',
-            '附近河流在 24 小时内达到危险水位的概率：${percentText(r.chance!)}（$name$km）。');
+    String kmOf(RiverDangerChance x) => x.distanceKm == null || x.distanceKm! < 0.1 ? '' : ' · ${x.distanceKm!.toStringAsFixed(1)} km';
+    final km = kmOf(r);
+    final main = Text(
+        r.atDanger
+            ? context.tr('The nearest river is at the JPS Danger level now. Follow JPS and NADMA instructions.',
+                'Sungai terdekat kini di paras Bahaya JPS. Ikut arahan JPS dan NADMA.', '最近的河流现已达到 JPS 危险水位。请遵从 JPS 和 NADMA 的指示。')
+            : context.tr('Chance the nearest river reaches Danger in 24 hours', 'Peluang sungai terdekat mencapai Bahaya dalam 24 jam',
+                '最近的河流在 24 小时内达到危险水位的概率'),
+        style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600));
     final source = r.atDanger
         ? null
         : r.ownHistory
@@ -63,11 +70,42 @@ class AreaChanceLine extends StatelessWidget {
                 'Daripada ${r.hours} jam lepas sungai-sungai pada paras yang sama, ${a.from} hingga ${a.to}.',
                 '依据各河流在相近水位的 ${r.hours} 个历史小时（${a.from} 至 ${a.to}）。');
     return Column(key: const ValueKey('area-chance'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(main, style: context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular)),
-      if (source != null) Text(source, style: context.text.bodySmall!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
+      Semantics(header: true, child: Text(context.tr('Next 24 hours', '24 jam akan datang', '未来 24 小时'), style: context.text.labelMedium)),
+      const SizedBox(height: 8),
+      // Large text: the number above the words, so neither is squeezed.
+      if (largeText(context))
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [AreaChanceStat(a), const SizedBox(height: 8), main])
+      else
+        Row(children: [AreaChanceStat(a), const SizedBox(width: 12), Expanded(child: main)]),
+      const SizedBox(height: 10),
+      Text('${r.gauge.station.name}$km', style: context.text.bodyMedium!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
+      if (source != null) ...[
+        const SizedBox(height: 2),
+        Text(source, style: context.text.bodySmall!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
+      ],
+      // A riskier river nearby, so a storm upstream is not hidden behind a calm nearest river.
+      if (h != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.arrow_upward_rounded, size: 18, color: _colour(h)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                  key: const ValueKey('higher-river'),
+                  h.atDanger
+                      ? context.tr('${h.gauge.station.name}${kmOf(h)} is at Danger now', '${h.gauge.station.name}${kmOf(h)} di paras Bahaya kini',
+                          '${h.gauge.station.name}${kmOf(h)} 现已达到危险水位')
+                      : context.tr('Higher nearby: ${h.gauge.station.name}${kmOf(h)}, ${_value(context, h)}',
+                          'Lebih tinggi berdekatan: ${h.gauge.station.name}${kmOf(h)}, ${_value(context, h)}',
+                          '附近较高：${h.gauge.station.name}${kmOf(h)}，${_value(context, h)}'),
+                  style: context.text.bodyMedium!.copyWith(fontWeight: FontWeight.w600, fontFeatures: AppText.tabular)),
+            ),
+          ]),
+        ),
       if (a.heavyRainNow)
         Padding(
-          padding: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.only(top: 8),
           child: Row(children: [
             Icon(Icons.thunderstorm_outlined, size: 18, color: RiskStyle.of(RiskLevel.warning).onTint),
             const SizedBox(width: 6),

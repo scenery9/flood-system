@@ -75,11 +75,12 @@ void main() {
       expect(ids(RiskLevel.normal, null), isNot(contains('normal.medicine')));
     });
 
-    test('daily medicine adds medicine items with a reason', () {
-      const p = HouseholdProfile(dailyMedicine: true);
-      final item = svc.checklist(RiskLevel.normal, p).firstWhere((i) => i.id == 'normal.medicine');
-      expect(item.reason, 'Because someone needs daily medicine');
-      expect(ids(RiskLevel.alert, p), contains('alert.medicine'));
+    test('medicine and oxygen are in every go-bag; the form no longer asks', () {
+      for (final p in [null, const HouseholdProfile()]) {
+        final bag = svc.checklist(RiskLevel.normal, p).firstWhere((i) => i.id == 'normal.gobag').bring;
+        expect(bag, contains('Daily medicine for 7 days and a copy of the prescription, if anyone takes it'));
+        expect(bag, contains('Spare battery and charger for any oxygen or medical machine'));
+      }
     });
 
     test('no own transport: driver items and leave early; no "move vehicle"', () {

@@ -7,6 +7,7 @@ import '../more/info_screens.dart';
 import '../more/saved_areas_screen.dart';
 import '../prepare/household_screen.dart';
 import 'alerts_screen.dart';
+import 'weather_screen.dart';
 
 /// Home's shortcut grid: the app's main functions as icon buttons, three a
 /// row, with "See all" opening More. Report flooding is left out while locked.
@@ -25,8 +26,7 @@ class FeatureGrid extends StatelessWidget {
       ('household', Icons.family_restroom, context.tr('Household', 'Isi rumah', '家庭'), () => push(const HouseholdScreen())),
       ('emergency', Icons.phone_in_talk_outlined, context.tr('Emergency numbers', 'Nombor kecemasan', '紧急电话'),
           () => push(const EmergencyNumbersScreen())),
-      ('how-ai', Icons.insights_outlined, context.tr('How the AI works', 'Cara AI berfungsi', 'AI如何运作'),
-          () => push(const HowAiWorksScreen())),
+      ('weather', Icons.cloud_outlined, context.tr('Weather', 'Cuaca', '天气'), () => push(const WeatherScreen())),
     ];
     return AppCard(
       padding: EdgeInsets.zero,

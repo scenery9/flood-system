@@ -394,8 +394,9 @@ class AreaCard extends StatelessWidget {
                   child: MetricTile(
                     key: const ValueKey('tile-river'),
                     title: context.tr('River level', 'Paras sungai', '河水位'),
+                    // No icon, like the rain pill, so it fits beside the title.
                     pill: known
-                        ? StatusPill.risk(context, g.level)
+                        ? StatusPill(text: context.levelName(g.level), color: RiskStyle.of(g.level).onTint, tint: RiskStyle.of(g.level).tint)
                         : (issuePill == null ? null : StatusPill(text: issuePill, color: RiskStyle.of(null).onTint, tint: RiskStyle.of(null).tint)),
                     value: riverValue,
                     valueMuted: noRiverGauge || stale || g.riverLevel == null,
@@ -459,7 +460,7 @@ class MetricTile extends StatelessWidget {
         border: c.cardBorder == null ? null : Border.all(color: c.divider),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // Title and pill wrap onto two lines at large text sizes.
+        // Title and pill on one line; only wraps at large text sizes.
         Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.textMuted)),
           ?pill,
@@ -504,10 +505,14 @@ class ForecastCard extends StatelessWidget {
     final c = context.colors;
     // The flood chance is for the place (saved area or nearest station), not only its river.
     final chance = app.areaChanceFor(app.currentArea ?? area);
+    final hours = f?.horizonHours ?? 3;
+    // Top to bottom: what this is, the 3-hour answer, its numbers, then the
+    // 24-hour chance as its own block, then actions. One idea per block.
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // 1. What this card is.
           Row(children: [
             Container(
               width: 40,
@@ -517,35 +522,36 @@ class ForecastCard extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
+              // Title, then the place under it.
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(context.tr('AI flood forecast', 'Ramalan banjir AI', 'AI洪水预测'),
                     style: context.text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
-                Text(
-                    context.tr('Next ${f?.horizonHours ?? 3} hours · AI forecast · $short',
-                        '${f?.horizonHours ?? 3} jam akan datang · Ramalan AI · $short', '未来 ${f?.horizonHours ?? 3} 小时 · AI预测 · $short'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.bodySmall!.copyWith(color: c.textMuted)),
+                Text(short, key: const ValueKey('forecast-place'), style: context.text.bodyMedium!.copyWith(color: c.textMuted)),
               ]),
             ),
-            if (chance != null) ...[const SizedBox(width: 8), AreaChanceStat(chance)],
           ]),
           if (f != null && f.isPracticeData) ...[
-            const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              TagBadge(
+            const SizedBox(height: 12),
+            Builder(builder: (context) {
+              final tag = TagBadge(
                 key: const ValueKey('practice-forecast'),
                 text: context.tr('Practice forecast', 'Ramalan latihan', '练习预测'),
                 color: const Color(0xFF7A4A00),
                 tint: const Color(0xFFFFF1D6),
                 icon: Icons.science_outlined,
-              ),
-              Text(context.tr('Not real predictions yet', 'Belum ramalan sebenar', '尚非真实预测'),
-                  style: context.text.bodyMedium!.copyWith(color: c.textMuted)),
-            ]),
+              );
+              final note = Text(context.tr('Not real predictions yet', 'Belum ramalan sebenar', '尚非真实预测'),
+                  style: context.text.bodyMedium!.copyWith(color: c.textMuted));
+              // Large text: tag above the note. Otherwise side by side, the tag whole and the note wrapping.
+              return largeText(context)
+                  ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [tag, const SizedBox(height: 4), note])
+                  : Row(children: [IntrinsicWidth(child: tag), const SizedBox(width: 8), Expanded(child: note)]);
+            }),
           ],
-          if (chance != null) ...[const SizedBox(height: 12), AreaChanceLine(chance)],
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
+          // 2. Next few hours: the answer, the two boxes, then the small print.
+          Semantics(header: true, child: CardLabel(context.tr('Next $hours hours', '$hours jam akan datang', '未来 $hours 小时'))),
+          const SizedBox(height: 4),
           if (f == null) ...[
             Text(context.tr('No forecast for this area right now', 'Tiada ramalan untuk kawasan ini sekarang'), style: context.text.titleLarge),
             const SizedBox(height: 4),
@@ -555,25 +561,46 @@ class ForecastCard extends StatelessWidget {
                     : (app.forecast!.unavailableReason ?? context.tr('The AI has no forecast for this station.', 'AI tiada ramalan untuk stesen ini.')),
                 style: context.text.bodyMedium),
           ] else ...[
-            // The verdict first, then the Now -> Later boxes, then the detail.
             Text(forecastSummary(context, f), style: context.text.titleLarge!.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
-            if (area.riverLevel != null) ...[ForecastGauge(status: area, forecast: f), const SizedBox(height: 8)],
-            Text(
-              context.tr('Likely between ${metres(f.lowM)} and ${metres(f.highM)}', 'Mungkin antara ${metres(f.lowM)} dan ${metres(f.highM)}', '可能介于 ${metres(f.lowM)} 至 ${metres(f.highM)}'),
+            if (area.riverLevel != null)
+              ForecastGauge(status: area, forecast: f)
+            else
+              Text(
+              context.tr('By ${forecastTime(context, f)}: likely ${metres(f.lowM)} to ${metres(f.highM)}',
+                  'Menjelang ${forecastTime(context, f)}: mungkin ${metres(f.lowM)} hingga ${metres(f.highM)}',
+                  '到 ${forecastTime(context, f)}：可能 ${metres(f.lowM)} 至 ${metres(f.highM)}'),
               style: context.text.bodyMedium!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular),
             ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ReadAloudButton(id: 'forecast-${area.station.id}', text: () => forecastSpeech(context, area, f)),
-            ),
-            const SizedBox(height: 4),
+          ],
+          // 3. Next 24 hours: the chance number beside what it means.
+          if (chance != null) ...[
+            const SizedBox(height: 16),
             Divider(height: 1, color: c.divider),
-            LinkRow(
-              label: context.tr('Why does the AI say this?', 'Kenapa AI kata begini?'),
-              last: true,
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForecastWhyScreen(stationId: area.station.id))),
+            const SizedBox(height: 16),
+            AreaChanceBlock(chance),
+          ],
+          // 4. Actions.
+          if (f != null) ...[
+            const SizedBox(height: 16),
+            Divider(height: 1, color: c.divider),
+            const SizedBox(height: 12),
+            // Read aloud and the reasons, side by side; wraps on narrow screens.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ReadAloudButton(id: 'forecast-${area.station.id}', text: () => forecastSpeech(context, area, f)),
+                TextButton.icon(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForecastWhyScreen(stationId: area.station.id))),
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.chevron_right),
+                  label: Text(context.tr('Why does the AI say this?', 'Kenapa AI kata begini?')),
+                ),
+              ],
             ),
           ],
         ],

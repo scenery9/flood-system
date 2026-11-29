@@ -249,9 +249,9 @@ void main() {
       final bag = prep.checklist(RiskLevel.warning, const HouseholdProfile(people: 3, babies: 1, powerMachine: true, pets: 1))
           .firstWhere((i) => i.id == 'warning.bag');
       expect(bag.bring, contains('Milk, bottles and nappies for the baby'));
-      expect(bag.bring, contains('Spare battery and charger for the oxygen or machine'));
+      expect(bag.bring, contains('Spare battery and charger for any oxygen or medical machine'));
       expect(bag.bring, contains('Pet food, water bowl and a lead or carrier'));
-      expect(prep.checklist(RiskLevel.warning, null).firstWhere((i) => i.id == 'warning.bag').bring, hasLength(7));
+      expect(prep.checklist(RiskLevel.warning, null).firstWhere((i) => i.id == 'warning.bag').bring, hasLength(9)); // 7 basics + medicine + oxygen battery
     });
   });
 

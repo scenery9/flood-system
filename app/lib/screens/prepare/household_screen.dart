@@ -35,7 +35,6 @@ class HouseholdDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final p = app.profile;
-    String yes(bool v) => v ? context.tr('Yes', 'Ya') : context.tr('No', 'Tidak');
     final transport = switch (p?.transport) {
       Transport.ownCar => context.tr('Own car', 'Kereta sendiri'),
       Transport.motorcycle => context.tr('Motorcycle', 'Motosikal'),
@@ -61,8 +60,6 @@ class HouseholdDetails extends StatelessWidget {
                 _Item(context.tr('Aged 60 or older', 'Berumur 60 tahun ke atas', '60岁或以上'), '${p.elderly}'),
                 _Item(context.tr('Use a wheelchair or walking aid', 'Menggunakan kerusi roda atau alat bantu jalan', '使用轮椅或助行器'), '${p.mobility}'),
                 _Item(context.tr('Pets', 'Haiwan peliharaan', '宠物'), '${p.pets}'),
-                _Item(context.tr('Daily medicine', 'Ubat harian', '每日服药'), yes(p.dailyMedicine)),
-                _Item(context.tr('Oxygen or a machine that needs power', 'Oksigen atau mesin yang perlukan elektrik', '需要供电的氧气机或医疗设备'), yes(p.powerMachine)),
                 _Item(context.tr('Transport', 'Kenderaan'), transport, last: true),
               ]),
             ),

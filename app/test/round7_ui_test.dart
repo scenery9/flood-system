@@ -5,6 +5,7 @@ import 'package:flood_app/app/app_controller.dart';
 import 'package:flood_app/app/platform.dart';
 import 'package:flood_app/app/sample_data.dart';
 import 'package:flood_app/screens/home/home_screen.dart';
+import 'package:flood_app/screens/home/weather_screen.dart';
 import 'package:flood_app/screens/report/report_screen.dart';
 import 'package:flood_core/flood_core.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,7 +98,7 @@ void main() {
       await tapIt(tester, find.byKey(const ValueKey('go-prepare')));
       expect(app.controller.tab, AppTab.prepare);
       await openTab(tester, 'Home');
-      for (final id in const ['centres', 'alerts', 'areas', 'household', 'emergency', 'how-ai']) {
+      for (final id in const ['centres', 'alerts', 'areas', 'household', 'emergency', 'weather']) {
         await reveal(tester, find.byKey(ValueKey('feature-$id')));
       }
       await tapIt(tester, find.byKey(const ValueKey('feature-emergency')));
@@ -108,17 +109,39 @@ void main() {
       expect(app.controller.tab, AppTab.more);
     });
 
+    testWidgets('Weather opens MET rain radar on the user region; region can be switched', (tester) async {
+      await TestApp().start(tester);
+      await reveal(tester, find.byKey(const ValueKey('feature-weather')));
+      await tapIt(tester, find.byKey(const ValueKey('feature-weather')));
+      expect(find.byKey(const ValueKey('radar-peninsular')), findsOneWidget);
+      await tapIt(tester, find.text('Sabah & Sarawak'));
+      expect(find.byKey(const ValueKey('radar-east')), findsOneWidget);
+      // Tests have no internet: the fallback offers MET's own page.
+      expect(find.byKey(const ValueKey('radar-error')), findsOneWidget);
+      expect(find.byKey(const ValueKey('radar-open-met')), findsOneWidget);
+    });
+
+    test('radar region from location', () {
+      expect(radarRegionFor(null), RadarRegion.malaysia);
+      expect(radarRegionFor(LocationFix(GeoPoint(3.14, 101.69))), RadarRegion.peninsular);
+      expect(radarRegionFor(LocationFix(GeoPoint(1.55, 110.35))), RadarRegion.east); // Kuching
+      expect(radarRegionFor(LocationFix(GeoPoint(5.98, 116.07))), RadarRegion.east); // Kota Kinabalu
+      expect(radarRegionFor(LocationFix(GeoPoint(3.14, 101.69), issue: LocationIssue.denied)), RadarRegion.malaysia);
+    });
+
     testWidgets('TP106 flood chance near the area, from past readings, on Home and the station page', (tester) async {
       final app = TestApp(followed: const ['JHR-BULOH']);
       await app.start(tester);
       await reveal(tester, find.byKey(const ValueKey('forecast-chance')));
       final a = app.controller.areaChanceFor(app.controller.currentArea!)!;
-      final shown = a.top.atDanger ? 'Danger' : percentText(a.top.chance!);
+      final n = a.nearest;
+      final shown = n.atDanger ? 'Danger' : percentText(n.chance!);
       expect(find.descendant(of: find.byKey(const ValueKey('forecast-chance')), matching: find.text(shown)), findsOneWidget);
       await reveal(tester, find.byKey(const ValueKey('area-chance')));
-      expect(find.textContaining(a.top.atDanger ? 'is at the JPS Danger level now' : 'Chance a river near you reaches Danger in 24 hours'),
+      expect(find.textContaining(n.atDanger ? 'is at the JPS Danger level now' : 'Chance the nearest river reaches Danger in 24 hours'),
           findsWidgets);
-      if (!a.top.atDanger) expect(find.textContaining('2026-11-17 to 2026-11-27'), findsWidgets); // where the number comes from
+      expect(find.byKey(const ValueKey('higher-river')), a.higher == null ? findsNothing : findsWidgets);
+      if (!n.atDanger) expect(find.textContaining('2026-11-17 to 2026-11-27'), findsWidgets); // where the number comes from
     });
   });
 
@@ -176,7 +199,7 @@ void main() {
       await openTab(tester, 'Centres');
       await tapIt(tester, find.byKey(const ValueKey('centre-headcount')));
       await tapIt(tester, find.text('Not now')); // household lock question
-      // testProfile: 4 people, one aged 60+, daily medicine.
+      // testProfile: 4 people, one aged 60+; medicine and machine start off.
       expect(find.text('4'), findsOneWidget);
       expect(find.text('Who is coming? (1 of 4 counted)'), findsOneWidget);
       await tapIt(tester, find.byKey(const ValueKey('hc-adults-plus')));
@@ -184,7 +207,7 @@ void main() {
       await tapIt(tester, find.byKey(const ValueKey('headcount-send')));
       final h = app.controller.headcount!;
       expect([h.total, h.elderly, h.adults], [4, 1, 1]);
-      expect([h.dailyMedicine, h.powerMachine], [true, true]);
+      expect([h.dailyMedicine, h.powerMachine], [false, true]);
       expect(h.needs, {SpecialNeed.power}, reason: 'staff still see power as a need');
       expect(tester.widget<Text>(find.byKey(const ValueKey('headcount-centre'))).data, 'SK Buloh Kasap');
       await waitForSnackBar(tester);
@@ -227,11 +250,11 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const ValueKey('groups-counted'))).data, '2 of 2 counted');
       expect(tester.widget<IconButton>(find.byKey(const ValueKey('grp-children-plus'))).onPressed, isNull);
       await tapIt(tester, find.byKey(const ValueKey('pets-plus')));
-      await tapIt(tester, find.byKey(const ValueKey('hh-machine')));
+      expect(find.byKey(const ValueKey('hh-machine')), findsNothing); // health is not asked
+      expect(find.byKey(const ValueKey('hh-medicine')), findsNothing);
       await tapIt(tester, find.byKey(const ValueKey('household-save')));
       final p = (await app.controller.household.loadProfile())!;
       expect([p.people, p.babies, p.adults, p.pets], [2, 1, 1, 1]);
-      expect(p.powerMachine, isTrue);
     });
 
     testWidgets('Danger: one safety card (cautions in its text), not ticks; Call 999 opens the phone app in one tap', (tester) async {
@@ -262,7 +285,7 @@ void main() {
       await tapIt(tester, find.text('Warning').last);
       await reveal(tester, find.byKey(const ValueKey('bring-warning.bag')));
       expect(find.text('What to bring'), findsOneWidget);
-      expect(find.text('Medicine for 7 days and a copy of the prescription'), findsOneWidget);
+      expect(find.text('Daily medicine for 7 days and a copy of the prescription, if anyone takes it'), findsOneWidget);
     });
 
     testWidgets('emergency contact from the phone\'s contacts', (tester) async {
@@ -350,9 +373,8 @@ void main() {
       final app = TestApp();
       await app.start(tester);
       await reveal(tester, find.byKey(const ValueKey('now-later-JHR-AWAT')));
-      final line = tester.widget<Text>(find.byKey(const ValueKey('gauge-next-hour'))).data!;
-      expect(line, startsWith('In 1 hour ('));
-      expect(line, endsWith('): about 19.99 m (19.93-20.05 m)'));
+      expect(tester.widget<Text>(find.byKey(const ValueKey('gauge-next-hour'))).data, 'about 19.99 m');
+      expect(find.textContaining('In 1 hour ('), findsOneWidget);
       await tapIt(tester, find.byKey(const ValueKey('read-forecast-JHR-AWAT')));
       expect(app.speaker.spoken.single.$1, contains('In one hour, about 19.99 metres.'));
     });

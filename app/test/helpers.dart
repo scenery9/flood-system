@@ -110,8 +110,8 @@ class FakeContacts implements ContactPicker {
   }
 }
 
-/// A household with someone 60+, daily medicine and no own car.
-const testProfile = HouseholdProfile(people: 4, olderAdult: true, dailyMedicine: true, transport: Transport.lift);
+/// A household with someone 60+ and no own car.
+const testProfile = HouseholdProfile(people: 4, olderAdult: true, transport: Transport.lift);
 
 class TestApp {
   TestApp({

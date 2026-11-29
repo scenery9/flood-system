@@ -168,6 +168,10 @@ class GroupCard extends StatelessWidget {
       );
 }
 
+/// True when text is shown 1.3x or more (phone setting and/or the app's Large size):
+/// side-by-side pairs stack instead, so nothing is squeezed off the screen.
+bool largeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+
 /// Status badge: icon + word on a tinted background. Never colour alone.
 class RiskBadge extends StatelessWidget {
   const RiskBadge(this.level, {super.key, this.label});
@@ -436,13 +440,15 @@ class UpdatedLine extends StatelessWidget {
 }
 
 /// Slim amber notice: "Outdated reading (>3h) — paused for alerts" when stale,
-/// "JPS portal has not updated since 20:21 ..." when delayed. Null when live.
+/// "JPS portal has not updated since 20:21 ..." when 2 hours or more late. Null otherwise.
 String? freshnessNotice(BuildContext context, StationStatus s) {
   final r = s.reading;
   switch (s.freshness) {
     case Freshness.live:
       return null;
     case Freshness.delayed:
+      // JPS often posts an hour late; the footer already shows the time, so warn only past 2 hours.
+      if (s.age! < const Duration(hours: 2)) return null;
       final t = clock24(r!.time);
       return context.tr('JPS portal has not updated since $t. Showing the latest available reading.',
           'Portal JPS tidak dikemas kini sejak $t. Bacaan terkini yang ada dipaparkan.', 'JPS 网站自 $t 起未更新，显示最新可用读数。');

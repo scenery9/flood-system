@@ -173,7 +173,7 @@ void main() {
     testWidgets('forecast card shows the summary, range and practice label', (tester) async {
       await TestApp().start(tester);
       await reveal(tester, find.text('Expected to stay at Danger level for the next 3 hours'));
-      expect(find.text('Likely between 19.90 m and 20.18 m'), findsOneWidget);
+      expect(find.text('19.90 – 20.18 m'), findsOneWidget);
       expect(find.text('Practice forecast'), findsOneWidget);
       expect(find.text('Not real predictions yet'), findsOneWidget);
     });
@@ -260,7 +260,7 @@ void main() {
       await openTab(tester, 'Prepare');
       await tapIt(tester, find.text('Alert').last);
       expect(find.text('When river is at Alert'), findsOneWidget);
-      expect(find.text('0 of 7 done'), findsOneWidget);
+      expect(find.text('0 of 6 done'), findsOneWidget);
       expect(find.text('Ask your driver now if they can take you'), findsOneWidget);
     });
 

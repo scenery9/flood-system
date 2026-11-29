@@ -45,6 +45,7 @@ export 'src/services/staff_overview_service.dart';
 export 'src/models/forecast.dart';
 export 'src/models/route.dart';
 export 'src/services/forecast_service.dart';
+export 'src/risk/area_flood_chance.dart';
 export 'src/services/map_service.dart';
 export 'src/services/routing_service.dart';
 

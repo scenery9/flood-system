@@ -69,6 +69,17 @@ class ChanceCheck {
   final double? brierClimatology;
 }
 
+/// The next-hour forecast (t+1) from the separate 1-hour model (`next_1h` in forecast.json).
+class NextHourForecast {
+  NextHourForecast({required this.validAt, required this.predictedLevelM, required this.lowM, required this.highM});
+
+  /// One hour after the reading the forecast started from.
+  final DateTime validAt;
+  final double predictedLevelM;
+  final double lowM;
+  final double highM;
+}
+
 /// One station's entry in forecast.json, exactly as the model wrote it.
 class RawStationForecast {
   RawStationForecast({
@@ -81,6 +92,7 @@ class RawStationForecast {
     required this.factors,
     this.rainOutlook,
     this.floodChance,
+    this.nextHour,
   });
   final String stationId;
   final DateTime basedOn;
@@ -93,6 +105,9 @@ class RawStationForecast {
   /// Schema 2: the 3-day rain outlook the model saw (null in schema 1 or when none was logged).
   final RainOutlook? rainOutlook;
   final FloodChance? floodChance;
+
+  /// Null when the file has no (valid) `next_1h` for this station.
+  final NextHourForecast? nextHour;
 }
 
 class ForecastFile {
@@ -141,6 +156,7 @@ class StationForecast {
     this.rainOutlook,
     this.floodChance,
     this.chanceCheck,
+    this.nextHour,
   });
   final String stationId;
   final int horizonHours;
@@ -179,6 +195,9 @@ class StationForecast {
   /// Chance of reaching Alert within 24 hours, and how trustworthy it was on its check day.
   final FloodChance? floodChance;
   final ChanceCheck? chanceCheck;
+
+  /// The level in one hour (t+1), when the model gave one.
+  final NextHourForecast? nextHour;
 
   static const String disclaimer = 'This is a computer prediction, not an official warning.';
 }

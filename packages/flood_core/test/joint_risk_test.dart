@@ -151,7 +151,7 @@ void main() {
     String file(Map<String, dynamic>? outlook, {bool used = true}) => jsonEncode({
           'schema': 2, 'generated_at': '2026-11-17T02:55:00Z', 'horizon_hours': 3,
           'model': {'name': 'tree-ensemble'}, 'is_practice_data': false,
-          'inputs': {'set': 'observed + 3-day forecast', 'weather_forecast_used': used},
+          'inputs': {'set': 'measured + 3-day forecast', 'weather_forecast_used': used},
           'stations': [
             {
               'station_id': 'A', 'based_on': '2026-11-17T02:45:00Z', 'current_level_m': 11.5,

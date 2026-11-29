@@ -9,8 +9,9 @@ import numpy as np
 import pandas as pd
 
 from .ensemble import TreeEnsemble, validation_split
-from .features import BASE_FEATURES, FEATURES, HISTORY_FEATURES, HORIZON_H, LINEAR_TREND, TARGET
-from .residual import ResidualModel
+from .features import (BASE_FEATURES, FEATURES, HISTORY_FEATURES, HORIZON_H, LEVEL_HISTORY_24H, LEVEL_HISTORY_36H,
+                       LINEAR_TREND, TARGET)
+from .residual import CORRECTION_FEATURES, ResidualModel
 from .metrics import forecast_metrics
 from .scoring import choose, flood_scores, high_water
 from .weather import NEXT_DAY_FEATURES
@@ -21,10 +22,13 @@ from .weather import NEXT_DAY_FEATURES
 # day, and trees cannot extrapolate; docs/rain-forecast-evidence.md), so this choice
 # is made again on every run as more days are logged.
 INPUT_SETS = {
-    "observed only": BASE_FEATURES,
-    "observed + rain history": BASE_FEATURES + HISTORY_FEATURES,
-    "observed + next-day forecast": BASE_FEATURES + HISTORY_FEATURES + NEXT_DAY_FEATURES,
-    "observed + 3-day forecast": FEATURES,
+    "measured level + rain": BASE_FEATURES,
+    "measured + rain history": BASE_FEATURES + HISTORY_FEATURES,
+    # river level every 3 h back to 24 / 36 h (docs/literature.md, "How far back")
+    "measured + rain history + level 24h": BASE_FEATURES + HISTORY_FEATURES + LEVEL_HISTORY_24H,
+    "measured + rain history + level 36h": BASE_FEATURES + HISTORY_FEATURES + LEVEL_HISTORY_36H,
+    "measured + next-day forecast": BASE_FEATURES + HISTORY_FEATURES + NEXT_DAY_FEATURES,
+    "measured + 3-day forecast": FEATURES,
 }
 
 
@@ -38,7 +42,7 @@ def time_split(feats, test_fraction=0.2, target=TARGET, horizon_h=HORIZON_H):
     return train, test, cutoff
 
 
-RESIDUAL = "observed + residual correction (rain history, forecast)"
+RESIDUAL = "measured + residual correction (rain history, forecast)"
 
 
 def candidate_sets(train):
@@ -51,8 +55,8 @@ def candidate_sets(train):
         if tuple(cols) not in seen:
             seen.add(tuple(cols))
             sets[name] = cols
-    if len(sets) > 1:
-        sets[RESIDUAL] = sets["observed only"]
+    if any(train[c].notna().any() for c in CORRECTION_FEATURES):
+        sets[RESIDUAL] = sets["measured level + rain"]
     return sets
 
 
@@ -91,7 +95,7 @@ def choose_inputs(train, target=TARGET, horizon_h=HORIZON_H, fast=True):
     sets = candidate_sets(train)
     folds = validation_folds(train, horizon_h)
     if len(sets) == 1 or not folds:
-        return "observed only", sets["observed only"], {}
+        return "measured level + rain", sets["measured level + rain"], {}
     check = pd.concat([c for _, c in folds])
     scores = {}
     for name, cols in sets.items():
@@ -101,12 +105,12 @@ def choose_inputs(train, target=TARGET, horizon_h=HORIZON_H, fast=True):
     return best, sets[best], scores
 
 
-def train_model(train, fast=False, features=None, input_set=None):
+def train_model(train, fast=False, features=None, input_set=None, target=TARGET, horizon_h=HORIZON_H):
     """The weighted tree ensemble (XGBoost, LightGBM, CatBoost, random forest), or the
     residual-corrected one when input_set is RESIDUAL."""
     if input_set == RESIDUAL:
-        return ResidualModel.fit(train, fast=fast, base_features=features)
-    return TreeEnsemble.fit(train, fast=fast, features=features)
+        return ResidualModel.fit(train, fast=fast, base_features=features, target=target, horizon_h=horizon_h)
+    return TreeEnsemble.fit(train, fast=fast, features=features, target=target, horizon_h=horizon_h)
 
 
 def auc(score, label):
@@ -135,24 +139,24 @@ def regression_metrics(pred_change, test, target=TARGET):
     }
 
 
-def linear_trend_prediction(test):
-    """FloodWatch straight-line forecast; rows with too few readings count as
-    "no change". Returns (prediction, fallback mask)."""
-    trend = test[LINEAR_TREND].to_numpy(dtype=float)
+def linear_trend_prediction(test, horizon_h=HORIZON_H):
+    """FloodWatch straight-line forecast `horizon_h` hours ahead; rows with too few readings
+    count as "no change". Returns (prediction, fallback mask)."""
+    trend = test[LINEAR_TREND].to_numpy(dtype=float) * (horizon_h / HORIZON_H)
     fallback = np.isnan(trend)
     return np.where(fallback, 0.0, trend), fallback
 
 
-def evaluate(model, test, stations):
+def evaluate(model, test, stations, target=TARGET, horizon_h=HORIZON_H):
     """Scores the level forecast with prediction metrics only (metrics.py), against
     two baselines: "no change" and the FloodWatch straight-line trend."""
     pred = model.predict(test)
-    trend, fallback = linear_trend_prediction(test)
-    m = regression_metrics(pred, test)
-    base = forecast_metrics(np.zeros(len(test)), test, TARGET)
-    lin = forecast_metrics(trend, test, TARGET)
+    trend, fallback = linear_trend_prediction(test, horizon_h)
+    m = regression_metrics(pred, test, target)
+    base = forecast_metrics(np.zeros(len(test)), test, target)
+    lin = forecast_metrics(trend, test, target)
     return {
-        "horizon_hours": HORIZON_H,
+        "horizon_hours": horizon_h,
         "model": model.describe(),
         "test_rows": int(len(test)),
         **{k: v for k, v in m.items() if k != "rows"},
@@ -163,8 +167,8 @@ def evaluate(model, test, stations):
         # forecast; it is then scored as "no change" and counted in fallback_rows.
         "linear_trend": lin | {"fallback_rows": int(fallback.sum())},
         "skill_vs_linear_trend": 1 - m["mae_m"] / lin["mae_m"] if lin["mae_m"] > 0 else None,
-        "high_water": high_water_metrics(pred, test),
-        "by_state": by_state(pred, test, stations),
+        "high_water": high_water_metrics(pred, test, target),
+        "by_state": by_state(pred, test, stations, target),
     }
 
 
@@ -177,7 +181,7 @@ def high_water_metrics(pred_change, test, target=TARGET):
     return forecast_metrics(np.asarray(pred_change, float)[hw], test[hw], target)
 
 
-def by_state(pred, test, stations):
+def by_state(pred, test, stations, target=TARGET):
     """The model's metrics for each state's stations on their own, so a good overall
     score cannot hide a state the model does badly in ("state" in the stations file;
     Selangor when not given)."""
@@ -188,12 +192,12 @@ def by_state(pred, test, stations):
         mask = states == name
         part = test[mask]
         p = np.asarray(pred, dtype=float)[mask]
-        reg = forecast_metrics(p, part, TARGET)
+        reg = forecast_metrics(p, part, target)
         out[name] = {
             "stations": int(part["station_id"].nunique()),
             "test_rows": int(mask.sum()),
             **{k: v for k, v in reg.items() if k != "rows"},
-            "baseline_mae_m": float(np.mean(np.abs(part[TARGET].to_numpy(dtype=float)))),
+            "baseline_mae_m": float(np.mean(np.abs(part[target].to_numpy(dtype=float)))),
         }
     return out
 

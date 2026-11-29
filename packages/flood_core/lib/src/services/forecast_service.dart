@@ -81,9 +81,10 @@ ForecastFile parseForecast(String body) {
       final high = num_(m['high_m'], 'high_m');
       final predicted = num_(m['predicted_level_m'], 'predicted_level_m');
       if (low > predicted || predicted > high) throw ForecastFormatException('Range does not contain the prediction: $id');
+      final basedOn = DateTime.parse(m['based_on'] as String).toUtc();
       stations[id] = RawStationForecast(
           stationId: id,
-          basedOn: DateTime.parse(m['based_on'] as String).toUtc(),
+          basedOn: basedOn,
           currentLevelM: num_(m['current_level_m'], 'current_level_m'),
           predictedLevelM: predicted,
           lowM: low,
@@ -96,7 +97,8 @@ ForecastFile parseForecast(String body) {
                   impactM: num_(f['impact_m'], 'impact_m')),
           ],
           rainOutlook: m['rain_outlook'] is Map ? RainOutlook.fromJson(id, m['rain_outlook'] as Map) : null,
-          floodChance: m['flood_chance'] is Map ? _chance(m['flood_chance'] as Map) : null);
+          floodChance: m['flood_chance'] is Map ? _chance(m['flood_chance'] as Map) : null,
+          nextHour: _nextHour(m['next_1h'], basedOn));
     }
     return ForecastFile(
         generatedAt: DateTime.parse(j['generated_at'] as String).toUtc(),
@@ -111,6 +113,20 @@ ForecastFile parseForecast(String body) {
   } catch (e) {
     throw ForecastFormatException('Could not read forecast file');
   }
+}
+
+/// The optional `next_1h` block. A broken one is dropped, not the whole file: the
+/// 3-hour forecast is still good.
+NextHourForecast? _nextHour(Object? n, DateTime basedOn) {
+  if (n is! Map) return null;
+  final p = n['predicted_level_m'], lo = n['low_m'], hi = n['high_m'];
+  if (p is! num || lo is! num || hi is! num) return null;
+  if (![p, lo, hi].every((v) => v.isFinite) || lo > p || p > hi) return null;
+  return NextHourForecast(
+      validAt: basedOn.add(const Duration(hours: 1)),
+      predictedLevelM: p.toDouble(),
+      lowM: lo.toDouble(),
+      highM: hi.toDouble());
 }
 
 double? _prob(Object? c) {
@@ -283,7 +299,12 @@ class ForecastService {
         factors: factors.take(maxReasons).toList(),
         rainOutlook: raw.rainOutlook,
         floodChance: raw.floodChance,
-        chanceCheck: file.chanceCheck);
+        chanceCheck: file.chanceCheck,
+        // same sanity limit as the 3-hour forecast
+        nextHour: switch (raw.nextHour) {
+          final n? when (n.predictedLevelM - raw.currentLevelM).abs() <= 5 => n,
+          _ => null,
+        });
   }
 
   RiskLevel _risk(double level, Thresholds t) {
@@ -357,11 +378,15 @@ class ForecastService {
       _ => null,
     };
   }
-  static const Map<String, String> _changeWindows = {
-    'level_change_1h': 'the last hour',
-    'level_change_2h': 'the last 2 hours',
-    'level_change_3h': 'the last 3 hours',
-  };
+  /// Hours back of a `level_change_<n>h` input (1, 2, 3, then 6-36 every 3 hours); null otherwise.
+  static int? levelChangeHours(String feature) =>
+      int.tryParse(RegExp(r'^level_change_(\d+)h$').firstMatch(feature)?.group(1) ?? '');
+
+  static String? _changeWindow(String feature) => switch (levelChangeHours(feature)) {
+        null => null,
+        1 => 'the last hour',
+        final n => 'the last $n hours',
+      };
 
   /// Inputs taken from the stations upstream of this one (averaged).
   static const Map<String, String> _upRainWindows = {
@@ -405,10 +430,10 @@ class ForecastService {
       what = v < 0.5
           ? 'Almost no rain in ${_rainWindows[f.feature]}'
           : '${v.round()} mm of rain in ${_rainWindows[f.feature]}';
-    } else if (_changeWindows.containsKey(f.feature) && v != null) {
+    } else if (_changeWindow(f.feature) case final w? when v != null) {
       what = v.abs() < 0.005
-          ? 'River level unchanged in ${_changeWindows[f.feature]}'
-          : 'River ${v > 0 ? 'rose' : 'fell'} ${v.abs().toStringAsFixed(2)} m in ${_changeWindows[f.feature]}';
+          ? 'River level unchanged in $w'
+          : 'River ${v > 0 ? 'rose' : 'fell'} ${v.abs().toStringAsFixed(2)} m in $w';
     } else if (_cycleHours.containsKey(f.feature) && v != null) {
       final h = _cycleHours[f.feature];
       what = v.abs() < 0.005

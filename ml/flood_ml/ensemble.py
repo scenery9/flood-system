@@ -1,6 +1,7 @@
 """FloodReady's forecaster: a weighted tree ensemble with exact TreeSHAP reasons.
 
-Four tree models each predict the change in river level over the next 3 hours:
+Four tree models each predict the change in river level over the horizon (3 hours,
+or 1 hour for the separate next-hour model):
   XGBoost (gradient boosting), LightGBM (gradient boosting),
   CatBoost (gradient boosting), Random forest (XGBoost's random-forest mode).
 The ensemble forecast is their weighted average.

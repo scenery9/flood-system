@@ -17,3 +17,5 @@ docs/literature.md
 docs/report
 # Local JKR logger output
 logger/jkr_local.log
+# Personal Claude Code notes
+CLAUDE.md

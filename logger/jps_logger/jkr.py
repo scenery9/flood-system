@@ -31,6 +31,8 @@ BASE = "https://bencana.jkr.gov.my/portal/disasters"
 HEADERS = {"User-Agent": "fyp-flood-logger (student project; reads public incident list hourly)",
            "Accept": "application/json"}
 TIMEOUT_S = 180  # the portal can take close to a minute to answer
+CONNECT_S = 20   # but it accepts the connection at once when it is reachable at all
+TIMEOUT = (CONNECT_S, TIMEOUT_S)
 MAX_PAGES = 50
 MYT = timezone(timedelta(hours=8))
 FMT = "%Y-%m-%dT%H:%M:%SZ"
@@ -93,7 +95,7 @@ def fetch(session=None, state_id=""):
     s = session or requests
     out, page = [], 1
     while page <= MAX_PAGES:
-        r = s.get(BASE, params={"page": page, "state_id": state_id, "disaster": ""}, headers=HEADERS, timeout=TIMEOUT_S)
+        r = s.get(BASE, params={"page": page, "state_id": state_id, "disaster": ""}, headers=HEADERS, timeout=TIMEOUT)
         r.raise_for_status()
         j = r.json()
         out += j.get("data") or []

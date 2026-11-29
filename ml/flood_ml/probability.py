@@ -18,7 +18,7 @@ Model
                a and b fitted on the NEWEST training day(s), which the classifier did not see.
                A raw classifier score is not a probability; after calibration "30%" should
                mean "about 3 in 10 such cases reached Alert" (checked in rain_evidence.py).
-  inputs       chosen among the same sets as the level model (observed only, + rain history,
+  inputs       chosen among the same sets as the level model (measured level + rain, + rain history,
                + next-day or 3-day forecast), by Brier score on a day not used for fitting.
   explanation  exact TreeSHAP in log-odds. Calibration multiplies every contribution by a and
                adds b to the base value, so the reasons still add up exactly to logit(p).
@@ -176,7 +176,7 @@ class ChanceModel:
                 z = bst.predict(xgb.DMatrix(check[cols]), output_margin=True)
                 a, b = platt(z, check[LABEL])
                 scores[name] = brier(_sigmoid(a * z + b), check[LABEL])
-        name = min(scores, key=lambda n: (scores[n], list(sets).index(n))) if scores else "observed only"
+        name = min(scores, key=lambda n: (scores[n], list(sets).index(n))) if scores else "measured level + rain"
         cols = sets.get(name, sets[next(iter(sets))])
         bst = cls._fit_booster(fit_rows, cols)
         zc = bst.predict(xgb.DMatrix(calib[cols]), output_margin=True)

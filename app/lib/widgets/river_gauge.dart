@@ -50,13 +50,29 @@ class ForecastGauge extends StatelessWidget {
       if (changeParts(context, status, f).$2 case final line?)
         Text(line, key: const ValueKey('gauge-line'),
             style: context.text.bodyMedium!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
+      // The separate 1-hour model (t+1), when the forecast file has it.
+      if (f.nextHour case final n?) ...[
+        const SizedBox(height: 4),
+        Text(nextHourLine(context, n), key: const ValueKey('gauge-next-hour'),
+            style: context.text.bodyMedium!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
+      ],
     ]);
   }
 }
 
+/// "In 1 hour (11:30 AM): about 18.23 m (18.21-18.26 m)".
+String nextHourLine(BuildContext context, NextHourForecast n) {
+  final t = _clock(context, n.validAt);
+  final range = '${n.lowM.toStringAsFixed(2)}-${metres(n.highM)}';
+  return context.tr('In 1 hour ($t): about ${metres(n.predictedLevelM)} ($range)',
+      'Dalam 1 jam ($t): kira-kira ${metres(n.predictedLevelM)} ($range)', '1小时后（$t）：约 ${metres(n.predictedLevelM)}（$range）');
+}
+
 /// Clock time the forecast is for, e.g. "1:30 PM" (phone's 12/24-hour style).
-String forecastTime(BuildContext context, StationForecast f) {
-  final t = f.validAt.toLocal();
+String forecastTime(BuildContext context, StationForecast f) => _clock(context, f.validAt);
+
+String _clock(BuildContext context, DateTime at) {
+  final t = at.toLocal();
   return MaterialLocalizations.of(context)
       .formatTimeOfDay(TimeOfDay.fromDateTime(t), alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat);
 }

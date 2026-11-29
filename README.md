@@ -114,7 +114,8 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
   models agreeing AND MET Malaysia also expects rain or has a warning out (or a MET Buruk/Bahaya
   warning is in force), while the river is at Alert or within 80% of it
   (`packages/flood_core/lib/src/risk/joint_risk.dart`). Each reason names its source
-  ([docs/references.md](docs/references.md)). What the real logs show:
+  ([docs/references.md](docs/references.md)). How the forecast model works, in plain terms:
+  [docs/how-the-model-works.md](docs/how-the-model-works.md). What the real logs show:
   [docs/rain-forecast-evidence.md](docs/rain-forecast-evidence.md). Plan to the W10 performance
   analysis and panel demo: [docs/roadmap.md](docs/roadmap.md); progress by day:
   [docs/daily-updates.md](docs/daily-updates.md).
@@ -590,10 +591,10 @@ checks are in [docs/ui_test_plan.md](docs/ui_test_plan.md).
   the real one is added, so it shows the practice forecast for now.
 - Inputs are chosen on the newest training days, each predicted by a model trained only on
   earlier days (`train.choose_inputs`), judged first on high-water hours and new Alert crossings
-  (`scoring.py`). Candidates: observed only, + rain history (continuous rain, antecedent
+  (`scoring.py`). Candidates: measured level + rain, + rain history (continuous rain, antecedent
   precipitation index), + next-day or 3-day forecast, and a residual correction that can only
   switch itself on when it helps (`residual.py`). On the first 8 logged days the forecast did
-  not help on unseen days, so the 3 h model uses observed readings only; it is re-decided as
+  not help on unseen days, so the 3 h model uses measured level and rain only (no forecast); it is re-decided as
   more days are logged. Why each input: [docs/literature.md](docs/literature.md).
   MET Malaysia publishes no past forecasts, so its inputs fill in only as the logger runs.
 

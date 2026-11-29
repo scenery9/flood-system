@@ -121,6 +121,7 @@ class FloodExplainer {
   static FloodReasonKind? _groupOf(String feature) {
     if (feature.startsWith('up_')) return FloodReasonKind.upstream;
     if (feature.startsWith('fc_') || feature.startsWith('met_')) return FloodReasonKind.forecastRain;
+    if (feature.startsWith('level_change_')) return FloodReasonKind.riverTrend; // 1-3 h and 6-36 h
     for (final e in _groups.entries) {
       if (e.value.contains(feature)) return e.key;
     }

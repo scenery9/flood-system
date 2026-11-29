@@ -49,6 +49,7 @@ void main() {
   group('TP48 Bottom menu', () {
     testWidgets('each tab opens its screen and is marked selected', (tester) async {
       await TestApp().start(tester);
+      await reveal(tester, find.text('Go to relief centre'));
       expect(find.text('Go to relief centre'), findsOneWidget);
       await openTab(tester, 'Prepare');
       expect(find.text('Show checklist for · river is now at Danger'), findsOneWidget);
@@ -114,6 +115,7 @@ void main() {
       await app.start(tester);
       expect(inAreaCard('Nearest to you'), findsOneWidget);
       expect(inAreaCard('$awat (1.2 km)'), findsOneWidget); // distance beside the name
+      await reveal(tester, find.text(awat).first);
       expect(find.text(awat), findsWidgets);
       await tapIt(tester, find.byKey(const ValueKey('save-nearest')));
       expect(await app.followedStore.load(), ['JHR-AWAT']);
@@ -186,22 +188,20 @@ void main() {
     });
 
     testWidgets('flood chance: %, what flood means, other levels and plain reasons', (tester) async {
+      // The AI's flood chance is on the Why page; Home shows the chance from past readings (TP106).
       await TestApp(followed: const ['JHR-BULOH']).start(tester);
+      await tapIt(tester, find.text('Why does the AI say this?').first);
       await reveal(tester, find.text('High chance of flood in the next 24 hours: 35%'));
       expect(find.text('Flood here means the river reaching the JPS Warning level'), findsOneWidget);
       expect(find.text('Alert: reached · Danger 8%'), findsOneWidget);
-      // Home shows the top 2 reasons for and 1 against
-      expect(find.text('Moderate rain without a break for 7 hours (96 mm in the last 24 hours)'), findsOneWidget);
-      expect(find.text('River is 85% of the way to Warning'), findsOneWidget);
-      expect(find.text('Upstream river rose 0.41 m in 3 hours'), findsNothing);
-      expect(find.text('Little rain forecast for the next 24 hours (3 mm)'), findsOneWidget);
-      await tapIt(tester, find.text('Why does the AI say this?').first);
-      await reveal(tester, find.text('Chance of flood in the next 24 hours'));
-      expect(find.text('Upstream river rose 0.41 m in 3 hours'), findsOneWidget); // all 3 on the Why page
+      await reveal(tester, find.text('Moderate rain without a break for 7 hours (96 mm in the last 24 hours)'));
+      await reveal(tester, find.text('Upstream river rose 0.41 m in 3 hours'));
+      await reveal(tester, find.text('Little rain forecast for the next 24 hours (3 mm)'));
     });
 
     testWidgets('a river already past Warning: the headline names the level reached', (tester) async {
       await TestApp().start(tester);
+      await tapIt(tester, find.text('Why does the AI say this?').first);
       await reveal(tester, find.text('River is at Danger level now: flooding is possible')); // JHR-AWAT
       expect(find.textContaining('chance of flood'), findsNothing);
     });
@@ -278,7 +278,7 @@ void main() {
       expect(find.text('0 of 2 done'), findsOneWidget);
     });
 
-    testWidgets('Home checklist card shows the same progress', (tester) async {
+    testWidgets('Home checklist card shows the same progress', skip: !kShowChecklistOnHome, (tester) async {
       final app = TestApp();
       await app.controller.household.setDone('danger.leave', true);
       await app.start(tester);

@@ -1,4 +1,4 @@
-# Development log (rounds 1 to 8)
+# Development log (rounds 1 to 10)
 
 The round-by-round build notes, setup history and test-plan tables that used to be the
 README. Kept unchanged for reference. The current overview is in the main `README.md`.
@@ -749,3 +749,29 @@ Run as before: `dart test` in `packages/flood_core`, `flutter test` in `app`,
 
 Run as before: `dart test` in `packages/flood_core`, `flutter test` in `app`,
 `npm test` in `supabase/test` (now eight files), `python -m pytest` in `ml` and `logger`.
+
+## Round 10: next-hour forecast, longer level history, recent references (29 Nov 2026)
+
+- **ML (`ml/flood_ml/`).** New inputs `level_change_6h` ... `level_change_36h` (every 3 h) as two
+  candidate sets ("+ level 24h", "+ level 36h"; `features.py`, `train.py`). A second model forecasts
+  the next hour (`TARGET_1H`), chosen and scored like the 3-hour one (`run.py`, `train.evaluate`
+  now takes the target and horizon), saved in `output/next_1h/` and written to `forecast.json` as
+  `next_1h` per station (`predict.py`). The residual correction is offered only when rain history
+  or forecast inputs have values. Input sets renamed: "observed only" → "measured level + rain".
+- **Report charts.** `run.py` writes `test_predictions.csv`; `plot_predictions.py` draws forecast
+  vs real change (1 h, 3 h) and one station's timeline into `docs/report/figures/`.
+- **flood_core / app.** `NextHourForecast` read from `next_1h` (a broken one is dropped, not the
+  file); shown under the Now → Later boxes and read aloud; wording for the 6-36 h inputs; flood
+  chance groups them under "river trend". Practice and sample forecasts include a next-hour value.
+- **Docs.** `how-the-model-works.md` (new); `literature.md` and `references.md` rewritten with
+  2023-2026 papers (2 foundational older ones kept); daily update for 29 Nov.
+
+### Round 10 test plans
+
+| Plan | File | What it checks |
+|---|---|---|
+| ML15 | ml test_features | level history every 3 h (6-36 h) and the next-hour target; no value without enough history |
+| ML16 | ml test_plot_predictions | the timeline station is the one that moved most, among well-covered stations without a sensor jump |
+| TP102 | flood_core forecast_test | `next_1h` read, one hour after the reading; missing, broken or implausible ones dropped while the 3-hour forecast stays |
+| TP103 | flood_core forecast_test | "River rose 0.50 m in the last 9 hours" wording for the 6-36 h inputs |
+| TP104 | app round7_ui_test | next-hour line under the gauge and in Read aloud |

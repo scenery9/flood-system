@@ -25,7 +25,10 @@ class RainOutlookSection extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: kMargin),
           child: AppCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              for (final d in o.days) _DayRow(day: d),
+              for (final (i, d) in o.days.indexed) ...[
+                if (i > 0) Divider(height: 24, color: context.colors.divider),
+                _DayRow(day: d),
+              ],
               if (o.warning != MetWarningLevel.none)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -34,6 +37,16 @@ class RainOutlookSection extends StatelessWidget {
                           'Amaran MET Malaysia: ${o.warningTitle ?? ''} (${o.warning.labelBm})'),
                       style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
                 ),
+              if (o.days.any((d) => d.chancePct != null)) ...[
+                const SizedBox(height: 12),
+                Text(
+                    context.tr(
+                        "%: how many of Open-Meteo's 8 weather models expect rain in that window (88% = 7 of 8).",
+                        '%: berapa daripada 8 model cuaca Open-Meteo menjangka hujan dalam tempoh itu (88% = 7 daripada 8).',
+                        '%：Open-Meteo 的 8 个天气模型中预计该时段会下雨的比例（88% = 8个中有7个）。'),
+                    key: const ValueKey('rain-models-note'),
+                    style: context.text.bodySmall!.copyWith(color: context.colors.textMuted)),
+              ],
             ]),
           ),
         ),
@@ -42,39 +55,12 @@ class RainOutlookSection extends StatelessWidget {
         SectionHeader(context.tr('Why this area is at risk', 'Kenapa kawasan ini berisiko', '为什么该地区有风险')),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: kMargin),
-          child: AppCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text(context.tr('River now:', 'Sungai kini:', '目前河流：'), style: context.text.bodyLarge),
-                RiskBadge(j.measured),
-                if (j.raised) ...[
-                  Text(context.tr('With forecast rain:', 'Dengan ramalan hujan:', '加上预报降雨：'), style: context.text.bodyLarge),
-                  RiskBadge(j.outlook),
-                ],
-              ]),
-              const SizedBox(height: 8),
-              for (final r in j.reasons)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.chevron_right, size: 18)),
-                    const SizedBox(width: 6),
-                    Expanded(child: Text(jointReasonText(context, r, j), style: context.text.bodyLarge)),
-                  ]),
-                ),
-            ]),
-          ),
+          child: _ReasonsCard(j: j),
         ),
       ],
-      NoteText(context.tr(
-          'Why these inputs: daily rain bands are the WMO/ETCCDI climate indices (1, 10 and 20 mm a day). '
-              'MET Malaysia is the official forecaster; Open-Meteo combines 8 global weather models. '
-              'Checked against the JPS rain gauges and river readings in docs/rain-forecast-evidence.md.',
-          'Kenapa input ini: jalur hujan harian ialah indeks iklim WMO/ETCCDI (1, 10 dan 20 mm sehari). '
-              'MET Malaysia ialah peramal rasmi; Open-Meteo menggabungkan 8 model cuaca global. '
-              'Disemak dengan tolok hujan dan bacaan sungai JPS dalam docs/rain-forecast-evidence.md.')),
-      NoteText(context.tr('A forecast can be wrong. The river level now is always shown as measured.',
-          'Ramalan boleh silap. Paras sungai kini sentiasa ditunjukkan seperti yang diukur.')),
+      // Sources of the bands and forecasts: How the prediction works, and docs/rain-forecast-evidence.md.
+      NoteText(context.tr('A forecast can be wrong. The river level now is always the measured one.',
+          'Ramalan boleh silap. Paras sungai kini sentiasa bacaan sebenar.', '预报可能有误。目前河流水位始终是实测值。')),
     ]);
   }
 }
@@ -85,29 +71,200 @@ class _DayRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final mm = day.mm;
     final band = day.band;
-    final om = mm == null
-        ? context.tr('Open-Meteo: no forecast', 'Open-Meteo: tiada ramalan')
-        : context.tr(
-            'Open-Meteo: ${mm.round()} mm (${band!.labelEn.toLowerCase()})'
-                '${day.chancePct == null ? '' : ', ${day.chancePct!.round()}% of models'}',
-            'Open-Meteo: ${mm.round()} mm (${band.labelBm.toLowerCase()})'
-                '${day.chancePct == null ? '' : ', ${day.chancePct!.round()}% model'}');
-    final met = day.metText ?? (day.met == null ? null : metClassText(context, day.met!));
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+    final muted = context.text.bodyMedium!.copyWith(color: c.textMuted);
+    final value = context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular);
+    final chance = day.chancePct == null
+        ? null
+        : context.tr('${day.chancePct!.round()}% of models expect rain', '${day.chancePct!.round()}% model menjangka hujan',
+            '${day.chancePct!.round()}% 的模型预计下雨');
+    // MET Malaysia writes in Malay; English and Chinese get its class in words.
+    final met = day.met == null
+        ? day.metText
+        : AppScope.of(context).language == AppLanguage.ms
+            ? (day.metText ?? metClassText(context, day.met!))
+            : '${_cap(metClassText(context, day.met!))}${day.metThunder == true ? context.tr(', thunderstorms', ', ribut petir', '，雷暴') : ''}';
+    Widget source(String name, Widget body) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 104, child: Text(name, style: muted)),
+            Expanded(child: body),
+          ]),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(
+            child: Text(_cap(forecastWindow(context, day.day)),
+                style: context.text.titleSmall!.copyWith(fontWeight: FontWeight.w700))),
+        if (band != null) _BandPill(band: band),
+      ]),
+      source(
+          'Open-Meteo',
+          mm == null
+              ? Text(context.tr('No forecast', 'Tiada ramalan', '无预报'), style: muted)
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${mm.round()} mm', style: value.copyWith(fontWeight: FontWeight.w600)),
+                  if (chance != null) Text(chance, style: muted.copyWith(fontFeatures: AppText.tabular)),
+                ])),
+      if (met != null) source('MET Malaysia', Text(met, style: value)),
+      if (day.sourcesAgree == false)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: StatusPill(
+              text: context.tr('The two forecasts disagree', 'Dua ramalan tidak sependapat', '两个预报不一致'),
+              color: c.text,
+              tint: c.divider,
+              icon: Icons.compare_arrows),
+        ),
+    ]);
+  }
+}
+
+String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+/// The day's Open-Meteo band as a pill: icon + word, darker blue for more rain.
+class _BandPill extends StatelessWidget {
+  const _BandPill({required this.band});
+  final DailyRainBand band;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final (icon, strong) = switch (band) {
+      DailyRainBand.dry => (Icons.wb_sunny_outlined, false),
+      DailyRainBand.rainDay => (Icons.water_drop_outlined, false),
+      DailyRainBand.heavy => (Icons.water_drop, true),
+      DailyRainBand.veryHeavy => (Icons.thunderstorm, true),
+    };
+    return StatusPill(
+        text: context.tr(band.labelEn, band.labelBm),
+        color: strong ? c.surface : c.primary,
+        tint: band == DailyRainBand.dry ? c.divider : (strong ? c.primary : c.primaryTint),
+        icon: icon,
+        fontSize: 13);
+  }
+}
+
+/// The "why at risk" card: the level (the verdict) first, then only the top
+/// reasons, the rest one tap away. Lindenlaub et al. 2026 (people chose about 5 items
+/// for a warning: severity, place, time first); Jansen et al. 2024 (users new to AI
+/// manage short, situated explanations better). docs/literature.md, "Showing the reasons".
+class _ReasonsCard extends StatefulWidget {
+  const _ReasonsCard({required this.j});
+  final JointAssessment j;
+
+  @override
+  State<_ReasonsCard> createState() => _ReasonsCardState();
+}
+
+class _ReasonsCardState extends State<_ReasonsCard> {
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final j = widget.j;
+    final c = context.colors;
+    final (main, rest) = mainReasons(j.reasons);
+    final shown = _all ? [...main, ...rest] : main;
+    return AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(forecastWindow(context, day.day), style: context.text.bodyMedium!.copyWith(fontWeight: FontWeight.w600)),
-        Text(om, style: context.text.bodyLarge),
-        if (met != null) Text('MET Malaysia: $met', style: context.text.bodyLarge),
-        if (day.sourcesAgree == false)
-          Text(context.tr('The two forecasts disagree', 'Dua ramalan tidak sependapat'),
-              style: context.text.bodyMedium!.copyWith(fontStyle: FontStyle.italic)),
+        Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(context.tr('River now', 'Sungai kini', '目前河流'), style: context.text.bodyLarge),
+          RiskBadge(j.measured),
+          if (j.raised) ...[
+            Icon(Icons.arrow_forward, size: 18, color: c.textMuted),
+            Text(context.tr('with forecast rain', 'dengan ramalan hujan', '加上预报降雨'), style: context.text.bodyLarge),
+            RiskBadge(j.outlook),
+          ],
+        ]),
+        const SizedBox(height: 12),
+        Text(context.tr('Main reasons', 'Sebab utama', '主要原因'),
+            style: context.text.titleSmall!.copyWith(fontWeight: FontWeight.w700)),
+        for (final r in shown)
+          Padding(
+            key: ValueKey('reason-${r.factor}'),
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(_reasonIcon(r.factor), size: 22, color: c.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_reasonTitle(context, r.factor), style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
+                  Text(jointReasonText(context, r, j), style: context.text.bodyMedium!.copyWith(color: c.textMuted)),
+                ]),
+              ),
+            ]),
+          ),
+        if (rest.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: TextButton.icon(
+              key: const ValueKey('reasons-toggle'),
+              onPressed: () => setState(() => _all = !_all),
+              icon: Icon(_all ? Icons.expand_less : Icons.expand_more),
+              label: Text(_all
+                  ? context.tr('Show fewer', 'Tunjuk kurang', '收起')
+                  : context.tr('Show all ${j.reasons.length} details', 'Tunjuk semua ${j.reasons.length} butiran',
+                      '显示全部 ${j.reasons.length} 项')),
+            ),
+          ),
       ]),
     );
   }
 }
+
+/// Top [max] reasons, most decisive first, one per kind (the heaviest rain day,
+/// the wettest MET day), and everything else. Order: official warning, the
+/// raised outlook, the river itself, then the rain that could change it.
+(List<RiskReason>, List<RiskReason>) mainReasons(List<RiskReason> all, {int max = 3}) {
+  int rank(String f) => switch (f) {
+        'met_warning' => 0,
+        'outlook' => 1,
+        'river_level' => 2,
+        'outlook_possible' => 3,
+        _ when f.startsWith('forecast_day') => 4,
+        'forecast_next_3h' => 5,
+        _ when f.startsWith('met_day') => 6,
+        _ when f.startsWith('sources_disagree') => 7,
+        _ => 8,
+      };
+  String kind(String f) => f.replaceAll(RegExp(r'\d+$'), '');
+  // The first of a kind wins; forecast days are sorted heaviest first by their mm.
+  int mm(RiskReason r) => int.tryParse(RegExp(r'(\d+) mm').firstMatch(r.text)?.group(1) ?? '') ?? 0;
+  final sorted = [...all]..sort((a, b) {
+      final d = rank(a.factor) - rank(b.factor);
+      return d != 0 ? d : mm(b) - mm(a);
+    });
+  final seen = <String>{};
+  final main = <RiskReason>[];
+  for (final r in sorted) {
+    if (main.length < max && seen.add(kind(r.factor))) main.add(r);
+  }
+  return (main, [for (final r in all) if (!main.contains(r)) r]);
+}
+
+IconData _reasonIcon(String f) => switch (f) {
+      'river_level' => Icons.water,
+      'met_warning' => Icons.warning_amber_rounded,
+      'outlook' || 'outlook_possible' => Icons.trending_up,
+      _ when f.startsWith('sources_disagree') => Icons.compare_arrows,
+      _ when f.startsWith('met_day') => Icons.cloud_outlined,
+      _ => Icons.water_drop_outlined,
+    };
+
+String _reasonTitle(BuildContext c, String f) => switch (f) {
+      'river_level' => c.tr('River level', 'Paras sungai', '河流水位'),
+      'met_warning' => c.tr('MET Malaysia warning', 'Amaran MET Malaysia', '马来西亚气象局警告'),
+      'outlook' => c.tr('Raised by forecast rain', 'Dinaikkan oleh ramalan hujan', '因预报降雨而提高'),
+      'outlook_possible' => c.tr('Heavy rain possible', 'Mungkin hujan lebat', '可能有大雨'),
+      'forecast_next_3h' => c.tr('Rain in the next 3 hours', 'Hujan 3 jam akan datang', '未来3小时降雨'),
+      'rain_days_3d' => c.tr('Several rainy days', 'Beberapa hari hujan', '多日降雨'),
+      _ when f.startsWith('sources_disagree') => c.tr('Forecasts disagree', 'Ramalan tidak sependapat', '预报不一致'),
+      _ when f.startsWith('met_day') => c.tr('MET Malaysia forecast', 'Ramalan MET Malaysia', '马来西亚气象局预报'),
+      _ => c.tr('Heavy rain forecast', 'Ramalan hujan lebat', '大雨预报'),
+    };
 
 String metClassText(BuildContext c, MetRainClass k) => c.tr(k.labelEn, k.labelBm);
 

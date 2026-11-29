@@ -177,6 +177,13 @@ class DataSourcesScreen extends StatelessWidget {
               context.tr('JPS (Department of Irrigation and Drainage) station readings.', 'Bacaan stesen JPS (Jabatan Pengairan dan Saliran).')),
           row(context.tr('AI forecast', 'Ramalan AI'),
               context.tr('This project\'s model, trained on logged JPS readings.', 'Model projek ini, dilatih dengan bacaan JPS yang direkod.')),
+          row(context.tr('Rain forecast', 'Ramalan hujan', '降雨预报'),
+              context.tr(
+                  'MET Malaysia (the official forecaster) and Open-Meteo, which combines 8 global weather models. '
+                      'Daily rain bands are the WMO/ETCCDI climate indices (1, 10 and 20 mm a day).',
+                  'MET Malaysia (peramal rasmi) dan Open-Meteo, yang menggabungkan 8 model cuaca global. '
+                      'Jalur hujan harian ialah indeks iklim WMO/ETCCDI (1, 10 dan 20 mm sehari).',
+                  '马来西亚气象局（官方预报机构）和 Open-Meteo（综合 8 个全球天气模型）。每日降雨等级采用 WMO/ETCCDI 气候指数（每天 1、10 和 20 毫米）。')),
           row(context.tr('Relief centres', 'Pusat pemindahan'),
               context.tr('To be linked to official NADMA and JKM lists.', 'Akan dipautkan kepada senarai rasmi NADMA dan JKM.')),
           row(context.tr('Directions', 'Arah'),

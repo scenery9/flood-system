@@ -71,6 +71,23 @@ void main() {
     });
   });
 
+  group('Next-hour forecast (next_1h)', () {
+    test('is read when present, one hour after the reading', () async {
+      final e = entry('A', 11.5, 12.3)..['next_1h'] = {'predicted_level_m': 11.8, 'low_m': 11.7, 'high_m': 11.9};
+      final f = (await load(file([e]))).forecasts['A']!;
+      expect(f.nextHour!.predictedLevelM, 11.8);
+      expect(f.nextHour!.validAt, DateTime.parse(e['based_on'] as String).add(const Duration(hours: 1)));
+    });
+    test('missing or broken: dropped, the 3-hour forecast is still shown', () async {
+      for (final n in [null, 'x', {'predicted_level_m': 11.8, 'low_m': 12.0, 'high_m': 12.1},
+          {'predicted_level_m': 'high', 'low_m': 11.7, 'high_m': 11.9}, {'predicted_level_m': 30.0, 'low_m': 29.9, 'high_m': 30.1}]) {
+        final f = (await load(file([entry('A', 11.5, 12.3)..['next_1h'] = n]))).forecasts['A']!;
+        expect(f.nextHour, isNull, reason: '$n');
+        expect(f.predictedLevelM, 12.3);
+      }
+    });
+  });
+
   group('TP36 Forecast line', () {
     test('rise to a higher level', () async {
       final f = await one(11.5, 12.3);
@@ -156,6 +173,11 @@ void main() {
           'River fell 0.35 m in the last 3 hours (lowers the forecast)');
       expect(ForecastService.describeFactor(f('level_change_1h', 0.0, -0.02)),
           'River level unchanged in the last hour (lowers the forecast)');
+      // level history every 3 hours, back to 36 h
+      expect(ForecastService.describeFactor(f('level_change_9h', 0.5, 0.05)),
+          'River rose 0.50 m in the last 9 hours (raises the forecast)');
+      expect(ForecastService.describeFactor(f('level_change_36h', -1.2, -0.03)),
+          'River fell 1.20 m in the last 36 hours (lowers the forecast)');
     });
     test('same time one cycle ago wording (tide)', () {
       expect(ForecastService.describeFactor(f('same_time_12h_ago', 0.42, 0.3)),

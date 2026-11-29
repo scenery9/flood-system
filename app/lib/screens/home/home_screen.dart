@@ -10,9 +10,16 @@ import '../../widgets/river_gauge.dart';
 import '../more/saved_areas_screen.dart';
 import '../prepare/checklist_steps_screen.dart';
 import '../report/report_screen.dart';
-import 'flood_chance_card.dart';
+import 'area_chance.dart';
+import 'feature_grid.dart';
 import 'forecast_why_screen.dart';
 import 'station_detail_screen.dart';
+
+/// Report flooding is locked for now: Home shows Preparation in its place. Turn back on with the feature.
+const bool kShowReportOnHome = false;
+
+/// The checklist card on Home, hidden for now (the Prepare tab still has it).
+const bool kShowChecklistOnHome = false;
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -34,7 +41,10 @@ class HomeScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap),
               child: AppCard(child: Text(app.loadError!, style: context.text.bodyLarge)),
             ),
+          // Order (owner's choice, 29 Nov 2026): the river card, shortcuts, the two actions, then the AI forecast.
           const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: AreaCarousel()),
+          const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: FeatureGrid()),
+          const SizedBox(height: kGap),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: kMargin),
             child: Column(
@@ -48,12 +58,20 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: kGap),
                 // SOS lives in the Danger checklist on Prepare (project scope), not on Home.
-                OutlinedButton.icon(
-                  key: const ValueKey('report-flooding'),
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReportScreen())),
-                  icon: const Icon(Icons.add_location_alt_outlined),
-                  label: Text(context.tr('Report flooding', 'Laporkan banjir', '报告水灾')),
-                ),
+                if (kShowReportOnHome)
+                  OutlinedButton.icon(
+                    key: const ValueKey('report-flooding'),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReportScreen())),
+                    icon: const Icon(Icons.add_location_alt_outlined),
+                    label: Text(context.tr('Report flooding', 'Laporkan banjir', '报告水灾')),
+                  )
+                else
+                  OutlinedButton.icon(
+                    key: const ValueKey('go-prepare'),
+                    onPressed: () => app.selectTab(AppTab.prepare),
+                    icon: const Icon(Icons.checklist),
+                    label: Text(context.tr('Preparation', 'Persediaan', '防灾准备')),
+                  ),
               ],
             ),
           ),
@@ -61,6 +79,8 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: kGap),
             // The forecast is for the river shown on the area card (a rain gauge borrows a nearby river gauge).
             Padding(padding: const EdgeInsets.symmetric(horizontal: kMargin), child: ForecastCard(area: app.riverStatusFor(area))),
+          ],
+          if (area != null && kShowChecklistOnHome) ...[
             const SizedBox(height: kGap),
             const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: ChecklistSummaryCard()),
           ],
@@ -308,19 +328,23 @@ class AreaCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         // Top row: what this card is, and Change / Save.
         Row(children: [
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(color: c.primaryTint, borderRadius: BorderRadius.circular(12)),
-              child: Text(
-                nearestMode ? context.tr('Nearest to you', 'Paling dekat dengan anda', '离您最近') : context.tr('Saved area', 'Kawasan disimpan', '已保存地区'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.primary),
+          // Expanded + left align: a Flexible + Spacer pair split the free space and left the button mid-card.
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: c.primaryTint, borderRadius: BorderRadius.circular(12)),
+                child: Text(
+                  nearestMode ? context.tr('Nearest to you', 'Paling dekat dengan anda', '离您最近') : context.tr('Saved area', 'Kawasan disimpan', '已保存地区'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.primary),
+                ),
               ),
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
           if (nearestMode)
             FilledButton.tonal(
               key: const ValueKey('save-nearest'),
@@ -477,13 +501,51 @@ class ForecastCard extends StatelessWidget {
     final app = AppScope.of(context);
     final f = app.cardForecastFor(area.station.id);
     final short = area.station.name.contains(' di ') ? area.station.name.split(' di ').last : area.station.name;
+    final c = context.colors;
+    // The flood chance is for the place (saved area or nearest station), not only its river.
+    final chance = app.areaChanceFor(app.currentArea ?? area);
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CardLabel(context.tr('Next ${f?.horizonHours ?? 3} hours · AI forecast · $short',
-              '${f?.horizonHours ?? 3} jam akan datang · Ramalan AI · $short', '未来 ${f?.horizonHours ?? 3} 小时 · AI预测 · $short')),
-          const SizedBox(height: 8),
+          Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: c.primaryTint, borderRadius: BorderRadius.circular(12)),
+              child: Icon(Icons.auto_graph, color: c.primary),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(context.tr('AI flood forecast', 'Ramalan banjir AI', 'AI洪水预测'),
+                    style: context.text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                    context.tr('Next ${f?.horizonHours ?? 3} hours · AI forecast · $short',
+                        '${f?.horizonHours ?? 3} jam akan datang · Ramalan AI · $short', '未来 ${f?.horizonHours ?? 3} 小时 · AI预测 · $short'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.bodySmall!.copyWith(color: c.textMuted)),
+              ]),
+            ),
+            if (chance != null) ...[const SizedBox(width: 8), AreaChanceStat(chance)],
+          ]),
+          if (f != null && f.isPracticeData) ...[
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              TagBadge(
+                key: const ValueKey('practice-forecast'),
+                text: context.tr('Practice forecast', 'Ramalan latihan', '练习预测'),
+                color: const Color(0xFF7A4A00),
+                tint: const Color(0xFFFFF1D6),
+                icon: Icons.science_outlined,
+              ),
+              Text(context.tr('Not real predictions yet', 'Belum ramalan sebenar', '尚非真实预测'),
+                  style: context.text.bodyMedium!.copyWith(color: c.textMuted)),
+            ]),
+          ],
+          if (chance != null) ...[const SizedBox(height: 12), AreaChanceLine(chance)],
+          const SizedBox(height: 16),
           if (f == null) ...[
             Text(context.tr('No forecast for this area right now', 'Tiada ramalan untuk kawasan ini sekarang'), style: context.text.titleLarge),
             const SizedBox(height: 4),
@@ -493,39 +555,21 @@ class ForecastCard extends StatelessWidget {
                     : (app.forecast!.unavailableReason ?? context.tr('The AI has no forecast for this station.', 'AI tiada ramalan untuk stesen ini.')),
                 style: context.text.bodyMedium),
           ] else ...[
-            Text(forecastSummary(context, f), style: context.text.titleLarge),
-            const SizedBox(height: 4),
+            // The verdict first, then the Now -> Later boxes, then the detail.
+            Text(forecastSummary(context, f), style: context.text.titleLarge!.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            if (area.riverLevel != null) ...[ForecastGauge(status: area, forecast: f), const SizedBox(height: 8)],
             Text(
               context.tr('Likely between ${metres(f.lowM)} and ${metres(f.highM)}', 'Mungkin antara ${metres(f.lowM)} dan ${metres(f.highM)}', '可能介于 ${metres(f.lowM)} 至 ${metres(f.highM)}'),
-              style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular),
+              style: context.text.bodyMedium!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular),
             ),
-            if (f.floodChance != null) ...[
-              const SizedBox(height: 12),
-              FloodChanceSummary(key: const ValueKey('home-flood-chance'), chance: f.floodChance!, maxReasons: 2),
-            ],
-            const SizedBox(height: 12),
-            if (area.riverLevel != null) ForecastGauge(status: area, forecast: f),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
               child: ReadAloudButton(id: 'forecast-${area.station.id}', text: () => forecastSpeech(context, area, f)),
             ),
-            if (f.isPracticeData)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  TagBadge(
-                    key: const ValueKey('practice-forecast'),
-                    text: context.tr('Practice forecast', 'Ramalan latihan', '练习预测'),
-                    color: const Color(0xFF7A4A00),
-                    tint: const Color(0xFFFFF1D6),
-                    icon: Icons.science_outlined,
-                  ),
-                  Text(context.tr('Not real predictions yet', 'Belum ramalan sebenar', '尚非真实预测'), style: context.text.bodyMedium),
-                ]),
-              ),
-            const SizedBox(height: 8),
-            Divider(height: 1, color: context.colors.divider),
+            const SizedBox(height: 4),
+            Divider(height: 1, color: c.divider),
             LinkRow(
               label: context.tr('Why does the AI say this?', 'Kenapa AI kata begini?'),
               last: true,

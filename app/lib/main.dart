@@ -1,5 +1,6 @@
 import 'package:flood_core/flood_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app_controller.dart';
@@ -88,6 +89,7 @@ Future<void> main() async {
     contacts: kIsWeb ? null : DeviceContactPicker(),
     // JPS data is logged every 15 minutes; reload as often while the app is open.
     refreshEvery: const Duration(minutes: 15),
+    floodHistory: () => rootBundle.loadString('assets/flood_history.json'),
   ));
   runApp(FloodApp(controller: controller));
 }

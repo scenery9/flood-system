@@ -1,6 +1,8 @@
 """Makes forecast.json: a 3-hour river level forecast per station, with the
 contribution of each input (exact TreeSHAP values of the tree ensemble), and the
 station's 3-day rain outlook (Open-Meteo and MET Malaysia, as the model saw it).
+Optional per station: "next_1h", the level forecast for the next hour (t+1) from a
+separate model; readers that do not know it ignore it.
 
 Schema 2 = schema 1 plus "rain_outlook" per station (null when no forecast was logged)
 and "inputs" (which input set the model was trained with, chosen on validation)."""
@@ -50,7 +52,8 @@ def _chance_summary(d):
 
 
 def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_version="1", weather=None,
-                  input_set=None, chance_model=None):
+                  input_set=None, chance_model=None, next_hour=None):
+    """next_hour: (1-hour model, its band_m), or None."""
     now = pd.Timestamp(now).tz_convert("UTC")
     feats = build_features(clean, stations, with_target=False, weather=weather)
     features = list(getattr(model, "features", None) or [])
@@ -92,6 +95,11 @@ def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_v
             "rain_outlook": rain_outlook(row),
             "flood_chance": chances.get(st["id"]),
         })
+        if next_hour is not None:
+            m1, band1 = next_hour
+            p1 = level + float(m1.predict(row)[0])
+            entries[-1]["next_1h"] = {"predicted_level_m": round(p1, 3), "low_m": round(p1 - band1, 3),
+                                      "high_m": round(p1 + band1, 3)}
     return {
         "schema": 2,
         "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),

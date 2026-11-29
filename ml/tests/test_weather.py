@@ -130,7 +130,7 @@ def test_forecast_inputs_are_explained_and_add_up(weather_feats, clean, stations
     train, _, _ = time_split(feats)
     m = TreeEnsemble.fit(train, fast=True, features=FEATURES)
     now = pd.Timestamp("2026-11-17T03:00:00Z")
-    fc = make_forecast(m, clean, stations, now, 0.1, True, weather=weather, input_set="observed + 3-day forecast")
+    fc = make_forecast(m, clean, stations, now, 0.1, True, weather=weather, input_set="measured + 3-day forecast")
     assert fc["schema"] == 2 and fc["inputs"]["weather_forecast_used"] is True
     for e in fc["stations"]:
         names = {f["feature"] for f in e["factors"]}

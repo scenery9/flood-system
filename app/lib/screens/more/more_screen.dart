@@ -13,6 +13,9 @@ import 'saved_areas_screen.dart';
 
 /// More tab: household, privacy, reading, language, alerts and information.
 /// Every row opens its own page or changes a saved setting.
+/// The Reports group in More (Report flooding, My reports). Off for now.
+const bool kShowReportsInMore = false;
+
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
 
@@ -163,6 +166,8 @@ class MoreScreen extends StatelessWidget {
             onTap: () => _push(context, const NotifyLevelScreen()),
           ),
         ]),
+        // Hidden for now (owner's call, 29 Nov 2026); set kShowReportsInMore to bring it back.
+        if (kShowReportsInMore) ...[
         SectionHeader(context.tr('Reports', 'Laporan', '报告')),
         GroupCard(children: [
           LinkRow(
@@ -176,6 +181,7 @@ class MoreScreen extends StatelessWidget {
             onTap: () => _push(context, const ReportScreen(startOnMine: true)),
           ),
         ]),
+        ],
         SectionHeader(context.tr('Help and information', 'Bantuan dan maklumat')),
         GroupCard(children: [
           LinkRow(label: context.tr('How the prediction works', 'Cara ramalan berfungsi'), onTap: () => _push(context, const HowAiWorksScreen())),

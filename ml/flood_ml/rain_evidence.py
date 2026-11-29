@@ -269,7 +269,7 @@ def ablation(feats, stations, fast=True):
                 p_ = m.predict(test)
                 preds.setdefault(label, []).append(p_)
                 fold_mae.setdefault(label, []).append(float(np.mean(np.abs(p_ - test[target].to_numpy(float)))))
-                if label == "observed + 3-day forecast":
+                if label == "measured + 3-day forecast":
                     shap_model, shap_rows = m, test
                 if hasattr(m, "alpha"):
                     entry["folds"][-1]["residual_alpha"] = m.alpha
@@ -282,14 +282,14 @@ def ablation(feats, stations, fast=True):
         y = test[target].to_numpy(float)
         blocks = _blocks(test)
         hw = high_water(test, y)
-        base_err = np.concatenate(preds["observed only"]) - y
+        base_err = np.concatenate(preds["measured level + rain"]) - y
         res = {}
         for label, parts in preds.items():
             p_ = np.concatenate(parts)
             sc = flood_scores(p_, test, target)
             maes = fold_mae.get(label)
             sc["mae_by_day_m"] = [round(v, 4) for v in maes] if maes else None
-            if label not in ("observed only", "no change (persistence)"):
+            if label not in ("measured level + rain", "no change (persistence)"):
                 e = p_ - y
                 sc["mae_minus_observed_only"] = round(float(np.mean(np.abs(e)) - np.mean(np.abs(base_err))), 4)
                 sc["mae_diff_ci95"] = _ci_diff(e, base_err, blocks)
@@ -406,7 +406,7 @@ def markdown(ev):
           "Judged first on high-water hours (river at least half-way from Normal to Alert, or "
           "reaching Alert), with overall MAE as a guard (`scoring.py`). RMSE, NSE, Willmott d, "
           "persistence index and peak error are explained in `metrics.py`. "
-          "Differences are against 'observed only' (negative = better), with 95% intervals from "
+          "Differences are against 'measured level + rain' (negative = better), with 95% intervals from "
           "resampling whole station-days.", ""]
     for name, a in ev["ablation"].items():
         L += [f"### {name}", ""]

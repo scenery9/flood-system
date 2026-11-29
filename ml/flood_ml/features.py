@@ -44,6 +44,12 @@ HISTORY_FEATURES = [
 # warnings (weather.py), and forecast rain x how full the river already is. Empty (NaN)
 # when no forecast was logged; tree models handle that.
 FEATURES = BASE_FEATURES + HISTORY_FEATURES + FORECAST_FEATURES + [FILL_INTERACTION]
+# Longer river-level history, every 3 hours: level now minus level h hours ago, back to
+# 24 h or 36 h (18-24 h windows were best in Panthi et al. 2026, JAWRA; docs/literature.md).
+# Candidates only: train.choose_inputs keeps them if they help.
+LEVEL_HISTORY_HOURS = range(6, 37, 3)
+LEVEL_HISTORY_36H = [f"level_change_{h}h" for h in LEVEL_HISTORY_HOURS]
+LEVEL_HISTORY_24H = [c for h, c in zip(LEVEL_HISTORY_HOURS, LEVEL_HISTORY_36H) if h <= 24]
 # Not model inputs: (level - normal) / (alert - normal), and alert - normal. Used for
 # the interaction input and to pick out the "high-water" hours that flood scores use.
 FILL, SPAN = "fill_to_alert", "alert_span_m"
@@ -56,6 +62,7 @@ LEVEL_SPANS = {"alert": SPAN, "warning": "warning_span_m", "danger": "danger_spa
 # station's own history carries its own tide timing, so no tide table is needed.
 CYCLE_INPUTS = {"same_time_12h_ago": 12, "same_time_25h_ago": 25}
 TARGET = "target_change_m"
+TARGET_1H = "target_change_1h_m"  # change over the next hour (t+1), a separate model
 # Longer horizons, where day 1-3 rain forecasts can matter: the highest level in the
 # next 24 / 72 hours minus the level now ("how far will it rise at most").
 PEAK_HORIZONS_H = (24, 72)
@@ -209,6 +216,8 @@ def _own_series(g):
     s["level_change_1h"] = level - level.shift(1)
     s["level_change_2h"] = level - level.shift(2)
     s["level_change_3h"] = level - level.shift(3)
+    for h, col in zip(LEVEL_HISTORY_HOURS, LEVEL_HISTORY_36H):
+        s[col] = level - level.shift(h)
     s["rain_sum_1h"] = rain
     for h in (3, 6, 24, 72):
         s[f"rain_sum_{h}h"] = rain.rolling(h, min_periods=h).sum()
@@ -296,11 +305,13 @@ def build_features(clean, stations, with_target=True, weather=None):
         g[LINEAR_TREND] = _linear_trend(level)
         if with_target:
             g[TARGET] = level.shift(-HORIZON_H) - level  # change over the next 3 hours
+            g[TARGET_1H] = level.shift(-1) - level
             for h, col in PEAK_TARGETS.items():
                 g[col] = peak_rise(level, h)
         out.append(g)
     if not out:
-        extra = [LINEAR_TREND, FILL, *LEVEL_SPANS.values()] + ([TARGET, *PEAK_TARGETS.values()] if with_target else [])
+        extra = [*LEVEL_HISTORY_36H, LINEAR_TREND, FILL, *LEVEL_SPANS.values()] + (
+            [TARGET, TARGET_1H, *PEAK_TARGETS.values()] if with_target else [])
         return pd.DataFrame(columns=list(clean.columns) + FEATURES + extra)
     feats = pd.concat(out, ignore_index=True)
     wf = weather_features(feats[["station_id", "time"]], weather)

@@ -36,6 +36,9 @@ String forecastSummary(BuildContext c, StationForecast f) {
 }
 
 String _window(BuildContext c, String feature) {
+  // level history every 3 hours back to 36 h (level_change_6h ... level_change_36h)
+  final n = ForecastService.levelChangeHours(feature);
+  if (n != null && n > 1) return c.tr('the last $n hours', '$n jam lalu', '过去$n小时');
   if (feature.endsWith('_1h')) return c.tr('the last hour', 'sejam lalu', '过去1小时');
   if (feature.endsWith('_3h')) return c.tr('the last 3 hours', '3 jam lalu', '过去3小时');
   if (feature.endsWith('_6h')) return c.tr('the last 6 hours', '6 jam lalu', '过去6小时');
@@ -118,6 +121,9 @@ String forecastSpeech(BuildContext c, StationStatus s, StationForecast f) {
           'Kini ${m(s.riverLevel!)}. Menjelang ${forecastTime(c, f)}, kira-kira ${m(f.predictedLevelM)}.',
           '目前 ${m(s.riverLevel!)}。到 ${forecastTime(c, f)}，约 ${m(f.predictedLevelM)}。'),
     if (s.riverLevel != null) '${changeLine(c, s, f)}.',
+    if (f.nextHour case final n?)
+      c.tr('In one hour, about ${m(n.predictedLevelM)}.', 'Dalam sejam, kira-kira ${m(n.predictedLevelM)}.',
+          '一小时后，约 ${m(n.predictedLevelM)}。'),
     c.tr('Likely between ${m(f.lowM)} and ${m(f.highM)}.', 'Mungkin antara ${m(f.lowM)} dan ${m(f.highM)}.',
         '可能介于 ${m(f.lowM)} 至 ${m(f.highM)}。'),
   ];

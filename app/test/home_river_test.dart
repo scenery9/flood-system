@@ -64,6 +64,7 @@ void main() {
       expect(app.controller.checklistLevel, RiskLevel.warning);
       expect(app.controller.alerts.now.any((a) => a.status.station.id == '0290491WL'), isTrue);
       // the AI forecast card is about that river
+      await reveal(tester, find.textContaining('AI forecast · Kg. Sg. Putat'));
       expect(find.textContaining('AI forecast · Kg. Sg. Putat'), findsOneWidget);
     });
 

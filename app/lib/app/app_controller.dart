@@ -38,6 +38,7 @@ class AppDeps {
     this.reports,
     this.contacts,
     this.refreshEvery,
+    this.floodHistory,
     this.rainOutlook,
   })  : heights = heights ?? HeightAlertStore(InMemorySettingsStore()),
         flagsStore = flagsStore ?? InMemorySettingsStore(),
@@ -100,6 +101,9 @@ class AppDeps {
   /// Reload station data this often while the app is open. Null in tests,
   /// so no timer is left running.
   final Duration? refreshEvery;
+
+  /// Reads flood_history.json (past JPS readings, counted). Null: no flood chance shown.
+  final Future<String> Function()? floodHistory;
 }
 
 /// Where phone notifications stand, for the "Notify me from" page.
@@ -295,6 +299,7 @@ class AppController extends ChangeNotifier {
     homeData = await home.load(userLocation: userLocation);
     statuses = await monitoring.loadStatuses(userLocation: userLocation);
     forecast = await forecastService.load(statuses);
+    floodHistory ??= await _loadFloodHistory(deps.floodHistory);
     centres = await evacuation.nearest(userLocation, limit: 20, includeUnavailable: true);
     // Distances from the sample point would be wrong, so no "nearest" then.
     nearest = locationIssue == null ? nearestStation(statuses, riverOnly: true) : null;
@@ -405,6 +410,37 @@ class AppController extends ChangeNotifier {
   /// For the Home AI forecast card and its "Why" page only. With live data
   /// this may be the labelled practice forecast (see PracticeForecastSource).
   StationForecast? cardForecastFor(String stationId) => forecast?.forecasts[stationId];
+
+  /// Past JPS readings, counted (ml/flood_ml/history_chance.py): how often each river
+  /// reached Danger within 24 hours. Shipped with the app; null if it cannot be read.
+  FloodHistoryTable? floodHistory;
+
+  static Future<FloodHistoryTable?> _loadFloodHistory(Future<String> Function()? read) async {
+    if (read == null) return null;
+    try {
+      return FloodHistoryTable.fromJson(await read());
+    } catch (_) {
+      return null; // the chance is simply not shown
+    }
+  }
+
+  /// "Chance of flooding near you" for a saved area or the station nearest the user:
+  /// the most likely river within 10 km to reach Danger in 24 hours, from past readings.
+  /// The 3-hour change comes from a real (not practice) forecast when there is one.
+  AreaFloodChance? areaChanceFor(StationStatus s) {
+    final t = floodHistory;
+    if (t == null) return null;
+    final rain = rainFor(s);
+    double? change3h(String id) {
+      for (final f in forecastFor(id)?.factors ?? const <ForecastFactor>[]) {
+        if (f.feature == 'level_change_3h') return f.value;
+      }
+      return null;
+    }
+
+    return areaFloodChance(s, statuses.isEmpty ? [s] : statuses, t,
+        heavyRainNow: rain != null && rain.intensity.index >= RainIntensity.heavy.index, change3hM: change3h);
+  }
 
   /// River level joined with the 3-day rain outlook (null: no outlook loaded).
   JointAssessment? jointFor(String stationId) => homeData?.joint[stationId];

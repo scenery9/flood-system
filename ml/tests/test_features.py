@@ -182,6 +182,18 @@ def test_target_is_change_three_hours_ahead():
     assert f[TARGET].iloc[3:].isna().all()  # future unknown
 
 
+def test_level_history_every_3_hours_and_next_hour_target():
+    from flood_ml.features import LEVEL_HISTORY_24H, LEVEL_HISTORY_36H, TARGET_1H
+    levels = [10.0 + 0.1 * i for i in range(40)]
+    f = build_features(clean_readings(frame(levels)), ST)
+    assert LEVEL_HISTORY_24H[0] == "level_change_6h" and LEVEL_HISTORY_24H[-1] == "level_change_24h"
+    assert LEVEL_HISTORY_36H[-1] == "level_change_36h" and len(LEVEL_HISTORY_36H) == 11
+    assert np.isclose(f["level_change_6h"].iloc[10], 0.6)
+    assert np.isclose(f["level_change_36h"].iloc[36], 3.6)
+    assert np.isnan(f["level_change_36h"].iloc[35])  # not enough history yet
+    assert np.isclose(f[TARGET_1H].iloc[0], 0.1) and np.isnan(f[TARGET_1H].iloc[-1])
+
+
 def test_no_leakage_future_changes_do_not_alter_features():
     levels = list(np.linspace(10, 12, 40))
     a = build_features(clean_readings(frame(levels, rain=[1.0] * 40)), ST)

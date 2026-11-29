@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flood_app/app/app_controller.dart';
 import 'package:flood_app/app/platform.dart';
@@ -172,6 +173,8 @@ class TestApp {
       routeStore: routeStore,
       reportsStore: reportsStore,
       contacts: contacts,
+      // The real table shipped with the app, read at once (an asset load would not finish in a test).
+      floodHistory: () async => File('assets/flood_history.json').readAsStringSync(),
     ));
   }
 
@@ -214,18 +217,27 @@ class TestApp {
 /// page down (then up) until it is. It moves the list directly rather than
 /// dragging, because a drag that starts on the map would pan the map instead.
 Future<void> reveal(WidgetTester tester, Finder f) async {
-  if (f.evaluate().isEmpty) {
+  // `.first` on a finder with no match throws instead of returning nothing.
+  bool missing() {
+    try {
+      return f.evaluate().isEmpty;
+    } on StateError {
+      return true;
+    }
+  }
+
+  if (missing()) {
     final page = find.byWidgetPredicate((w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical);
     if (page.evaluate().isNotEmpty) {
       final pos = tester.state<ScrollableState>(page.first).position;
       for (final step in const [300.0, -300.0]) {
-        for (var i = 0; i < 60 && f.evaluate().isEmpty; i++) {
+        for (var i = 0; i < 60 && missing(); i++) {
           final next = (pos.pixels + step).clamp(pos.minScrollExtent, pos.maxScrollExtent);
           if (next == pos.pixels) break;
           pos.jumpTo(next);
           await tester.pump();
         }
-        if (f.evaluate().isNotEmpty) break;
+        if (!missing()) break;
       }
     }
   }

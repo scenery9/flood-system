@@ -68,6 +68,12 @@ class PracticeForecastSource implements ForecastSource {
           {'feature': 'rain_sum_1h', 'value': rain, 'impact_m': round(rainPart)},
           {'feature': 'level_above_normal', 'value': round(above), 'impact_m': round(drainPart)},
         ],
+        // next hour: a third of the 3-hour change, with a narrower band
+        'next_1h': {
+          'predicted_level_m': round(level + (pred - level) / 3),
+          'low_m': round(level + (pred - level) / 3 - bandM / 2),
+          'high_m': round(level + (pred - level) / 3 + bandM / 2),
+        },
       });
     }
     return jsonEncode({
@@ -111,6 +117,7 @@ class SampleForecastSource implements ForecastSource {
           ['level_change_1h', 0.07, 0.03],
           ['up_level_change_3h', 0.35, 0.02],
         ])
+          ..['next_1h'] = {'predicted_level_m': 19.99, 'low_m': 19.93, 'high_m': 20.05}
           ..['flood_chance'] = {
             'horizon_hours': 24, 'headline_level': 'warning', 'already': true, 'chance': null,
             'levels': {
@@ -124,6 +131,7 @@ class SampleForecastSource implements ForecastSource {
           ['rain_sum_3h', 85.0, 0.30],
           ['up_level_change_3h', 0.41, 0.15],
           ['level_change_1h', 0.12, 0.08],
+          ['level_change_12h', 0.64, 0.04],
         ])
           ..['flood_chance'] = {
             'horizon_hours': 24, 'headline_level': 'warning', 'already': false, 'chance': 0.35, 'capped': false,

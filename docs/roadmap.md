@@ -23,13 +23,18 @@ analysis is in week 10. So the **training data** is **17 Nov 2026 to 3 Jan 2027 
       ([metrics.py](../ml/flood_ml/metrics.py)):
   - MAE and RMSE (usual size of a wrong guess)
   - NSE (Nash & Sutcliffe 1970)
-  - Willmott's d (Willmott 1981)
-  - PI, persistence index (Kitanidis & Bras 1980)
+  - Willmott's d (sources since 29 Nov: Corona & Hogue 2025; Chen et al. 2025)
+  - PI, persistence index (beat "no change": Lomboli et al. 2026)
   - bias (too high or too low on average) and peak error (miss at the highest point)
 
   Classification metrics were removed: accuracy, precision, recall, F1, AUC and the confusion
   matrices. What each score means,
   its source and the first results: [literature.md](literature.md).
+- [x] **Next-hour forecast (*t+1*)** next to the 3-hour one, a separate trained model per horizon;
+      shown in the app under the Now → Later boxes (29 Nov).
+- [x] **River level every 3 hours back to 24 / 36 h** as candidate inputs (chosen for the 1 h
+      model) (29 Nov).
+- [x] **References 2023-2026** except the two foundational ones (2 older : 21 recent) (29 Nov).
 
 ## 1. Charts for three areas (weeks 9-10)
 
@@ -45,12 +50,15 @@ readings.
 
 For each chosen station, for both **3 hours and 24 hours ahead**:
 - [ ] A chart of the real and the guessed water level over week 9, with the Normal, Alert,
-      Warning and Danger lines.
+      Warning and Danger lines. *Started 29 Nov:* `plot_predictions.py` draws one station's real
+      level with the 1 h and 3 h forecasts; still to add: the JPS lines, the chosen stations, 24 h.
 - [ ] A scatter plot of each guess against the real value, with the 1:1 line (where a perfect
-      guess would sit).
+      guess would sit). *Started 29 Nov:* done for 1 h and 3 h on all stations; still to do: per
+      area, 24 h, week 9.
 - [ ] A table of all the scores, next to the "no change" (persistence) baseline, so the panel can see how much
       better the model is.
 - [ ] One command (a new `flood_ml` script) that makes all the charts and tables for the report.
+      *Started 29 Nov:* `python -m flood_ml.plot_predictions --run output --out ../docs/report/figures`.
 
 **"The guessed line must touch the real line."** This is a goal to work towards. It can't be
 forced:

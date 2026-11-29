@@ -6,6 +6,7 @@ import '../../app/forecast_text.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/share_sheet.dart';
+import 'area_chance.dart';
 import 'forecast_why_screen.dart';
 
 /// One station: level, reading, rain, forecast, save and copy.
@@ -131,6 +132,7 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
               _Line(context.tr('Updated', 'Dikemas kini'), formatAge(context, s.age)),
               const SizedBox(height: 8),
               Text(dataIssueText(context, s) ?? s.mainCause, key: const ValueKey('station-cause'), style: context.text.bodyMedium),
+              if (app.areaChanceFor(s) case final chance?) ...[const SizedBox(height: 12), AreaChanceLine(chance)],
             ]),
           ),
         ),

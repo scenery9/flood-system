@@ -51,19 +51,19 @@ One sample per station per day (forecast as known at 08:00 Malaysia time). 95% W
 
 ## 3. Which inputs make the flood forecast better?
 
-Rolling origin by day: for each of the last few days, every candidate is trained only on earlier rows and tested on that day; results are pooled over those test days. Judged first on high-water hours (river at least half-way from Normal to Alert, or reaching Alert), with overall MAE as a guard (`scoring.py`). RMSE, NSE, Willmott d, persistence index and peak error are explained in `metrics.py`. Differences are against 'observed only' (negative = better), with 95% intervals from resampling whole station-days.
+Rolling origin by day: for each of the last few days, every candidate is trained only on earlier rows and tested on that day; results are pooled over those test days. Judged first on high-water hours (river at least half-way from Normal to Alert, or reaching Alert), with overall MAE as a guard (`scoring.py`). RMSE, NSE, Willmott d, persistence index and peak error are explained in `metrics.py`. Differences are against 'measured level + rain' (negative = better), with 95% intervals from resampling whole station-days.
 
 ### 3 h (level change)
 
-Test days 2026-11-21, 2026-11-22, 2026-11-23, 2026-11-24; 13148 test rows, 2402 high-water rows, 570 station-days. Best on these test days: **observed only**. Chosen on validation for the app's model: **observed only**.
+Test days 2026-11-21, 2026-11-22, 2026-11-23, 2026-11-24; 13148 test rows, 2402 high-water rows, 570 station-days. Best on these test days: **measured level + rain**. Chosen on validation for the app's model: **measured level + rain**.
 
 | Inputs | MAE m | vs observed (95% CI) | High-water MAE m | vs observed (95% CI) | RMSE m | NSE | Willmott d | Persistence index | Peak error m |
 |---|---|---|---|---|---|---|---|---|---|
-| observed only | 0.1410 | - | 0.1969 | - | 0.303 | 0.448 | 0.837 | 0.608 | 0.638 |
-| observed + rain history | 0.1419 | +0.0009 (0.0002 to 0.0017) | 0.1998 | +0.0029 (0.0004 to 0.0054) | 0.304 | 0.443 | 0.834 | 0.605 | 0.644 |
-| observed + next-day forecast | 0.1776 | +0.0366 (0.0297 to 0.0438) | 0.2166 | +0.0197 (0.0123 to 0.0282) | 0.333 | 0.332 | 0.811 | 0.526 | 0.622 |
-| observed + 3-day forecast | 0.1784 | +0.0375 (0.03 to 0.0455) | 0.2204 | +0.0235 (0.0153 to 0.0325) | 0.338 | 0.313 | 0.807 | 0.513 | 0.640 |
-| observed + residual correction (rain history, forecast) | 0.1410 | +0.0000 (0.0 to 0.0) | 0.1969 | +0.0000 (0.0 to 0.0) | 0.303 | 0.448 | 0.837 | 0.608 | 0.638 |
+| measured level + rain | 0.1410 | - | 0.1969 | - | 0.303 | 0.448 | 0.837 | 0.608 | 0.638 |
+| measured + rain history | 0.1419 | +0.0009 (0.0002 to 0.0017) | 0.1998 | +0.0029 (0.0004 to 0.0054) | 0.304 | 0.443 | 0.834 | 0.605 | 0.644 |
+| measured + next-day forecast | 0.1776 | +0.0366 (0.0297 to 0.0438) | 0.2166 | +0.0197 (0.0123 to 0.0282) | 0.333 | 0.332 | 0.811 | 0.526 | 0.622 |
+| measured + 3-day forecast | 0.1784 | +0.0375 (0.03 to 0.0455) | 0.2204 | +0.0235 (0.0153 to 0.0325) | 0.338 | 0.313 | 0.807 | 0.513 | 0.640 |
+| measured + residual correction (rain history, forecast) | 0.1410 | +0.0000 (0.0 to 0.0) | 0.1969 | +0.0000 (0.0 to 0.0) | 0.303 | 0.448 | 0.837 | 0.608 | 0.638 |
 | no change (persistence) | 0.2316 | - | 0.3911 | - | 0.484 | -0.409 | 0.576 | 0.000 | 0.770 |
 
 Residual correction weight alpha per test day: [0.0, 0.0, 0.0, 0.0] (0 = correction switched off).
@@ -74,11 +74,11 @@ Test days 2026-11-22, 2026-11-23, 2026-11-24; 7576 test rows, 1811 high-water ro
 
 | Inputs | MAE m | vs observed (95% CI) | High-water MAE m | vs observed (95% CI) | RMSE m | NSE | Willmott d | Persistence index | Peak error m |
 |---|---|---|---|---|---|---|---|---|---|
-| observed only | 0.3625 | - | 0.4806 | - | 0.606 | -1.401 | 0.453 | 0.551 | 0.466 |
-| observed + rain history | 0.3672 | +0.0047 (-0.0028 to 0.0118) | 0.4726 | -0.0080 (-0.02 to 0.0045) | 0.605 | -1.391 | 0.439 | 0.553 | 0.472 |
-| observed + next-day forecast | 0.4035 | +0.0410 (0.0251 to 0.0576) | 0.4822 | +0.0017 (-0.0177 to 0.0202) | 0.625 | -1.554 | 0.458 | 0.522 | 0.497 |
-| observed + 3-day forecast | 0.4397 | +0.0772 (0.0637 to 0.0919) | 0.5585 | +0.0779 (0.0528 to 0.1033) | 0.639 | -1.663 | 0.392 | 0.502 | 0.490 |
-| observed + residual correction (rain history, forecast) | 0.3625 | +0.0000 (0.0 to 0.0) | 0.4806 | +0.0000 (0.0 to 0.0) | 0.606 | -1.401 | 0.453 | 0.551 | 0.466 |
+| measured level + rain | 0.3625 | - | 0.4806 | - | 0.606 | -1.401 | 0.453 | 0.551 | 0.466 |
+| measured + rain history | 0.3672 | +0.0047 (-0.0028 to 0.0118) | 0.4726 | -0.0080 (-0.02 to 0.0045) | 0.605 | -1.391 | 0.439 | 0.553 | 0.472 |
+| measured + next-day forecast | 0.4035 | +0.0410 (0.0251 to 0.0576) | 0.4822 | +0.0017 (-0.0177 to 0.0202) | 0.625 | -1.554 | 0.458 | 0.522 | 0.497 |
+| measured + 3-day forecast | 0.4397 | +0.0772 (0.0637 to 0.0919) | 0.5585 | +0.0779 (0.0528 to 0.1033) | 0.639 | -1.663 | 0.392 | 0.502 | 0.490 |
+| measured + residual correction (rain history, forecast) | 0.3625 | +0.0000 (0.0 to 0.0) | 0.4806 | +0.0000 (0.0 to 0.0) | 0.606 | -1.401 | 0.453 | 0.551 | 0.466 |
 | no change (persistence) | 0.5220 | - | 0.8758 | - | 0.905 | -4.344 | 0.331 | 0.000 | 0.635 |
 
 Residual correction weight alpha per test day: [0.0, 0.0, 0.0] (0 = correction switched off).

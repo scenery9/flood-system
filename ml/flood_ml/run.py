@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .features import build_features, clean_readings, validate_stations
+from .features import TARGET, TARGET_1H, build_features, clean_readings, validate_stations
 from .practice_data import make_practice_readings
 from .predict import make_forecast, write_forecast
 from .sign import sign_file
@@ -46,14 +46,32 @@ def run(raw, stations, now, out_dir, is_practice_data, weather=None):
     metrics["cleaning"] = dict(clean.attrs.get("spikes", {}))
     metrics["inputs"] = {"set": input_set, "validation_scores": val_scores, "columns": list(model.features),
                          "correction_alpha": getattr(model, "alpha", None)}
+    # Next hour (t+1): a separate model, chosen and scored the same way as the 3-hour one.
+    train1, test1, _ = time_split(feats, target=TARGET_1H, horizon_h=1)
+    set1, cols1, val1 = choose_inputs(train1, target=TARGET_1H, horizon_h=1)
+    model1 = train_model(train1, features=cols1, input_set=set1, target=TARGET_1H, horizon_h=1)
+    metrics["next_1h"] = evaluate(model1, test1, stations, target=TARGET_1H, horizon_h=1) | {
+        "inputs": {"set": set1, "validation_scores": val1, "columns": list(model1.features)}}
+    model1.save(Path(out_dir) / "next_1h")
+    # every test-day forecast next to what happened, for plot_predictions.py
+    preds = pd.concat([_test_rows(model, test, TARGET, 3), _test_rows(model1, test1, TARGET_1H, 1)])
     chance = FloodChance.fit(feats[feats["time"] <= now])
     metrics["chance_24h"] = chance.describe() if chance else None
     chance = chance or None
     save(model, metrics, out_dir)
+    preds.to_csv(Path(out_dir) / "test_predictions.csv", index=False)
     forecast = make_forecast(model, clean, stations, now, metrics["band_m"], is_practice_data,
-                             weather=weather, input_set=input_set, chance_model=chance)
+                             weather=weather, input_set=input_set, chance_model=chance,
+                             next_hour=(model1, metrics["next_1h"]["band_m"]))
     write_forecast(forecast, Path(out_dir) / "forecast.json")
     return metrics, forecast
+
+
+def _test_rows(model, test, target, horizon_h):
+    """Test rows as station, time, horizon, level now, actual and predicted change (m)."""
+    return pd.DataFrame({"station_id": test["station_id"].to_numpy(), "time": test["time"].to_numpy(),
+                         "horizon_h": horizon_h, "level_m": test["river_level_m"].to_numpy(),
+                         "actual_change_m": test[target].to_numpy(), "predicted_change_m": model.predict(test)})
 
 
 def main():
@@ -87,6 +105,9 @@ def main():
         if not key_id:
             raise SystemExit("FORECAST_SIGNING_KEY is set but FORECAST_KEY_ID is not")
         print(f"Signed with key {key_id}: {sign_file(Path(a.out) / 'forecast.json', seed, key_id)}")
+    n1 = metrics["next_1h"]
+    print(f"Next hour ({n1['inputs']['set']}): MAE {n1['mae_m']:.3f} m vs no-change {n1['baseline_mae_m']:.3f} m, "
+          f"PI {_fmt(n1['persistence_index'])}")
     tag = "PRACTICE DATA - not a real result. " if a.practice else ""
     print(f"{tag}MAE {metrics['mae_m']:.3f} m vs no-change {metrics['baseline_mae_m']:.3f} m "
           f"and straight-line trend {metrics['linear_trend']['mae_m']:.3f} m; "

@@ -1,4 +1,9 @@
 -- =====================================================================
+-- DO NOT RUN (kept for reference). bencana.jkr.gov.my refuses connections from
+-- GitHub's runners and from Supabase, so the logger runs on a PC instead
+-- (logger/run_jkr_local.ps1). If this job is scheduled, remove it:
+--   select cron.unschedule('run-jkr-logger');
+-- =====================================================================
 -- Starts the JKR incident logger (GitHub Actions, .github/workflows/log_jkr.yml)
 -- every hour from inside Supabase (pg_cron), at minute 27.
 --

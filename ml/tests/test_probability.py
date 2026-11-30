@@ -35,6 +35,11 @@ def test_label_for_warning_and_danger():
     assert d[LABEL].tolist() == [0, 0, 0, 1]  # 3.2+0.9 = 4.1 >= 4
 
 
+def test_label_uses_the_chosen_horizon():
+    r = _rows().assign(**{PEAK_TARGETS[3]: [1.2, 0.0, 0.0, 0.0, 0.0]})
+    assert add_label(r, horizon_h=3)[LABEL].tolist() == [1, 0, 0]   # 1.0+1.2 >= 2 within 3 h; row 4 known now
+
+
 def test_platt_recovers_a_known_scale():
     rng = np.random.default_rng(0)
     z = rng.normal(0, 2, 20000)
@@ -130,3 +135,7 @@ def test_pipeline_publishes_the_flood_chance(raw, stations, tmp_path):
     cm = forecast["chance_model"]
     assert cm["calibration"]["rows"] > 0 and set(cm["levels"]) == set(LEVELS)
     assert any(e["flood_chance"] is not None and e["flood_chance"]["levels"] for e in forecast["stations"])
+    # the 3-hour chance: same method, its own model and calibration day
+    assert "3 hours" in metrics["chance_3h"]["question"]
+    assert forecast["chance_model_3h"]["calibration"]["rows"] > 0
+    assert all(e["flood_chance_3h"]["horizon_hours"] == 3 for e in forecast["stations"] if e["flood_chance_3h"])

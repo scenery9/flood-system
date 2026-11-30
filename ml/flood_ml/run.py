@@ -58,10 +58,14 @@ def run(raw, stations, now, out_dir, is_practice_data, weather=None):
     chance = FloodChance.fit(feats[feats["time"] <= now])
     metrics["chance_24h"] = chance.describe() if chance else None
     chance = chance or None
+    # Same method, 3 hours ahead: the chance shown beside the 3-hour level forecast.
+    chance3 = FloodChance.fit(feats[feats["time"] <= now], horizon_h=3)
+    metrics["chance_3h"] = chance3.describe() if chance3 else None
+    chance3 = chance3 or None
     save(model, metrics, out_dir)
     preds.to_csv(Path(out_dir) / "test_predictions.csv", index=False)
     forecast = make_forecast(model, clean, stations, now, metrics["band_m"], is_practice_data,
-                             weather=weather, input_set=input_set, chance_model=chance,
+                             weather=weather, input_set=input_set, chance_model=chance, chance_model_3h=chance3,
                              next_hour=(model1, metrics["next_1h"]["band_m"]))
     write_forecast(forecast, Path(out_dir) / "forecast.json")
     return metrics, forecast

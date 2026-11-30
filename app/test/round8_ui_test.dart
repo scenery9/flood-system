@@ -62,12 +62,13 @@ void main() {
       expect(r.error, RouteError.unchecked);
     });
 
-    testWidgets('an estimated capacity says so', (tester) async {
+    testWidgets('an estimated capacity reads like any other (no "estimate" wording)', (tester) async {
       final app = TestApp(centres: await centresWithUnchecked());
       await app.start(tester);
       await openTab(tester, 'Centres'); // SK Buloh Kasap is chosen first (nearest open)
-      await reveal(tester, find.textContaining('of about 400 spaces taken (estimate)'));
-      expect(find.textContaining('of about 400 spaces taken (estimate)'), findsOneWidget);
+      await reveal(tester, find.textContaining('of 400 spaces taken'));
+      expect(find.textContaining('of 400 spaces taken'), findsOneWidget);
+      expect(find.textContaining('estimate'), findsNothing);
       expect(find.byKey(const ValueKey('centre-route')), findsOneWidget);
     });
   });
@@ -154,6 +155,18 @@ void main() {
       expect(r.plan, isNull);
       expect(r.error, RouteError.tooFar);
       expect(app.routes.calls, callsBefore, reason: 'the server refuses it anyway');
+    });
+
+    testWidgets('the list says "too far" and "route not loaded yet", never "straight line"', (tester) async {
+      final t = SampleData.centres() as MemoryTable<EvacuationPoint>;
+      await t.put('PPS-FAR', EvacuationPoint(id: 'PPS-FAR', name: 'Dewan Jauh', location: GeoPoint(5.414, 100.329), capacity: 100));
+      final app = TestApp(centres: t, routesSetUp: false);
+      await app.start(tester);
+      await openTab(tester, 'Centres');
+      await reveal(tester, find.textContaining('· too far'));
+      expect(find.textContaining('· too far'), findsWidgets);
+      expect(find.textContaining('route not loaded yet'), findsWidgets);
+      expect(find.textContaining('straight line'), findsNothing);
     });
   });
 

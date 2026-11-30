@@ -8,6 +8,7 @@ import '../../app/route_text.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_map.dart';
 import '../../widgets/common.dart';
+import 'centres_screen.dart' show distanceWithoutRoute;
 import '../../widgets/read_aloud_button.dart';
 import 'headcount_screen.dart';
 
@@ -168,7 +169,8 @@ class _RouteScreenState extends State<RouteScreen> {
                   semantics: '${h.status.station.name}, ${context.levelName(h.status.level)}',
                 ),
             ],
-            route: plan != null ? plan.path : (c.locationChecked ? [app.userLocation, c.location] : null),
+            // Too far for a route: no line, only the centre pin.
+            route: plan != null ? plan.path : (c.locationChecked && straightKm <= maxRouteKm ? [app.userLocation, c.location] : null),
             straightLine: plan == null,
             highlight: stepLine,
             controller: _map,
@@ -219,11 +221,8 @@ class _RouteScreenState extends State<RouteScreen> {
                 ),
                 if (r.error != RouteError.unchecked) ...[
                   const SizedBox(height: 4),
-                  Text(
-                    context.tr('${straightKm.toStringAsFixed(1)} km away in a straight line (dotted).',
-                        '${straightKm.toStringAsFixed(1)} km dalam garis lurus (bertitik).', '直线距离 ${straightKm.toStringAsFixed(1)} 公里（虚线）。'),
-                    style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular),
-                  ),
+                  Text(distanceWithoutRoute(context, straightKm, long: true),
+                      style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
                 ],
               ],
               if (old) ...[

@@ -146,6 +146,7 @@ class ResourceService {
       int reducedMobility = 0,
       int padUsers = 0,
       int registered = 0,
+      int paracetamolFamilies = 0,
       FoodPlan plan = FoodPlan.cook}) async {
     AccessControl.require(session, Permission.viewOperations);
     AccessControl.requireArea(session!.coversResourcePoint(await _point(resourcePointId)));
@@ -164,6 +165,7 @@ class ResourceService {
         SupplyPer.padUser => padUsers + unregistered / 2,
         SupplyPer.elderlyDay => elderly * days,
         SupplyPer.babyDay => babies * days,
+        SupplyPer.family => paracetamolFamilies,
         SupplyPer.mobility => reducedMobility,
       };
       return (s.amount! * n).ceilToDouble();

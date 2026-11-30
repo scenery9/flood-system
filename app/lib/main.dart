@@ -58,15 +58,17 @@ Future<void> main() async {
     forecastSource: !live
         ? SampleForecastSource()
         : FallbackForecastSource(
-            SignedForecastSource(
+            RecentForecastSource(SignedForecastSource(
               RemoteForecastSource(Uri.parse('${supabaseConfig.url}/storage/v1/object/public/forecasts/forecast.json'), deviceHttp),
               RemoteForecastSource(Uri.parse('${supabaseConfig.url}/storage/v1/object/public/forecasts/forecast.json.sig'), deviceHttp),
-            ),
+            )),
             PracticeForecastSource(() => controller.statuses)),
     // Live: weather_outlook in Supabase (Open-Meteo + MET Malaysia, every 6 hours).
     rainOutlook: api == null ? null : LiveRainOutlookSource(api),
     // Past rain at the gauge (jps_rainfall), for the Danger rain-spell advice.
     rainHistory: api == null ? null : LiveRainHistorySource(api),
+    // Floods from JKR's road reports, ongoing and settled; practice ones without Supabase.
+    floodEvents: api == null ? SampleFloodEventSource() : LiveFloodEventSource(api),
     // Created once per app start, so an unlock lasts until the app is closed.
     lock: HouseholdLockService(PhoneSettingsStore('household_lock')),
     phone: DevicePhoneLockChecker(),

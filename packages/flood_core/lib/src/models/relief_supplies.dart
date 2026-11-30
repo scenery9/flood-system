@@ -10,6 +10,7 @@ enum SupplyPer {
   padUser, // each person who needs sanitary pads, once per stay; people who did not register count as half
   elderlyDay, // each person aged 60+, each day (soft food)
   babyDay, // each baby or toddler (0-3), each day (diapers, infant cereal)
+  family, // each family that asked for it, once per stay (paracetamol)
   mobility, // each person who uses a wheelchair or walking aid
 }
 
@@ -182,7 +183,9 @@ class ReliefSupplies {
         note: 'Only after a health check of the baby, from one source, and record who got it: free handouts led mothers to stop breastfeeding.'),
     // Health, clothing, mobility.
     ReliefSupply('first_aid', 'First aid kit', 'Kit pertolongan cemas', 'kit', SupplyGroup.health, why: ['radzuan2025ops']),
-    ReliefSupply('paracetamol', 'Paracetamol', 'Parasetamol', 'strip', SupplyGroup.health, why: ['radzuan2025ops']),
+    ReliefSupply('paracetamol', 'Paracetamol (500 mg, strip of 10)', 'Parasetamol (500 mg, jalur 10)', 'strip', SupplyGroup.health,
+        amount: 1, per: SupplyPer.family, why: ['radzuan2025ops', 'goel2026'],
+        note: 'One strip of 10 for each family that asked for paracetamol in "We\'re coming". Children: syrup by weight, ask the medical team.'),
     ReliefSupply('clothes', 'Clothes (kain pelikat, kain batik)', 'Pakaian (kain pelikat, kain batik)', 'set', SupplyGroup.clothing,
         why: ['radzuan2025ops']),
     ReliefSupply('wheelchair', 'Wheelchair', 'Kerusi roda', 'piece', SupplyGroup.mobility,

@@ -133,6 +133,7 @@ class TestApp {
     StationRepository? repository,
     RainOutlookSource? rainOutlook,
     RainHistorySource? rainHistory,
+    FloodEventSource? floodEvents,
   })  : flagsStore = InMemorySettingsStore(flags ??
             {
               if (pushAskedBefore) 'pushAsked': 'true',
@@ -161,6 +162,7 @@ class TestApp {
       forecastSource: forecastSource ?? SampleForecastSource(),
       rainOutlook: rainOutlook,
       rainHistory: rainHistory,
+      floodEvents: floodEvents ?? SampleFloodEventSource(),
       liveData: liveData,
       lock: this.lock,
       phone: this.phone,

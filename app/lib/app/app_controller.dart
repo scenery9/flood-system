@@ -41,6 +41,7 @@ class AppDeps {
     this.floodHistory,
     this.rainOutlook,
     this.rainHistory,
+    this.floodEvents,
   })  : heights = heights ?? HeightAlertStore(InMemorySettingsStore()),
         flagsStore = flagsStore ?? InMemorySettingsStore(),
         routeStore = routeStore ?? InMemorySettingsStore(),
@@ -60,6 +61,9 @@ class AppDeps {
 
   /// Past rain per hour at a gauge (Supabase jps_rainfall); null: not checked.
   final RainHistorySource? rainHistory;
+
+  /// Floods JKR reported, ongoing and settled (Supabase jkr_flood_event); null: not set up.
+  final FloodEventSource? floodEvents;
   final HouseholdLockService lock;
   final PhoneLockChecker phone;
   final UrlOpener opener;

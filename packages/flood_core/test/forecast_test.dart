@@ -13,6 +13,17 @@ class FakeSource implements ForecastSource {
   Future<String> fetch() async => fail ? throw StateError('no internet') : body;
 }
 
+class _Counting implements ForecastSource {
+  _Counting(this.inner, this.onFetch);
+  final ForecastSource inner;
+  final void Function() onFetch;
+  @override
+  Future<String> fetch() {
+    onFetch();
+    return inner.fetch();
+  }
+}
+
 String iso(DateTime t) => t.toUtc().toIso8601String();
 
 Map<String, dynamic> entry(String id, double current, double predicted,
@@ -277,6 +288,47 @@ void main() {
         expect(f.isPracticeData, isTrue);
         expect(f.lowM <= f.predictedLevelM && f.predictedLevelM <= f.highM, isTrue);
       }
+    });
+  });
+
+  group('3-hour flood chance and download reuse', () {
+    Map<String, dynamic> chance(int h, double p) => {
+          'horizon_hours': h, 'headline_level': 'warning', 'already': false, 'chance': p,
+          'levels': {'warning': {'already': false, 'chance': p}}, 'factors': <Object>[],
+        };
+    test('flood_chance_3h is read next to the 24-hour one', () async {
+      final e = entry('A', 11.5, 12.3)
+        ..['flood_chance'] = chance(24, 0.3)
+        ..['flood_chance_3h'] = chance(3, 0.05);
+      final f = (await load(file([e]))).forecasts['A']!;
+      expect(f.floodChance!.horizonHours, 24);
+      expect(f.floodChance3h!.horizonHours, 3);
+      expect(f.floodChance3h!.chance, 0.05);
+    });
+    test('a file without it still loads (older model output)', () async {
+      expect((await load(file([entry('A', 11.5, 12.3)]))).forecasts['A']!.floodChance3h, isNull);
+    });
+    test('the same hourly file is not downloaded again within the hour', () async {
+      var now = kNow;
+      var downloads = 0;
+      final src = FakeSource(file([], minAgo: 5));
+      final recent = RecentForecastSource(_Counting(src, () => downloads++), clock: () => now);
+      await recent.fetch();
+      now = now.add(const Duration(minutes: 30));
+      await recent.fetch();
+      expect(downloads, 1);
+      now = now.add(const Duration(minutes: 30)); // file now 65 min old: a newer one should exist
+      await recent.fetch();
+      expect(downloads, 2);
+    });
+    test('a failed download is not remembered', () async {
+      final src = FakeSource('')..fail = true;
+      final recent = RecentForecastSource(src, clock: fixedClock);
+      await expectLater(recent.fetch(), throwsStateError);
+      src
+        ..fail = false
+        ..body = file([]);
+      expect(await recent.fetch(), src.body);
     });
   });
 

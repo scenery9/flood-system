@@ -65,7 +65,7 @@ TARGET = "target_change_m"
 TARGET_1H = "target_change_1h_m"  # change over the next hour (t+1), a separate model
 # Longer horizons, where day 1-3 rain forecasts can matter: the highest level in the
 # next 24 / 72 hours minus the level now ("how far will it rise at most").
-PEAK_HORIZONS_H = (24, 72)
+PEAK_HORIZONS_H = (3, 24, 72)
 PEAK_TARGETS = {h: f"target_peak_rise_{h}h" for h in PEAK_HORIZONS_H}
 PEAK_MIN_COVERAGE = 0.75  # at least 75% of the hours ahead must have a reading
 LINEAR_TREND = "linear_trend_change_m"  # baseline only, never a model input

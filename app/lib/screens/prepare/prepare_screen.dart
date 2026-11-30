@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../centres/centres_screen.dart' show centreDistance;
 import '../../widgets/sos_button.dart';
 import '../centres/route_screen.dart';
 import 'checklist_steps_screen.dart';
@@ -413,7 +414,7 @@ class WayOutCard extends StatelessWidget {
           Text(context.tr('No relief centre with space found nearby.', 'Tiada pusat pemindahan dengan ruang berdekatan.'), style: context.text.titleMedium)
         else ...[
           Text(near.point.name, style: context.text.titleMedium),
-          Text(context.tr('${near.distanceKm.toStringAsFixed(1)} km away (straight line)', '${near.distanceKm.toStringAsFixed(1)} km (garis lurus)', '距离 ${near.distanceKm.toStringAsFixed(1)} 公里（直线）'),
+          Text(centreDistance(context, app, near, long: true),
               style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
         ],
         const SizedBox(height: 8),

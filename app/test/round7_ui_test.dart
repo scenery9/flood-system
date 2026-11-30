@@ -98,7 +98,7 @@ void main() {
       await tapIt(tester, find.byKey(const ValueKey('go-prepare')));
       expect(app.controller.tab, AppTab.prepare);
       await openTab(tester, 'Home');
-      for (final id in const ['centres', 'alerts', 'areas', 'household', 'emergency', 'weather']) {
+      for (final id in const ['centres', 'alerts', 'floods', 'household', 'emergency', 'weather']) {
         await reveal(tester, find.byKey(ValueKey('feature-$id')));
       }
       await tapIt(tester, find.byKey(const ValueKey('feature-emergency')));
@@ -176,6 +176,13 @@ void main() {
       await reveal(tester, find.byKey(const ValueKey('area-chance')));
       expect(find.textContaining(n.atDanger ? 'is at the JPS Danger level now' : 'Chance the nearest river reaches Danger in 24 hours'),
           findsWidgets);
+      // Home is the short version: a higher river only when it is at Danger, no source line.
+      expect(find.byKey(const ValueKey('higher-river')), a.higher?.atDanger == true ? findsWidgets : findsNothing);
+      expect(find.textContaining('2026-11-17 to 2026-11-27'), findsNothing);
+      // The full block is on the "Why" screen, 24-hour tab.
+      await tapIt(tester, find.text('Why does the AI say this?').first);
+      await tapIt(tester, find.text('Next 24 hours'));
+      await reveal(tester, find.byKey(const ValueKey('area-chance')));
       expect(find.byKey(const ValueKey('higher-river')), a.higher == null ? findsNothing : findsWidgets);
       if (!n.atDanger) expect(find.textContaining('2026-11-17 to 2026-11-27'), findsWidgets); // where the number comes from
     });
@@ -248,12 +255,14 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await tapIt(tester, find.byKey(const ValueKey('hc-pads-plus')));
       }
-      await tapIt(tester, find.byKey(const ValueKey('hc-machine')));
+      // No oxygen or daily-medicine questions any more (same as the household form).
+      expect(find.byKey(const ValueKey('hc-machine')), findsNothing);
+      expect(find.byKey(const ValueKey('hc-medicine')), findsNothing);
+      await tapIt(tester, find.byKey(const ValueKey('need-paracetamol')));
       await tapIt(tester, find.byKey(const ValueKey('headcount-send')));
       final h = app.controller.headcount!;
       expect([h.total, h.elderly, h.adults, h.padUsers], [4, 1, 3, 4]);
-      expect([h.dailyMedicine, h.powerMachine], [false, true]);
-      expect(h.needs, {SpecialNeed.power}, reason: 'staff still see power as a need');
+      expect(h.needs, {SpecialNeed.paracetamol}, reason: 'no wheelchair users or pets in the test household');
       expect(tester.widget<Text>(find.byKey(const ValueKey('headcount-centre'))).data, 'SK Buloh Kasap');
       await waitForSnackBar(tester);
 
@@ -410,25 +419,27 @@ void main() {
     testWidgets('Now and By-time boxes and the change in words; read aloud includes them', (tester) async {
       final app = TestApp();
       await app.start(tester);
-      await reveal(tester, find.byKey(const ValueKey('now-later-JHR-AWAT')));
-      expect(find.byKey(const ValueKey('gauge-now')), findsOneWidget);
-      expect(find.byKey(const ValueKey('gauge-later')), findsOneWidget);
-      expect(find.text('20.04 m'), findsOneWidget);
-      // 19.97 -> 20.04 m; Danger starts at 19.95 m.
-      expect(tester.widget<Text>(find.byKey(const ValueKey('gauge-change'))).data, 'Rising slowly (+7 cm)');
-      expect(tester.widget<Text>(find.byKey(const ValueKey('gauge-line'))).data, '2 cm above the Danger line');
+      // Home reads the full forecast aloud; the boxes themselves are on the "Why" screen.
       await tapIt(tester, find.byKey(const ValueKey('read-forecast-JHR-AWAT')));
       expect(app.speaker.spoken.single.$1, contains('Now 19.97 metres. By '));
       expect(app.speaker.spoken.single.$1, contains('2 cm above the Danger line'));
+      await tapIt(tester, find.text('Why does the AI say this?').first);
+      await reveal(tester, find.byKey(const ValueKey('now-later-JHR-AWAT')));
+      expect(find.byKey(const ValueKey('gauge-now')), findsOneWidget);
+      expect(find.byKey(const ValueKey('gauge-later')), findsOneWidget);
+      // 19.97 -> 20.04 m; Danger starts at 19.95 m.
+      expect(tester.widget<Text>(find.byKey(const ValueKey('gauge-change'))).data, 'Rising slowly (+7 cm)');
+      expect(tester.widget<Text>(find.byKey(const ValueKey('gauge-line'))).data, '2 cm above the Danger line');
     });
     testWidgets('the next-hour forecast (t+1) is shown under the boxes and read aloud', (tester) async {
       final app = TestApp();
       await app.start(tester);
+      await tapIt(tester, find.byKey(const ValueKey('read-forecast-JHR-AWAT')));
+      expect(app.speaker.spoken.single.$1, contains('In one hour, about 19.99 metres.'));
+      await tapIt(tester, find.text('Why does the AI say this?').first);
       await reveal(tester, find.byKey(const ValueKey('now-later-JHR-AWAT')));
       expect(tester.widget<Text>(find.byKey(const ValueKey('gauge-next-hour'))).data, 'about 19.99 m');
       expect(find.textContaining('In 1 hour ('), findsOneWidget);
-      await tapIt(tester, find.byKey(const ValueKey('read-forecast-JHR-AWAT')));
-      expect(app.speaker.spoken.single.$1, contains('In one hour, about 19.99 metres.'));
     });
   });
 }

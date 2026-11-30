@@ -52,10 +52,13 @@ class RainOutlookSection extends StatelessWidget {
         ),
       ],
       if (j != null && j.reasons.isNotEmpty) ...[
-        SectionHeader(context.tr('Why this area is at risk', 'Kenapa kawasan ini berisiko', '为什么该地区有风险')),
+        // "At risk" only when the river or the outlook is above Normal.
+        SectionHeader((j.outlook ?? j.measured ?? RiskLevel.normal) == RiskLevel.normal
+            ? context.tr('What could change the risk here', 'Apa yang boleh mengubah risiko di sini', '什么可能改变这里的风险')
+            : context.tr('Why this area is at risk', 'Kenapa kawasan ini berisiko', '为什么该地区有风险')),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: kMargin),
-          child: _ReasonsCard(j: j),
+          child: _ReasonsCard(j: j, station: app.statusOf(stationId)?.station),
         ),
       ],
       // Sources of the bands and forecasts: How the prediction works, and docs/rain-forecast-evidence.md.
@@ -152,8 +155,9 @@ class _BandPill extends StatelessWidget {
 /// for a warning: severity, place, time first); Jansen et al. 2024 (users new to AI
 /// manage short, situated explanations better). docs/literature.md, "Showing the reasons".
 class _ReasonsCard extends StatefulWidget {
-  const _ReasonsCard({required this.j});
+  const _ReasonsCard({required this.j, this.station});
   final JointAssessment j;
+  final Station? station;
 
   @override
   State<_ReasonsCard> createState() => _ReasonsCardState();
@@ -168,8 +172,13 @@ class _ReasonsCardState extends State<_ReasonsCard> {
     final c = context.colors;
     final (main, rest) = mainReasons(j.reasons);
     final shown = _all ? [...main, ...rest] : main;
+    final st = widget.station;
     return AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (st != null) ...[
+          CardLabel('${st.name} · ${st.district}, ${st.state}'),
+          const SizedBox(height: 8),
+        ],
         Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Text(context.tr('River now', 'Sungai kini', '目前河流'), style: context.text.bodyLarge),
           RiskBadge(j.measured),
@@ -192,7 +201,7 @@ class _ReasonsCardState extends State<_ReasonsCard> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(_reasonTitle(context, r.factor), style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
-                  Text(jointReasonText(context, r, j), style: context.text.bodyMedium!.copyWith(color: c.textMuted)),
+                  Text(_placed(context, jointReasonText(context, r, j), st), style: context.text.bodyMedium!.copyWith(color: c.textMuted)),
                 ]),
               ),
             ]),
@@ -265,6 +274,19 @@ String _reasonTitle(BuildContext c, String f) => switch (f) {
       _ when f.startsWith('met_day') => c.tr('MET Malaysia forecast', 'Ramalan MET Malaysia', '马来西亚气象局预报'),
       _ => c.tr('Heavy rain forecast', 'Ramalan hujan lebat', '大雨预报'),
     };
+
+/// Says where each source's forecast is for: Open-Meteo at the station's own
+/// spot, MET Malaysia for its district (logger/jps_logger/weather.py).
+String _placed(BuildContext c, String text, Station? s) {
+  if (s == null) return text;
+  if (text.startsWith('Open-Meteo:')) {
+    return text.replaceFirst('Open-Meteo:', c.tr('Open-Meteo, at ${s.name}:', 'Open-Meteo, di ${s.name}:'));
+  }
+  if (text.startsWith('MET Malaysia:') && s.district.isNotEmpty) {
+    return text.replaceFirst('MET Malaysia:', c.tr('MET Malaysia, ${s.district} district:', 'MET Malaysia, daerah ${s.district}:'));
+  }
+  return text;
+}
 
 String metClassText(BuildContext c, MetRainClass k) => c.tr(k.labelEn, k.labelBm);
 

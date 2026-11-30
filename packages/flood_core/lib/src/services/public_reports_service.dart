@@ -177,6 +177,7 @@ enum SpecialNeed {
   babyFormula('formula'),
   diapers('diapers'),
   coldMedicine('cold_medicine'),
+  paracetamol('paracetamol'),
   pet('pet'),
   other('other');
 

@@ -51,17 +51,18 @@ class FloodChanceSummary extends StatelessWidget {
   }
 }
 
-/// "Chance of flood in the next 24 hours", with its reasons and how well the stated
-/// chances held up on the day the model was checked.
+/// "Chance of flood in the next 24 hours" (or 3 hours with [short]), with its reasons and
+/// how well the stated chances held up on the day the model was checked.
 class FloodChanceCard extends StatelessWidget {
-  const FloodChanceCard({super.key, required this.forecast});
+  const FloodChanceCard({super.key, required this.forecast, this.short = false});
   final StationForecast forecast;
+  final bool short;
 
   @override
   Widget build(BuildContext context) {
-    final fc = forecast.floodChance;
+    final fc = short ? forecast.floodChance3h : forecast.floodChance;
     if (fc == null) return const SizedBox.shrink();
-    final check = forecast.chanceCheck;
+    final check = short ? forecast.chanceCheck3h : forecast.chanceCheck;
     final h = fc.horizonHours;
     final lv = context.levelName(fc.headlineLevel);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

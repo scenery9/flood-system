@@ -20,10 +20,19 @@ void main() {
       await tester.pumpAndSettle();
 
       // Home: saved-area card, then every part of the forecast card.
-      for (final key in ['tile-river', 'tile-rain', 'practice-forecast', 'gauge-change', 'gauge-range', 'forecast-chance', 'area-chance']) {
+      for (final key in ['tile-river', 'tile-rain', 'practice-forecast', 'forecast-chance', 'area-chance']) {
         await reveal(tester, find.byKey(ValueKey(key)));
         expect(find.byKey(ValueKey(key)), findsWidgets, reason: key);
       }
+
+      // The gauge moved from the Home card to the "Why" screen.
+      await tapIt(tester, find.text('Why does the AI say this?').first);
+      for (final key in ['gauge-change', 'gauge-range']) {
+        await reveal(tester, find.byKey(ValueKey(key)));
+        expect(find.byKey(ValueKey(key)), findsWidgets, reason: key);
+      }
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       // Station page with its 24-hour block.
       tester.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<void>(builder: (_) => const StationDetailScreen(stationId: 'JHR-BULOH')));

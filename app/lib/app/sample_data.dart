@@ -149,6 +149,21 @@ class SampleForecastSource implements ForecastSource {
               {'feature': 'fc_rain_day1_mm', 'value': 3.0, 'impact_logodds': -0.3},
             ],
             'inputs_now': {'consecutive_wet_hours': 7.0, 'rain_sum_6h': 85.0, 'rain_sum_24h': 96.0},
+          }
+          ..['flood_chance_3h'] = {
+            'horizon_hours': 3, 'headline_level': 'warning', 'already': false, 'chance': 0.12, 'capped': false,
+            'levels': {
+              'alert': {'already': true, 'chance': null},
+              'warning': {'already': false, 'chance': 0.12},
+              'danger': {'already': false, 'chance': 0.02},
+            },
+            'base_logodds': -3.1,
+            'factors': [
+              {'feature': 'fill_to_target', 'value': 0.85, 'impact_logodds': 0.6},
+              {'feature': 'up_level_change_3h', 'value': 0.41, 'impact_logodds': 0.3},
+              {'feature': 'consecutive_wet_hours', 'value': 7.0, 'impact_logodds': 0.2},
+            ],
+            'inputs_now': {'consecutive_wet_hours': 7.0, 'rain_sum_6h': 85.0, 'rain_sum_24h': 96.0},
           },
         station('JHR-SEGKECIL', 8.10, 8.35, 8.15, 8.55, [
           ['rain_sum_6h', 60.0, 0.15],

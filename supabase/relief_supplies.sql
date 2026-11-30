@@ -24,6 +24,7 @@
 --                    household gave no age groups; half of the adults and
 --                    elderly for a family registration, which does not ask yet)
 --   wheelchair     = people using one              first_aid    = each sickness reported
+--   paracetamol    = 1 strip of 10 per family that asked for it (need 'paracetamol')
 -- Other kinds (mat, tent, formula, ORS, ...) are stock only, with no target.
 -- A centre either cooks or gets meal packs: read the rows whose plan is
 -- 'all' plus the plan it uses.
@@ -37,6 +38,13 @@ alter table public.headcounts drop column if exists females, drop column if exis
 alter table public.headcounts
   add column pad_users integer not null default 0 check (pad_users >= 0),
   add constraint headcounts_pads_within_adults check (pad_users <= adults + elderly);
+-- An earlier draft of this file counted people with fever or flu; families now ask for paracetamol instead.
+alter table public.headcounts drop column if exists fever_flu;
+
+-- Families can ask for paracetamol in "We're coming".
+alter table public.headcounts drop constraint if exists headcounts_needs_check;
+alter table public.headcounts add constraint headcounts_needs_check
+  check (needs <@ array['wheelchair', 'power', 'formula', 'diapers', 'cold_medicine', 'paracetamol', 'pet', 'other']::text[]);
 
 create or replace function public.headcount_json(p_household uuid) returns json
 language sql stable security invoker set search_path = ''
@@ -124,6 +132,7 @@ with demand as (
          sum(case when h.babies + h.children + h.adults + h.elderly = 0 then h.total * 0.5
                   when h.family_group_id is not null then (h.adults + h.elderly) * 0.5
                   else h.pad_users end) as pad_users,
+         count(*) filter (where 'paracetamol' = any (h.needs)) as paracetamol_families,
          sum(h.reduced_mobility) as mobility,
          sum(coalesce((select sum(v::int) from jsonb_each_text(h.common_sickness_summary) as j(k, v)), 0)
              + case when 'cold_medicine' = any (h.needs) then 1 else 0 end) as sick
@@ -142,7 +151,8 @@ with demand as (
     ('infant_cereal', d.babies * 2.0, 'all'), ('diapers', d.babies * 6.0, 'all'),
     ('blanket', d.people * 1.0, 'all'), ('mattress', d.people * 1.0, 'all'), ('toiletries', d.people * 1.0, 'all'),
     ('sanitary_pads', ceil(d.pad_users * 24.0), 'all'),
-    ('wheelchair', d.mobility * 1.0, 'all'), ('first_aid', d.sick * 1.0, 'all')) as k(kind, required, plan)
+    ('wheelchair', d.mobility * 1.0, 'all'), ('first_aid', d.sick * 1.0, 'all'),
+    ('paracetamol', d.paracetamol_families * 1.0, 'all')) as k(kind, required, plan)
 ), stock as (
   select resource_point_id, supply_kind, sum(quantity) as qty
   from public.inventory_items

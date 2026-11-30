@@ -6,7 +6,6 @@ import '../../app/forecast_text.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/read_aloud_button.dart';
-import '../../widgets/river_gauge.dart';
 import '../more/saved_areas_screen.dart';
 import '../prepare/checklist_steps_screen.dart';
 import '../report/report_screen.dart';
@@ -564,24 +563,15 @@ class ForecastCard extends StatelessWidget {
                     : (app.forecast!.unavailableReason ?? context.tr('The AI has no forecast for this station.', 'AI tiada ramalan untuk stesen ini.')),
                 style: context.text.bodyMedium),
           ] else ...[
+            // The answer only; the gauge, range and reasons are on the "Why" screen.
             Text(forecastSummary(context, f), style: context.text.titleLarge!.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 12),
-            if (area.riverLevel != null)
-              ForecastGauge(status: area, forecast: f)
-            else
-              Text(
-              context.tr('By ${forecastTime(context, f)}: likely ${metres(f.lowM)} to ${metres(f.highM)}',
-                  'Menjelang ${forecastTime(context, f)}: mungkin ${metres(f.lowM)} hingga ${metres(f.highM)}',
-                  '到 ${forecastTime(context, f)}：可能 ${metres(f.lowM)} 至 ${metres(f.highM)}'),
-              style: context.text.bodyMedium!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular),
-            ),
           ],
           // 3. Next 24 hours: the chance number beside what it means.
           if (chance != null) ...[
             const SizedBox(height: 16),
             Divider(height: 1, color: c.divider),
             const SizedBox(height: 16),
-            AreaChanceBlock(chance),
+            AreaChanceBlock(chance, compact: true),
           ],
           // 4. Actions.
           if (f != null) ...[

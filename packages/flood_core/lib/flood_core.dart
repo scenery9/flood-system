@@ -84,4 +84,5 @@ export 'src/models/rain_outlook.dart';
 export 'src/risk/flood_explainer.dart';
 export 'src/risk/joint_risk.dart';
 export 'src/risk/rain_spell.dart';
+export 'src/services/flood_events.dart';
 export 'src/services/rain_outlook_source.dart';

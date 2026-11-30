@@ -216,6 +216,9 @@ def collect(now, store=None, files_root=None, session=None, out=print):
                                             "depth_m": i["depth_m"]} for i in incidents],
                      ["incident_id", "seen_at"])
         store.insert("jkr_incident_gauges", near, ["incident_id", "seen_at", "kind", "rank"])
+        # Last: a run that read the whole list. An incident missing from it was taken down by JKR
+        # (supabase/flood_status.sql); a failed or skipped run leaves no row, so it counts as nothing.
+        store.insert("jkr_run", [{"ran_at": seen_at, "incidents": len(incidents)}], ["ran_at"])
     if files_root is not None:
         from .weather import write_table
         write_table(Path(files_root) / "jkr", incidents, INCIDENT_COLUMNS, "seen_at", ["incident_id", "seen_at"])

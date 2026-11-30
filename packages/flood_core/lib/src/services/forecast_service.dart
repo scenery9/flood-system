@@ -28,6 +28,29 @@ class RemoteForecastSource implements ForecastSource {
   }
 }
 
+/// Keeps the last file [inner] gave and reuses it while it is younger than [reuseFor]:
+/// a new forecast is published once an hour, so the app's 15-minute refresh does not
+/// download the same file again (saves Supabase egress, which the free plan limits).
+class RecentForecastSource implements ForecastSource {
+  RecentForecastSource(this.inner, {DateTime Function()? clock, this.reuseFor = const Duration(minutes: 60)})
+      : _clock = clock ?? DateTime.now;
+  final ForecastSource inner;
+  final DateTime Function() _clock;
+  final Duration reuseFor;
+  String? _body;
+  DateTime? _generatedAt;
+
+  @override
+  Future<String> fetch() async {
+    final g = _generatedAt;
+    if (_body != null && g != null && _clock().difference(g) < reuseFor) return _body!;
+    final body = await inner.fetch();
+    _generatedAt = parseForecast(body).generatedAt;
+    _body = body;
+    return body;
+  }
+}
+
 /// Uses [primary] (the real model's file) when it is there, readable and
 /// recent; otherwise [fallback] (the practice forecast). Chosen per file, so
 /// real and practice forecasts are never mixed. Once the model job starts
@@ -98,6 +121,7 @@ ForecastFile parseForecast(String body) {
           ],
           rainOutlook: m['rain_outlook'] is Map ? RainOutlook.fromJson(id, m['rain_outlook'] as Map) : null,
           floodChance: m['flood_chance'] is Map ? _chance(m['flood_chance'] as Map) : null,
+          floodChance3h: m['flood_chance_3h'] is Map ? _chance(m['flood_chance_3h'] as Map) : null,
           nextHour: _nextHour(m['next_1h'], basedOn));
     }
     return ForecastFile(
@@ -107,7 +131,8 @@ ForecastFile parseForecast(String body) {
         isPracticeData: j['is_practice_data'] != false, // anything but an explicit false counts as practice
         stations: stations,
         weatherForecastUsed: (j['inputs'] as Map?)?['weather_forecast_used'] == true,
-        chanceCheck: _check((j['chance_model'] as Map?)?['calibration']));
+        chanceCheck: _check((j['chance_model'] as Map?)?['calibration']),
+        chanceCheck3h: _check((j['chance_model_3h'] as Map?)?['calibration']));
   } on ForecastFormatException {
     rethrow;
   } catch (e) {
@@ -300,6 +325,8 @@ class ForecastService {
         rainOutlook: raw.rainOutlook,
         floodChance: raw.floodChance,
         chanceCheck: file.chanceCheck,
+        floodChance3h: raw.floodChance3h,
+        chanceCheck3h: file.chanceCheck3h,
         // same sanity limit as the 3-hour forecast
         nextHour: switch (raw.nextHour) {
           final n? when (n.predictedLevelM - raw.currentLevelM).abs() <= 5 => n,

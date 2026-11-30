@@ -41,8 +41,9 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
   /// (people = everyone coming).
   HouseholdProfile _p = const HouseholdProfile(people: 1);
 
-  /// Power and pets have their own rows now; staff still get them as needs.
-  static const _chipNeeds = [SpecialNeed.wheelchair, SpecialNeed.babyFormula, SpecialNeed.diapers, SpecialNeed.coldMedicine, SpecialNeed.other];
+  /// Same questions as the household form, plus what staff prepare for.
+  /// Wheelchair and pets have their own rows; staff still get them as needs.
+  static const _chipNeeds = [SpecialNeed.babyFormula, SpecialNeed.diapers, SpecialNeed.paracetamol, SpecialNeed.other];
   Set<SpecialNeed> _needs = {};
   final _other = TextEditingController();
   bool _ready = false;
@@ -67,10 +68,8 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
           elderly: h.elderly,
           mobility: h.reducedMobility,
           pets: h.pets > 0 ? h.pets : (h.needs.contains(SpecialNeed.pet) ? 1 : 0),
-          dailyMedicine: h.dailyMedicine,
-          powerMachine: h.powerMachine || h.needs.contains(SpecialNeed.power),
           padUsers: h.padUsers);
-      _needs = {...h.needs}..removeAll({SpecialNeed.power, SpecialNeed.pet});
+      _needs = {...h.needs}..retainAll(_chipNeeds);
       _other.text = h.otherNeed;
     } else if (app.profile != null) {
       // Starts from the household details, so both show the same numbers.
@@ -84,7 +83,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
           mobility: p.mobility,
           pets: p.pets,
           padUsers: p.padUsers); // medicine and machine: the household form no longer asks, so they start off here
-      _needs = {if (p.mobility > 0) SpecialNeed.wheelchair};
+      _needs = {};
     }
     _fit();
   }
@@ -117,10 +116,8 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
           elderly: _p.elderly,
           reducedMobility: _p.mobility,
           pets: _p.pets,
-          dailyMedicine: _p.dailyMedicine,
-          powerMachine: _p.powerMachine,
           padUsers: _p.padUsers,
-          needs: {..._needs, if (_p.powerMachine) SpecialNeed.power, if (_p.pets > 0) SpecialNeed.pet},
+          needs: {..._needs, if (_p.mobility > 0) SpecialNeed.wheelchair, if (_p.pets > 0) SpecialNeed.pet},
           otherNeed: _other.text,
           centreId: widget.centre.id,
           location: app.locationIssue == null ? app.userLocation : widget.centre.location,
@@ -162,6 +159,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
         SpecialNeed.babyFormula => context.tr('Baby formula', 'Susu formula bayi', '婴儿奶粉'),
         SpecialNeed.diapers => context.tr('Diapers', 'Lampin', '尿布'),
         SpecialNeed.coldMedicine => context.tr('Medicine that needs a fridge', 'Ubat yang perlu disejukkan', '需冷藏的药物'),
+        SpecialNeed.paracetamol => context.tr('Paracetamol (fever medicine)', 'Parasetamol (ubat demam)', '扑热息痛（退烧药）'),
         SpecialNeed.pet => context.tr('Pet', 'Haiwan peliharaan', '宠物'),
         SpecialNeed.other => context.tr('Other', 'Lain-lain', '其他'),
       };
@@ -212,8 +210,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
                   if (h.children > 0) context.tr('${h.children} ${h.children == 1 ? 'child' : 'children'}', '${h.children} kanak-kanak', '${h.children} 名儿童'),
                   if (h.reducedMobility > 0) context.tr('${h.reducedMobility} with wheelchair or walking aid', '${h.reducedMobility} dengan kerusi roda atau alat bantu jalan',
                       '${h.reducedMobility} 人使用轮椅或助行器'),
-                  if (h.dailyMedicine) context.tr('daily medicine', 'ubat harian', '每日服药'),
-                  if (h.powerMachine || h.needs.contains(SpecialNeed.power)) context.tr('oxygen or machine', 'oksigen atau mesin', '氧气机或医疗设备'),
+                  if (h.padUsers > 0) context.tr('${h.padUsers} need sanitary pads', '${h.padUsers} perlu tuala wanita', '${h.padUsers} 人需要卫生巾'),
                   if (h.pets > 0) context.tr('${h.pets} ${h.pets == 1 ? 'pet' : 'pets'}', '${h.pets} haiwan peliharaan', '${h.pets} 只宠物'),
                 ].join(' · '),
                 style: context.text.bodyLarge!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
@@ -270,9 +267,9 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
     final less = context.tr('Fewer', 'Kurang', '减少');
     final more = context.tr('More', 'Lebih', '增加');
     return [
-      NoteText(context.tr('Relief staff use this to prepare beds, food and supplies like diapers or power for medical machines.',
-          'Kakitangan bantuan menggunakan ini untuk menyediakan katil, makanan dan bekalan seperti lampin atau elektrik untuk mesin perubatan.',
-          '救援人员会据此准备床位、食物和尿布、医疗设备用电等物资。')),
+      NoteText(context.tr('Relief staff use this to prepare beds, food, sanitary pads, diapers and paracetamol.',
+          'Kakitangan bantuan menggunakan ini untuk menyediakan katil, makanan, tuala wanita, lampin dan ubat demam.',
+          '救援人员会据此准备床位、食物、卫生巾、尿布和退烧药。')),
       const SizedBox(height: kGap),
       GroupCard(children: [
         CountStepper(
@@ -320,21 +317,6 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
           lessLabel: less,
           moreLabel: more,
           onChanged: (v) => setState(() => _p = _p.copyWith(pets: v)),
-        ),
-        Divider(height: 1, color: context.colors.divider),
-        SwitchRow(
-          key: const ValueKey('hc-medicine'),
-          label: context.tr('Someone needs daily medicine', 'Ada yang perlukan ubat harian', '有人需要每日服药'),
-          value: _p.dailyMedicine,
-          onChanged: (v) => setState(() => _p = _p.copyWith(dailyMedicine: v)),
-        ),
-        Divider(height: 1, color: context.colors.divider),
-        SwitchRow(
-          key: const ValueKey('hc-machine'),
-          label: context.tr('Someone uses oxygen or a machine that needs power', 'Ada yang menggunakan oksigen atau mesin yang perlukan elektrik',
-                  '有人使用需要供电的氧气机或医疗设备'),
-          value: _p.powerMachine,
-          onChanged: (v) => setState(() => _p = _p.copyWith(powerMachine: v)),
         ),
       ]),
       SectionHeader(context.tr('What will you need? (choose any)', 'Apa yang anda perlukan? (pilih mana-mana)', '您需要什么？（可多选）')),

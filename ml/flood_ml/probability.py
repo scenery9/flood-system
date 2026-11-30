@@ -1,4 +1,4 @@
-"""Chance of a flood within the next 24 hours, at each JPS level.
+"""Chance of a flood within the next 24 hours (and, as a second model, 3 hours), at each JPS level.
 
 Questions answered, per station, for each level the river is BELOW now:
     "Will the river reach Alert (Waspada) / Warning (Amaran) / Danger (Bahaya)
@@ -35,14 +35,14 @@ from .features import HISTORY_FEATURES, LEVEL_SPANS, PEAK_TARGETS
 from .train import INPUT_SETS
 from .weather import RAISES_ONLY
 
-HORIZON_H = 24
+HORIZON_H = 24                       # default; FloodChance.fit(feats, horizon_h=3) for the 3-hour chance
 LEVELS = ("alert", "warning", "danger")
 HEADLINE = "warning"                 # "flood" = the river reaching JPS Warning (Amaran)
 LABEL = "reaches_level_24h"          # for the level add_label() was called with
 FILL_TARGET = "fill_to_target"       # input: (level - normal) / (that JPS level - normal)
-QUESTIONS = {"alert": "Will the river reach Alert (Waspada) within the next 24 hours?",
-             "warning": "Will the river reach Warning (Amaran) within the next 24 hours?",
-             "danger": "Will the river reach Danger (Bahaya) within the next 24 hours?"}
+QUESTIONS = {"alert": "Will the river reach Alert (Waspada) within the next {h} hours?",
+             "warning": "Will the river reach Warning (Amaran) within the next {h} hours?",
+             "danger": "Will the river reach Danger (Bahaya) within the next {h} hours?"}
 # The readings behind the reasons the app shows ("raining for 7 hours, 48 mm"): their
 # values now, whatever the model leaned on.
 INPUTS_NOW = ["consecutive_wet_hours", "wet_hours_24h", "rain_sum_1h", "rain_sum_3h", "rain_sum_6h",
@@ -67,13 +67,13 @@ def with_fill(feats, level):
     return out
 
 
-def add_label(feats, level="alert"):
+def add_label(feats, level="alert", horizon_h=HORIZON_H):
     """Rows below `level` now, with FILL_TARGET, and LABEL = 1 if the highest level in the
-    next 24 h reaches it."""
+    next `horizon_h` hours reaches it."""
     f = with_fill(feats, level)
-    rise = f[PEAK_TARGETS[HORIZON_H]]
+    rise = f[PEAK_TARGETS[horizon_h]]
     rows = f[(f[FILL_TARGET] < 1.0) & rise.notna()].copy()
-    rows[LABEL] = ((rows["level_above_normal"] + rows[PEAK_TARGETS[HORIZON_H]])
+    rows[LABEL] = ((rows["level_above_normal"] + rows[PEAK_TARGETS[horizon_h]])
                    >= rows[LEVEL_SPANS[level]]).astype(int)
     return rows
 
@@ -130,9 +130,9 @@ def reliability(p, y, edges=(0, 0.1, 0.3, 0.6, 1.0001)):
 
 class ChanceModel:
     """Chance of reaching ONE level (the one add_label() was called with)."""
-    def __init__(self, booster, features, a, b, input_set, calibration, level="alert"):
+    def __init__(self, booster, features, a, b, input_set, calibration, level="alert", horizon_h=HORIZON_H):
         self.booster, self.features, self.a, self.b = booster, list(features), a, b
-        self.input_set, self.calibration, self.level = input_set, calibration, level
+        self.input_set, self.calibration, self.level, self.horizon_h = input_set, calibration, level, horizon_h
 
     @staticmethod
     def _fit_booster(rows, features):
@@ -141,19 +141,19 @@ class ChanceModel:
                          xgb.DMatrix(rows[features], label=rows[LABEL]), ROUNDS)
 
     @staticmethod
-    def _split_days(rows, n):
-        """(older rows, rows of the newest n days); older rows whose 24 h reach those days are dropped."""
+    def _split_days(rows, n, horizon_h=HORIZON_H):
+        """(older rows, rows of the newest n days); older rows whose outcome window reaches those days are dropped."""
         day = rows["time"].dt.tz_convert(MYT).dt.normalize()
         days = sorted(day.unique())
         if len(days) <= n:
             return None, None
         first = days[-n]
-        older = rows[(rows["time"] + pd.Timedelta(hours=HORIZON_H) < first.tz_convert("UTC"))]
+        older = rows[(rows["time"] + pd.Timedelta(hours=horizon_h) < first.tz_convert("UTC"))]
         return older, rows[day >= first]
 
     @classmethod
-    def fit(cls, labelled, candidates=None, level="alert"):
-        """labelled: add_label(feats, level) rows. Chooses the inputs (Brier on the newest training day,
+    def fit(cls, labelled, candidates=None, level="alert", horizon_h=HORIZON_H):
+        """labelled: add_label(feats, level, horizon_h) rows. Chooses the inputs (Brier on the newest training day,
         each candidate trained only on days before it), then fits on everything older than
         the newest day and calibrates on the newest day."""
         sets = {}
@@ -161,11 +161,11 @@ class ChanceModel:
             cols = [c for c in [*cols, FILL_TARGET] if labelled[c].notna().any()]
             if cols and tuple(cols) not in {tuple(v) for v in sets.values()}:
                 sets[name] = cols
-        fit_rows, calib = cls._split_days(labelled, 1)
+        fit_rows, calib = cls._split_days(labelled, 1, horizon_h)
         if fit_rows is None or len(fit_rows) < 200 or calib[LABEL].nunique() < 2 or fit_rows[LABEL].nunique() < 2:
             return None
         scores = {}
-        inner, check = cls._split_days(fit_rows, 1)
+        inner, check = cls._split_days(fit_rows, 1, horizon_h)
         if inner is not None and len(inner) >= 200 and inner[LABEL].nunique() == 2 and check[LABEL].nunique() == 2:
             # Each held-out day also costs the day before it (its 24 h outcomes reach into the
             # held-out day), so a separate calibration day would leave too little to train on.
@@ -190,7 +190,7 @@ class ChanceModel:
                 "auc": None if auc(pc, calib[LABEL]) is None else round(auc(pc, calib[LABEL]), 3),
                 "base_rate": round(base_rate, 4), "input_scores_brier": {k: round(v, 4) for k, v in scores.items()},
                 "reliable": events >= MIN_EVENTS}
-        return cls(bst, cols, a, b, name, info, level)
+        return cls(bst, cols, a, b, name, info, level, horizon_h)
 
     def predict(self, rows):
         z = self.booster.predict(xgb.DMatrix(rows[self.features]), output_margin=True)
@@ -204,7 +204,8 @@ class ChanceModel:
         return c
 
     def describe(self):
-        return {"question": QUESTIONS[self.level], "level": self.level,
+        return {"question": QUESTIONS[self.level].format(h=self.horizon_h), "level": self.level,
+                "horizon_hours": self.horizon_h,
                 "type": "XGBoost classifier + Platt calibration (exact TreeSHAP in log-odds)",
                 "input_set": self.input_set, "inputs": len(self.features),
                 "platt_a": round(self.a, 4), "platt_b": round(self.b, 4), "calibration": self.calibration}
@@ -212,13 +213,15 @@ class ChanceModel:
 
 class FloodChance:
     """One ChanceModel per JPS level; the headline is Warning (HEADLINE)."""
-    def __init__(self, models):
+    def __init__(self, models, horizon_h=HORIZON_H):
         self.models = models  # {level: ChanceModel or None (too few crossings to learn from)}
+        self.horizon_h = horizon_h
 
     @classmethod
-    def fit(cls, feats):
-        """feats: build_features() rows up to now (with the 24 h targets)."""
-        return cls({lv: ChanceModel.fit(add_label(feats, lv), level=lv) for lv in LEVELS})
+    def fit(cls, feats, horizon_h=HORIZON_H):
+        """feats: build_features() rows up to now (with the peak-rise targets)."""
+        return cls({lv: ChanceModel.fit(add_label(feats, lv, horizon_h), level=lv, horizon_h=horizon_h)
+                    for lv in LEVELS}, horizon_h)
 
     @property
     def headline(self):
@@ -232,7 +235,8 @@ class FloodChance:
     def describe(self):
         h = self.headline
         head = self.models[h].describe() if h else {}
-        return {"question": QUESTIONS[h] if h else None, "headline_level": h,
+        return {"question": QUESTIONS[h].format(h=self.horizon_h) if h else None, "headline_level": h,
+                "horizon_hours": self.horizon_h,
                 "type": head.get("type"), "input_set": head.get("input_set"),
                 "calibration": head.get("calibration"),
                 "levels": {lv: (m.describe() if m is not None else None) for lv, m in self.models.items()}}
@@ -253,7 +257,7 @@ def chance_entries(model, feats_now, stations_by_id):
                     logit(chance before the ordering cap); capped = True if the cap changed it
         inputs_now  the readings behind the reasons (INPUTS_NOW), for the app's sentences"""
     if isinstance(model, ChanceModel):
-        model = FloodChance({model.level: model})
+        model = FloodChance({model.level: model}, model.horizon_h)
     head = model.headline
     out = {}
     for sid, row in feats_now.groupby("station_id"):
@@ -287,7 +291,7 @@ def chance_entries(model, feats_now, stations_by_id):
                 e["chance"] = round(min(e["chance"], below), 4)
                 below = e["chance"]
         h = levels.get(head) if head else None
-        entry = {"horizon_hours": HORIZON_H, "headline_level": head,
+        entry = {"horizon_hours": model.horizon_h, "headline_level": head,
                  "already": bool(h and h["already"]), "chance": h["chance"] if h else None,
                  "levels": levels, "base_logodds": None, "factors": [], "capped": False,
                  "inputs_now": {f: _value(r, f) for f in INPUTS_NOW}}

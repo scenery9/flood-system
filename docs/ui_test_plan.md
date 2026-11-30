@@ -46,6 +46,7 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | TP107 | Weather: MET Malaysia rain radar and 3-hour nowcast | app/test/round7_ui_test.dart | 4 | M29-M33 |
 | TP108 | Relief centre admin dashboard (practice data) | app/test/staff_dashboard_test.dart | 4 | 108.1-108.13 |
 | TP109 | Danger: long rain means leave now | app/test/danger_rain_test.dart | 3 | 109.1-109.3 |
+| TP110 | Ongoing floods from JKR (ongoing and settled apart) | app/test/flood_events_test.dart | 1 | 110.1-110.4 |
 
 ## Cases
 
@@ -294,6 +295,7 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | 108.10 | Hold + in Add stock | Count goes up, faster the longer it is held; name can be left empty |
 | 108.11 | Supplies > Sanitary pads | Counted in pads; 24 per person who needs them, 12 per unregistered person; give privately |
 | 108.12 | Household form / We're coming: change the age groups and *Need sanitary pads* | Save / Send stay off until the groups add up (amber line); pads stop at adults + 60+ |
+| 108.14 | Centres > We're coming | No oxygen or medicine questions; *Paracetamol* is one of the *What will you need?* choices; Supplies > Paracetamol needs 1 strip per family that ticked it |
 | 108.13 | Text size Large | Overview tiles stack one per line; nothing cut off |
 
 ### TP109 Danger: long rain means leave now
@@ -302,6 +304,14 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | 109.1 | Live build, area at Danger, its gauge had heavy rain for 12 h, rain forecast tomorrow | Red "Leave now, do not wait 30 minutes" card on Home and at the top of the Danger checklist, naming the rain spell |
 | 109.2 | Same, but the forecast is dry | No card; the checklist keeps "leave if Danger lasts 30 minutes" |
 | 109.3 | Airplane mode | No card, no error |
+
+### TP110 Ongoing floods from JKR
+| ID | Steps | Expected |
+|---|---|---|
+| 110.1 | Home > *Ongoing floods* (where *My areas* was) | List opens on *Ongoing (n)*; each row: road and district, when reported, river peak, depth, water rising/going down |
+| 110.2 | Tap *Settled (n)* | Only settled floods, each with the date and why (JKR completed / notice taken down / rivers at Alert or lower for 8 days) |
+| 110.3 | Tap a flood | Status, reported time, *Settles by* date while ongoing, road status, and each JPS river within 15 km with its highest and current level |
+| 110.4 | Airplane mode, pull down | "Could not load flood reports. Pull down to try again." |
 
 ## Manual checks on a real phone
 

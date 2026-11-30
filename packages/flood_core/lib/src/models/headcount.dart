@@ -11,6 +11,7 @@ class HeadcountEntry {
     required this.submittedAt,
     this.evacuationPointId,
     this.padUsers = 0,
+    this.paracetamol = false,
   });
   final String id;
   final String householdId;
@@ -23,6 +24,9 @@ class HeadcountEntry {
 
   /// People who need sanitary pads.
   final int padUsers;
+
+  /// The family asked for paracetamol.
+  final bool paracetamol;
 }
 
 /// One row of the staff headcount summary.
@@ -36,6 +40,8 @@ class HeadcountRow {
   int elderly = 0;
   int reducedMobility = 0;
   int padUsers = 0;
+  /// Families that asked for paracetamol.
+  int paracetamol = 0;
 }
 
 class HeadcountSummary {

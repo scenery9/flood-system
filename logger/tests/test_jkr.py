@@ -95,6 +95,18 @@ def test_collect_writes_incidents_and_gauges(raw, tmp_path, monkeypatch):
     assert "report_by" not in inc.columns and "phone_no" not in inc.columns
 
 
+def test_collect_records_the_run_last(raw, monkeypatch):
+    monkeypatch.setattr(jkr, "fetch", lambda session=None: raw)
+    monkeypatch.setattr(jkr, "live_gauges", lambda now, problems=None: [])
+    calls = []
+
+    class Rec:
+        def insert(self, table, rows, cols, update_existing=False):
+            calls.append((table, rows))
+    assert jkr.collect(NOW, store=Rec(), out=lambda m: None)[0] == 0
+    assert calls[-1] == ("jkr_run", [{"ran_at": NOW.strftime(jkr.FMT), "incidents": 2}])
+
+
 def test_collect_reports_a_portal_failure(monkeypatch):
     def down(session=None):
         raise TimeoutError("slow")

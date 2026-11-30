@@ -52,16 +52,16 @@ def _chance_summary(d):
 
 
 def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_version="1", weather=None,
-                  input_set=None, chance_model=None, next_hour=None):
-    """next_hour: (1-hour model, its band_m), or None."""
+                  input_set=None, chance_model=None, next_hour=None, chance_model_3h=None):
+    """next_hour: (1-hour model, its band_m), or None. chance_model(_3h): FloodChance for 24 h (3 h), or None."""
     now = pd.Timestamp(now).tz_convert("UTC")
     feats = build_features(clean, stations, with_target=False, weather=weather)
     features = list(getattr(model, "features", None) or [])
     entries = []
-    chances = {}
-    if chance_model is not None:
-        fresh = feats[(feats["time"] <= now) & (feats["time"] >= now - pd.Timedelta(hours=MAX_READING_AGE_H))]
-        chances = chance_entries(chance_model, fresh.sort_values("time"), {s["id"]: s for s in stations})
+    fresh = feats[(feats["time"] <= now) & (feats["time"] >= now - pd.Timedelta(hours=MAX_READING_AGE_H))].sort_values("time")
+    by_id = {s["id"]: s for s in stations}
+    chances = {} if chance_model is None else chance_entries(chance_model, fresh, by_id)
+    chances3 = {} if chance_model_3h is None else chance_entries(chance_model_3h, fresh, by_id)
     for st in stations:
         g = feats[(feats["station_id"] == st["id"]) & (feats["time"] <= now)]
         g = g.dropna(subset=["river_level_m", "level_change_1h", "level_change_3h"])
@@ -94,6 +94,7 @@ def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_v
             "factors": factors,
             "rain_outlook": rain_outlook(row),
             "flood_chance": chances.get(st["id"]),
+            "flood_chance_3h": chances3.get(st["id"]),
         })
         if next_hour is not None:
             m1, band1 = next_hour
@@ -110,6 +111,7 @@ def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_v
         "inputs": {"set": input_set, "weather_forecast_used": any(f in FORECAST_FEATURES for f in features),
                    "correction_alpha": getattr(model, "alpha", None)},
         "chance_model": None if chance_model is None else _chance_summary(chance_model.describe()),
+        "chance_model_3h": None if chance_model_3h is None else _chance_summary(chance_model_3h.describe()),
         "stations": entries,
     }
 

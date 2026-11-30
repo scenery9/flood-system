@@ -163,10 +163,11 @@ class _CentresScreenState extends State<CentresScreen> {
             key: ValueKey(_layer),
             you: app.userLocation,
             pins: pins,
-            // Solid road route when found; dotted straight line until then
-            // (or when road routes are not set up / no internet).
+            // Solid road route when found; a dotted line until then (or when
+            // road routes are not set up / no internet). Past the route limit:
+            // no line, only the highlighted centre pin.
             route: _layer == MapLayer.centres && sel != null && sel.point.locationChecked
-                ? (road?.path ?? [app.userLocation, sel.point.location])
+                ? (road?.path ?? (sel.distanceKm > maxRouteKm ? null : [app.userLocation, sel.point.location]))
                 : null,
             straightLine: road == null,
             youLabel: context.tr('You are here', 'Anda di sini'),
@@ -272,13 +273,13 @@ class _CentresScreenState extends State<CentresScreen> {
         ],
         NoteText(app.deps.liveData
             ? context.tr(
-                'Relief centres from the FloodReady list; a centre opens only when the district calls for it, and capacities marked as estimates are guesses. Distances are straight lines until the drive time is known. A dotted line on the map means the road route is not loaded; Show route gives the road route and steps.',
-                'Pusat pemindahan daripada senarai FloodReady; pusat dibuka hanya apabila diarahkan oleh daerah, dan kapasiti bertanda anggaran ialah tekaan. Jarak ialah garis lurus sehingga masa memandu diketahui. Garis bertitik pada peta bermaksud laluan jalan belum dimuatkan; Tunjuk laluan memberi laluan jalan dan langkah.',
-                '疏散中心来自FloodReady名单；中心只在县府宣布时开放，标为估计的容量只是推测。在得知车程前，距离为直线距离。地图上的虚线表示道路路线尚未载入；“显示路线”会给出道路路线和步骤。')
+                'Relief centres from the FloodReady list; a centre opens only when the district calls for it. "Route not loaded yet" and a dotted line on the map mean the road route is not loaded; Show route gives the road route and steps. Centres over ${maxRouteKm.toStringAsFixed(0)} km away are "too far" for a route in the app.',
+                'Pusat pemindahan daripada senarai FloodReady; pusat dibuka hanya apabila diarahkan oleh daerah. "Laluan belum dimuatkan" dan garis bertitik pada peta bermaksud laluan jalan belum dimuatkan; Tunjuk laluan memberi laluan jalan dan langkah. Pusat lebih ${maxRouteKm.toStringAsFixed(0)} km "terlalu jauh" untuk laluan dalam aplikasi.',
+                '疏散中心来自FloodReady名单；中心只在县府宣布时开放。“路线尚未载入”和地图上的虚线表示道路路线尚未载入；“显示路线”会给出道路路线和步骤。超过 ${maxRouteKm.toStringAsFixed(0)} 公里的中心“太远”，应用不提供路线。')
             : context.tr(
-                'Sample relief centres. Distances are straight lines until the drive time is known. A dotted line on the map means the road route is not loaded; Show route gives the road route and steps.',
-                'Pusat pemindahan contoh. Jarak ialah garis lurus sehingga masa memandu diketahui. Garis bertitik pada peta bermaksud laluan jalan belum dimuatkan; Tunjuk laluan memberi laluan jalan dan langkah.',
-                '示例疏散中心。在得知车程前，距离为直线距离。地图上的虚线表示道路路线尚未载入；“显示路线”会给出道路路线和步骤。')),
+                'Sample relief centres. "Route not loaded yet" and a dotted line on the map mean the road route is not loaded; Show route gives the road route and steps. Centres over ${maxRouteKm.toStringAsFixed(0)} km away are "too far" for a route in the app.',
+                'Pusat pemindahan contoh. "Laluan belum dimuatkan" dan garis bertitik pada peta bermaksud laluan jalan belum dimuatkan; Tunjuk laluan memberi laluan jalan dan langkah. Pusat lebih ${maxRouteKm.toStringAsFixed(0)} km "terlalu jauh" untuk laluan dalam aplikasi.',
+                '示例疏散中心。“路线尚未载入”和地图上的虚线表示道路路线尚未载入；“显示路线”会给出道路路线和步骤。超过 ${maxRouteKm.toStringAsFixed(0)} 公里的中心“太远”，应用不提供路线。')),
       ],
     );
   }
@@ -342,10 +343,7 @@ class _SelectedCentre extends StatelessWidget {
         ? context.tr('Opens only if the district calls for it', 'Dibuka hanya jika diarahkan oleh daerah')
         : (p.isFull
             ? context.tr('No space left. Choose another centre.', 'Tiada ruang. Pilih pusat lain.')
-            : p.capacityEstimated
-                ? context.tr('${p.occupancy} of about ${p.capacity} spaces taken (estimate)',
-                    '${p.occupancy} daripada kira-kira ${p.capacity} tempat diisi (anggaran)', '已占用 ${p.occupancy} / 约 ${p.capacity} 个位置（估计）')
-                : context.tr('${p.occupancy} of ${p.capacity} spaces taken', '${p.occupancy} daripada ${p.capacity} tempat diisi', '已占用 ${p.occupancy} / ${p.capacity} 个位置'));
+            : context.tr('${p.occupancy} of ${p.capacity} spaces taken', '${p.occupancy} daripada ${p.capacity} tempat diisi', '已占用 ${p.occupancy} / ${p.capacity} 个位置'));
     return AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -417,8 +415,9 @@ class _SelectedCentre extends StatelessWidget {
   }
 }
 
-/// "6.2 km · 12 min drive" once the road route is known, else the
-/// straight-line distance.
+/// "6.2 km · 12 min drive" once the road route is known; otherwise the
+/// distance with "route not loaded yet", or "too far" past the route limit
+/// ([maxRouteKm]), where the app gives no route.
 String centreDistance(BuildContext context, AppController app, NearbyEvacuation item, {bool long = false}) {
   if (!item.point.locationChecked) {
     return context.tr('Location not checked yet', 'Lokasi belum disemak', '位置尚未核实');
@@ -428,10 +427,21 @@ String centreDistance(BuildContext context, AppController app, NearbyEvacuation 
     return context.tr('${road.distanceKm.toStringAsFixed(1)} km · ${road.durationMin} min drive',
         '${road.distanceKm.toStringAsFixed(1)} km · ${road.durationMin} min memandu', '${road.distanceKm.toStringAsFixed(1)} 公里 · 车程 ${road.durationMin} 分钟');
   }
-  final km = item.distanceKm.toStringAsFixed(1);
+  return distanceWithoutRoute(context, item.distanceKm, long: long);
+}
+
+/// A distance before the road route is known: "route not loaded yet", or
+/// "too far" when it is past [maxRouteKm] (no route is asked for then).
+String distanceWithoutRoute(BuildContext context, double distance, {bool long = false}) {
+  final km = distance.toStringAsFixed(1);
+  if (distance > maxRouteKm) {
+    return long
+        ? context.tr('$km km away · too far for a route', '$km km · terlalu jauh untuk laluan', '距离 $km 公里 · 太远，无法提供路线')
+        : context.tr('$km km · too far', '$km km · terlalu jauh', '$km 公里 · 太远');
+  }
   return long
-      ? context.tr('$km km away (straight line)', '$km km (garis lurus)', '距离 $km 公里（直线）')
-      : context.tr('$km km (straight line)', '$km km (garis lurus)', '$km 公里（直线）');
+      ? context.tr('$km km away · route not loaded yet', '$km km · laluan belum dimuatkan', '距离 $km 公里 · 路线尚未载入')
+      : context.tr('$km km · route not loaded yet', '$km km · laluan belum dimuatkan', '$km 公里 · 路线尚未载入');
 }
 
 class _CentreRow extends StatelessWidget {

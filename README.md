@@ -32,7 +32,11 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
   and a read-aloud button. *Why does the AI say this?* lists the readings that pushed the
   forecast up or down the most.
 - A **High-risk stations** list, an alert banner, and a **Report flooding** button.
-- A shortcut grid: Relief centres, Alerts, My areas, Household, Emergency numbers and **Weather**.
+- A shortcut grid: Relief centres, Alerts, **Ongoing floods**, Household, Emergency numbers and **Weather**
+  (My areas stays in More and on Home's area cards).
+- **Ongoing floods:** floods JKR reported on roads, ongoing and settled shown apart, each with the
+  nearby rivers' highest and current level. Settled when JKR marks it completed or takes the notice
+  down, or 8 days after the nearby rivers fall back to Alert or lower (docs/references.md, 29-31).
   *Weather* shows MET Malaysia's latest rain radar picture. It opens on the user's side of
   Malaysia (Peninsular or Sabah & Sarawak, or all of Malaysia when the real location is unknown),
   can be switched between the three, and pinched to zoom. *Next 3 hours* plays MET's nowcast: the
@@ -102,6 +106,8 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
 - **Who are they?** (household form and *We're coming*): babies, children, adults and 60+ must add
   up to the people living there or coming (Save / Send wait until they do), and one more row asks
   how many need sanitary pads (at most the adults and 60+). Staff use it for the pad count.
+  *We're coming* matches the household form (no oxygen or daily-medicine questions); under *What
+  will you need?* a family can tick *Paracetamol*, and staff plan one strip of 10 per such family.
 - **Danger advice:** check official instructions every 15 minutes; leave if the river stays at
   Danger for 30 minutes, or **now** when the area's rain gauge saw a long rain spell (3 rainy days,
   heavy rain for half a day, or steady rain for a day) and more rain is forecast.
@@ -562,6 +568,8 @@ You only need this to run your own live backend. Full details and history are in
    16. `supabase/jkr.sql`: JKR disaster incidents and the JPS gauges near each one
    17. `supabase/flood_events.sql`: one row per flood spot from the JKR reports (view
        `jkr_flood_spot`), the real floods the forecast is checked against
+   17b. `supabase/flood_status.sql`: ongoing vs settled floods (view `jkr_flood_event`) and the
+       JKR run log `jkr_run` (after `flood_events.sql`)
    18. `supabase/relief_supplies.sql`: the relief centre supply list (same ids as the app) and
        supplies needed vs stock, with sanitary pads counted in pads (after `shelter.sql`)
 

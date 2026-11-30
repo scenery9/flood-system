@@ -4,9 +4,9 @@ import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../more/info_screens.dart';
-import '../more/saved_areas_screen.dart';
 import '../prepare/household_screen.dart';
 import 'alerts_screen.dart';
+import 'flood_events_screen.dart';
 import 'weather_screen.dart';
 
 /// Home's shortcut grid: the app's main functions as icon buttons, three a
@@ -22,7 +22,7 @@ class FeatureGrid extends StatelessWidget {
       ('centres', Icons.night_shelter_outlined, context.tr('Relief centres', 'Pusat pemindahan', '救济中心'),
           () => app.selectTab(AppTab.centres)),
       ('alerts', Icons.notifications_active_outlined, context.tr('Alerts', 'Amaran', '警报'), () => push(const AlertsScreen())),
-      ('areas', Icons.place_outlined, context.tr('My areas', 'Kawasan saya', '我的地区'), () => push(const SavedAreasScreen())),
+      ('floods', Icons.flood_outlined, context.tr('Ongoing floods', 'Banjir semasa', '正在发生的水灾'), () => push(const FloodEventsScreen())),
       ('household', Icons.family_restroom, context.tr('Household', 'Isi rumah', '家庭'), () => push(const HouseholdScreen())),
       ('emergency', Icons.phone_in_talk_outlined, context.tr('Emergency numbers', 'Nombor kecemasan', '紧急电话'),
           () => push(const EmergencyNumbersScreen())),

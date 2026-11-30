@@ -111,6 +111,7 @@ void main() {
       expect(lines['infant_cereal']!.needed, 18);
       expect(lines['diapers']!.needed, 54); // 6 a day x 3 babies x 3 days
       expect(lines['wheelchair']!.needed, 2);
+      expect(lines['paracetamol']!.needed, 0, reason: 'no family asked for it');
       expect((lines['mat']!.needed, lines['mat']!.short), (null, 0));
       // 30 people registered, 10 of them need pads; 10 people did not register.
       final known = {
@@ -118,6 +119,8 @@ void main() {
       };
       expect(known['sanitary_pads']!.needed, 360); // 24 x (10 + 10 / 2)
       expect((known['meal']!.needed, known['rice']!.needed), (360.0, null));
+      final asked = {for (final l in await w.resources.supplyCheck(admin, kajang.id, paracetamolFamilies: 4)) l.supply.id: l};
+      expect(asked['paracetamol']!.needed, 4, reason: 'one strip per family, not per day');
     });
     test('closed centres do not count; other areas are refused', () async {
       final c = await w.evacuation.add(admin, district: 'HULU LANGAT', name: 'Dewan', location: GeoPoint(2.99, 101.78),
@@ -194,6 +197,8 @@ void main() {
       expect(() => s.checkHeadcount(HeadcountDraft(total: 3, adults: 2, children: 1, padUsers: 3)), throwsA(isA<ValidationException>()));
       s.checkHeadcount(HeadcountDraft(total: 3, adults: 2, children: 1, padUsers: 2));
       s.checkHeadcount(HeadcountDraft(total: 3)); // groups not given (older app versions)
+      final f = await s.backend.submitHeadcount(HeadcountDraft(total: 2, adults: 2, needs: {SpecialNeed.paracetamol}));
+      expect(MyHeadcount.fromJson(f.toJson())!.needs, {SpecialNeed.paracetamol});
       final h = await s.backend.submitHeadcount(HeadcountDraft(total: 3, adults: 2, children: 1, padUsers: 1));
       expect(MyHeadcount.fromJson(h.toJson())!.padUsers, 1);
     });
@@ -202,9 +207,9 @@ void main() {
       await w.headcountTable.put('a', HeadcountEntry(id: 'a', householdId: 'a', evacuationPointId: c.id, total: 4, babies: 0,
           elderly: 0, reducedMobility: 0, submittedAt: kNow, padUsers: 2));
       await w.headcountTable.put('b', HeadcountEntry(id: 'b', householdId: 'b', evacuationPointId: c.id, total: 2, babies: 0,
-          elderly: 0, reducedMobility: 0, submittedAt: kNow, padUsers: 1));
+          elderly: 0, reducedMobility: 0, submittedAt: kNow, padUsers: 1, paracetamol: true));
       final row = (await w.headcount.summary(admin)).rows.single;
-      expect((row.total, row.padUsers), (6, 3));
+      expect((row.total, row.padUsers, row.paracetamol), (6, 3, 1));
     });
   });
 }

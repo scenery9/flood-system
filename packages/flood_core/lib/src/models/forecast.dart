@@ -92,6 +92,7 @@ class RawStationForecast {
     required this.factors,
     this.rainOutlook,
     this.floodChance,
+    this.floodChance3h,
     this.nextHour,
   });
   final String stationId;
@@ -106,6 +107,9 @@ class RawStationForecast {
   final RainOutlook? rainOutlook;
   final FloodChance? floodChance;
 
+  /// The same chance within 3 hours (`flood_chance_3h`), from a second model.
+  final FloodChance? floodChance3h;
+
   /// Null when the file has no (valid) `next_1h` for this station.
   final NextHourForecast? nextHour;
 }
@@ -119,6 +123,7 @@ class ForecastFile {
     required this.stations,
     this.weatherForecastUsed = false,
     this.chanceCheck,
+    this.chanceCheck3h,
   });
   final DateTime generatedAt;
   final int horizonHours;
@@ -131,6 +136,7 @@ class ForecastFile {
   /// Whether the model was trained with weather-forecast inputs (chosen on validation).
   final bool weatherForecastUsed;
   final ChanceCheck? chanceCheck;
+  final ChanceCheck? chanceCheck3h;
 }
 
 enum Trend { rising, steady, falling }
@@ -156,6 +162,8 @@ class StationForecast {
     this.rainOutlook,
     this.floodChance,
     this.chanceCheck,
+    this.floodChance3h,
+    this.chanceCheck3h,
     this.nextHour,
   });
   final String stationId;
@@ -195,6 +203,10 @@ class StationForecast {
   /// Chance of reaching Alert within 24 hours, and how trustworthy it was on its check day.
   final FloodChance? floodChance;
   final ChanceCheck? chanceCheck;
+
+  /// The same within 3 hours, shown beside the 3-hour level forecast.
+  final FloodChance? floodChance3h;
+  final ChanceCheck? chanceCheck3h;
 
   /// The level in one hour (t+1), when the model gave one.
   final NextHourForecast? nextHour;

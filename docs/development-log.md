@@ -947,6 +947,20 @@ Run as before: `dart test` in `packages/flood_core`, `flutter test` in `app`,
   (`trustedForecastKeys`, since commit 035ad8e). It also needs the public `forecasts` bucket
   (plan step 3). Until a run succeeds the app keeps the labelled practice forecast.
 
+- ***We're coming* matches the household form.** The daily-medicine and oxygen / machine switches
+  and the "medicine that needs a fridge" and wheelchair choices are gone (wheelchair users and pets
+  have their own rows and are still sent to staff as needs). *What will you need?* now offers *Paracetamol (fever
+  medicine)* next to baby formula, diapers and other (`SpecialNeed.paracetamol`, need code
+  `paracetamol`). Paracetamol has a target of **one strip of 10 x 500 mg per family that ticked it**
+  (`SupplyPer.family`, `HeadcountEntry.paracetamol`, `HeadcountRow.paracetamol`; the database view
+  counts families with that need). Children need syrup by weight from the medical team. (A first
+  version counted people with fever or flu; replaced the same day.)
+
+- **Centres list wording.** "(straight line)" is gone. Before the road route is known a centre
+  shows "x km · route not loaded yet"; over 150 km (`maxRouteKm`, the route server's limit) it
+  shows "x km · too far" and the map draws no line, only the highlighted centre pin (Centres map,
+  route page, Prepare "Your way out"). "Spaces taken" no longer says "(estimate)".
+
 ### Limits to know
 
 - Rain history: a gauge hour with no reading counts as dry, so a gauge that drops out can miss a
@@ -997,3 +1011,36 @@ Checked so the project stays free until about Aug 2027.
 | Firebase Cloud Messaging | free | push alerts | OK |
 | JKR logger | runs on the owner's laptop | twice a day (12:30, 21:30); no catch-up at startup | changed from hourly |
 
+
+## Ongoing floods from JKR (30 Nov 2026)
+
+Floods JKR reports on bencana.jkr.gov.my are now shown in the app, with whether each is still going on.
+
+- **Settled rule** (owner's choice): settled at the earliest of (1) JKR marks every report "Completed",
+  (2) JKR took the notice down, (3) 8 days after the JPS rivers within 15 km fell back from
+  Warning/Danger to Alert or lower. The clock restarts if a river rises to Warning again within the 8
+  days; a rise after 8 quiet days is a new flood and does not reopen the old one. With no river
+  station nearby, the 8 days count from the report. Evidence: docs/references.md 29-31 (Campo et al.
+  2026, doi:10.1029/2025RG000885; Munasinghe et al. 2023, doi:10.1038/s43247-023-01129-1; Tull &
+  Passalacqua 2025, doi:10.1029/2024WR038582). No study gives the "river normal for N days" figure
+  directly; 8 days is the median flood length.
+- **Taken down by JKR:** the portal lists only current incidents. The logger now writes one `jkr_run`
+  row, last, for each run that read the whole list. An incident missing from a later run counts as
+  taken down; a failed run or a laptop that was off leaves no row, so it never looks like a removal.
+- **Database:** `supabase/flood_status.sql` (run after `flood_events.sql`): table `jkr_run`, view
+  `jkr_flood_event` (status, settled_at, settled_reason, rivers_fell_at, and each nearby river's
+  lines, highest level during the flood and latest level as JSON). River readings come from
+  `jps_river_levels` (30 days kept) and the levels saved with each JKR sighting.
+- **Shared code:** `flood_core/lib/src/services/flood_events.dart` (FloodEvent, LiveFloodEventSource,
+  SampleFloodEventSource for builds without Supabase).
+- **App:** Home's *My areas* tile is replaced by *Ongoing floods* (My areas stays in More and on the
+  area cards). The screen shows Ongoing and Settled as two separate lists (switch at the top); a flood
+  opens with its status, *Settles by* date, road status and the rivers nearby.
+- **Limits:** the JKR logger runs on the owner's laptop twice a day, so a removed notice shows up to
+  about 9-15 hours late, and not while the laptop is off (the 8-day rule still settles it). If JPS
+  readings stop, the 8-day clock cannot see a high river and may settle a flood early.
+- **Free limits:** about 10 incidents and 2 runs a day; the app reads up to 100 rows when the screen
+  opens. Negligible.
+- **Tests:** supabase/test/flood_status_test.mjs (14), flood_core flood_events_test (FE1-FE3),
+  logger test_collect_records_the_run_last, app flood_events_test (TP110), round7_ui_test grid ids.
+- **To do on Supabase:** run `supabase/flood_status.sql` once.

@@ -42,14 +42,18 @@ class AreaChanceStat extends StatelessWidget {
 ///   JALAN MERANTI · 8.1 km                              <- which river, full width
 ///   From 132 past hours ...                             <- where the number comes from
 ///   ↑ Higher nearby: Sg. Duyong · 7.1 km, 11%          <- only when another river is riskier
+///
+/// [compact] (Home): the number and its meaning only; the river name, the source line and a
+/// higher river nearby are on the "Why" screen. Urgent lines (a river at Danger, heavy rain now) stay.
 class AreaChanceBlock extends StatelessWidget {
-  const AreaChanceBlock(this.a, {super.key});
+  const AreaChanceBlock(this.a, {super.key, this.compact = false});
   final AreaFloodChance a;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final r = a.nearest;
-    final h = a.higher;
+    final h = compact && a.higher?.atDanger != true ? null : a.higher;
     final c = context.colors;
     String kmOf(RiverDangerChance x) => x.distanceKm == null || x.distanceKm! < 0.1 ? '' : ' · ${x.distanceKm!.toStringAsFixed(1)} km';
     final km = kmOf(r);
@@ -77,9 +81,11 @@ class AreaChanceBlock extends StatelessWidget {
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [AreaChanceStat(a), const SizedBox(height: 8), main])
       else
         Row(children: [AreaChanceStat(a), const SizedBox(width: 12), Expanded(child: main)]),
-      const SizedBox(height: 10),
-      Text('${r.gauge.station.name}$km', style: context.text.bodyMedium!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
-      if (source != null) ...[
+      if (!compact) ...[
+        const SizedBox(height: 10),
+        Text('${r.gauge.station.name}$km', style: context.text.bodyMedium!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
+      ],
+      if (source != null && !compact) ...[
         const SizedBox(height: 2),
         Text(source, style: context.text.bodySmall!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
       ],

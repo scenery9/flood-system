@@ -62,14 +62,14 @@ class StaffWorkspace {
       n++;
       await w._families.put('practice-$n', HeadcountEntry(
           id: 'practice-$n', householdId: 'practice-$n', evacuationPointId: c.id, total: 5, babies: 1, elderly: 1,
-          reducedMobility: n.isOdd ? 1 : 0, submittedAt: DateTime.now(), padUsers: 2));
+          reducedMobility: n.isOdd ? 1 : 0, submittedAt: DateTime.now(), padUsers: 2, paracetamol: n.isEven));
     }
     final mine = app.headcount;
     if (mine != null && mine.isCurrent(DateTime.now()) && list.any((c) => c.id == mine.centreId)) {
       await w._families.put('this-phone', HeadcountEntry(
           id: 'this-phone', householdId: 'this-phone', evacuationPointId: mine.centreId, total: mine.total,
           babies: mine.babies, elderly: mine.elderly, reducedMobility: mine.reducedMobility,
-          submittedAt: mine.updatedAt, padUsers: mine.padUsers));
+          submittedAt: mine.updatedAt, padUsers: mine.padUsers, paracetamol: mine.needs.contains(SpecialNeed.paracetamol)));
     }
 
     // Practice stock: some supplies enough, some short, one line expiring soon.
@@ -154,7 +154,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
       int sum(int Function(HeadcountRow) f) => fam.fold(0, (a, r) => a + f(r));
       byPoint[p.id] = await w.resources.supplyCheck(s, p.id,
           days: _days, plan: _plan, babies: sum((r) => r.babies), elderly: sum((r) => r.elderly),
-          reducedMobility: sum((r) => r.reducedMobility), padUsers: sum((r) => r.padUsers), registered: sum((r) => r.total));
+          reducedMobility: sum((r) => r.reducedMobility), padUsers: sum((r) => r.padUsers), registered: sum((r) => r.total), paracetamolFamilies: sum((r) => r.paracetamol));
     }
     final items = await w.resources.listItems(s);
     if (!mounted) return;
@@ -979,6 +979,7 @@ Widget _familyFacts(BuildContext context, Iterable<HeadcountRow> rows) {
       (context.tr('Families', 'Keluarga'), sum((r) => r.households)),
       (context.tr('People', 'Orang'), sum((r) => r.total)),
       (context.tr('Need sanitary pads', 'Perlu tuala wanita'), sum((r) => r.padUsers)),
+      (context.tr('Families asking for paracetamol', 'Keluarga meminta parasetamol'), sum((r) => r.paracetamol)),
       (context.tr('Babies', 'Bayi'), sum((r) => r.babies)),
       (context.tr('Elderly', 'Warga emas'), sum((r) => r.elderly)),
       (context.tr('Need wheelchair', 'Perlu kerusi roda'), sum((r) => r.reducedMobility)),
@@ -1332,6 +1333,7 @@ class _SupplySheetState extends State<_SupplySheet> {
           'Sasaran: $a $u setiap orang yang memerlukannya sepanjang penempatan; separuh bagi yang tidak mendaftar'),
       SupplyPer.elderlyDay => context.tr('Target: $a $u per person aged 60+ per day', 'Sasaran: $a $u setiap warga emas 60+ sehari'),
       SupplyPer.babyDay => context.tr('Target: $a $u per baby or toddler per day', 'Sasaran: $a $u setiap bayi sehari'),
+      SupplyPer.family => context.tr('Target: $a $u per family that asked for it', 'Sasaran: $a $u setiap keluarga yang memintanya'),
       SupplyPer.mobility => context.tr('Target: $a per person who uses a wheelchair or walking aid',
           'Sasaran: $a untuk setiap orang yang menggunakan kerusi roda atau alat bantu jalan'),
     };

@@ -127,6 +127,7 @@ check('meal packs = people x 3 = 24 (plan meal_packs); rice = 8 x 0.35 kg (plan 
   need2.meal?.required === 24 && need2.meal.plan === 'meal_packs' && need2.rice?.required === 2.8 && need2.rice.plan === 'cook', need2);
 check('mattresses and toiletries = people; soft food = 2 per elderly person (2 elderly: 4)',
   need2.mattress?.required === 8 && need2.toiletries?.required === 8 && need2.porridge?.required === 4, need2);
+check('paracetamol: no family at this store asked yet (0 strips)', need2.paracetamol?.required === 0, need2.paracetamol);
 check('diapers and infant cereal from babies (none: 0); first aid still from sickness (2)',
   need2.diapers?.required === 0 && need2.infant_cereal?.required === 0 && need2.first_aid?.required === 2, need2);
 r = await pub(U(40), `select public.submit_headcount('{"total": 3, "adults": 2, "children": 1, "pad_users": 2}'::jsonb) as j`);
@@ -137,6 +138,8 @@ r = await pub(U(43), `select public.submit_headcount('{"total": 3, "adults": 2}'
 check('age groups that do not add up to the people are refused', !!r.error, r);
 r = await pub(U(42), `select public.submit_headcount('{"total": 3}'::jsonb) as j`);
 check('groups not given (older app) still works', r.rows?.[0]?.j?.pad_users === 0, r);
+r = await pub(U(44), `select public.submit_headcount('{"total": 2, "adults": 2, "needs": ["paracetamol"]}'::jsonb) as j`);
+check('a family can ask for paracetamol', JSON.stringify(r.rows?.[0]?.j?.needs) === '["paracetamol"]', r);
 r = await as('postgres', null, `insert into public.inventory_items (resource_point_id, name, quantity, supply_kind) values ('${RP}', 'x', 1, 'sanitary_pack')`);
 check('old pack kinds are refused now', !!r.error, r);
 r = await pub(FIELD, `update public.evacuation_points set has_wheelchair_ramp = true where id = '${A}'`);

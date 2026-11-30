@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from jps_logger import collect
-from jps_logger.export import codes_from_stations_file, to_model_csv
+from jps_logger.export import codes_from_stations_file, database_since, to_model_csv
 from jps_logger.rain import increments
 from jps_logger.store import Store
 
@@ -213,3 +213,15 @@ def test_export_can_be_limited_to_a_river(tmp_path):
     klang = Path(__file__).resolve().parents[2] / "ml" / "stations_klang.json"
     assert codes_from_stations_file(klang) == ["BKLG0002L", "BPTL0004L", "BPTL0061L"]
     assert to_model_csv([], []).empty
+
+
+def test_supabase_is_read_only_after_the_newest_archive_day(tmp_path):
+    since = pd.Timestamp("2026-11-17", tz="UTC")
+    assert database_since(since, tmp_path) == since  # no archive: everything from Supabase
+    for day in ("2026-11-20", "2026-11-28"):
+        f = tmp_path / "2026" / "11" / f"{day}.csv.gz"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"")
+    assert database_since(since, tmp_path) == pd.Timestamp("2026-11-29", tz="UTC")
+    later = pd.Timestamp("2026-11-30T05:00", tz="UTC")
+    assert database_since(later, tmp_path) == later

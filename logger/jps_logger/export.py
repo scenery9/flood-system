@@ -6,13 +6,16 @@ station_id,time,rainfall_mm,river_level_m
     python -m jps_logger.export --since 2026-11-17 --no-database --out readings.csv
 
 Older days come from the archive files in data/ (run `git pull` first to get the
-newest ones); the last 30 days come from Supabase. Overlapping readings are counted once.
+newest ones); Supabase is read only for the days after the newest archive file (it keeps
+30 days), so an hourly export stays far inside the free plan's data allowance.
+Overlapping readings are counted once.
 --stations limits the export to the stations in a stations file and their upstream stations.
 --no-database uses the archive files only (no key needed).
 Reading Supabase needs SUPABASE_URL and a key (the publishable key is enough: readings are public).
 """
 import argparse
 import json
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -29,6 +32,13 @@ def codes_from_stations_file(path):
     for s in stations:
         codes.update(s.get("upstream", []))
     return sorted(codes)
+
+
+def database_since(since_ts, root):
+    """First time to read from Supabase: the day after the newest archive file, or since_ts
+    if that is later. Days already in data/ are not downloaded again."""
+    days = [pd.Timestamp(p.name[:10], tz="UTC") for p in Path(root).glob("*/*/*.csv.gz")]
+    return since_ts if not days else max(since_ts, max(days) + timedelta(days=1))
 
 
 def to_model_csv(levels, rain):
@@ -72,7 +82,8 @@ def main():
     if not a.no_database:
         from .store import Store
         store = Store()
-        filters = [("observed_at", f"gte.{since}")]
+        db_since = database_since(since_ts, a.data).strftime("%Y-%m-%dT%H:%M:%SZ")
+        filters = [("observed_at", f"gte.{db_since}")]
         if codes:
             filters.append(("station_code", "in.(" + ",".join(codes) + ")"))
         levels += store.select_all("jps_river_levels", "station_code,observed_at,level_m", filters)

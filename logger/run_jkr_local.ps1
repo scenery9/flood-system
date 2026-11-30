@@ -1,4 +1,5 @@
-# Hourly JKR incident logger, run on this PC by Windows Task Scheduler.
+# JKR incident logger, run on this PC by Windows Task Scheduler twice a day (12:30 and 21:30,
+# "run as soon as possible after a missed start" off, so a switched-off laptop does not catch up at startup).
 #
 # Why here and not in GitHub Actions / Supabase: bencana.jkr.gov.my refuses connections
 # from cloud servers outside Malaysia (both GitHub's runners and Supabase time out at the

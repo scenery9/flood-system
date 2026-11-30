@@ -168,7 +168,7 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
   [docs/rain-forecast-evidence.md](docs/rain-forecast-evidence.md). Plan to the W10 performance
   analysis and panel demo: [docs/roadmap.md](docs/roadmap.md); progress by day:
   [docs/daily-updates.md](docs/daily-updates.md).
-- **Reported incidents from JKR** (`logger/jps_logger/jkr.py`, every hour, `log_jkr.yml`): the
+- **Reported incidents from JKR** (`logger/jps_logger/jkr.py`, twice a day on a PC in Malaysia, `logger/run_jkr_local.ps1`): the
   current floods, landslides and road collapses on JKR's public portal (bencana.jkr.gov.my),
   with position, district, status (e.g. "Water Rising"), road status and flood depth, plus the
   3 nearest JPS river stations and rain gauges within 15 km and what they read at that moment

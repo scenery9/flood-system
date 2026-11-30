@@ -977,3 +977,23 @@ Run as before: `dart test` in `packages/flood_core`, `flutter test` in `app`,
 | RS1-RS3 | flood_core rain_spell_test | the three rain spells and their edges; more rain expected (warning, next 3 h, tomorrow, MET class) or not; jps_rainfall query and one value per clock hour |
 | TP109 | app danger_rain_test | Danger + heavy rain for half a day + rain forecast: Leave now card on Home and Prepare; dry forecast or little rain: no card |
 | SH6b | supabase/test/shelter_triage_test | relief_supplies.sql: old kinds renamed or refused, expired stock skipped, pads, meal packs vs rice plan, soft food, diapers, first aid; pad users kept, refused beyond adults + elderly; age groups that do not add up refused; no groups (older app) still accepted |
+
+## Free-plan check for the next 8 months (30 Nov 2026)
+
+Checked so the project stays free until about Aug 2027.
+
+| Platform | Free limit | Use now (and in 8 months) | Status |
+|---|---|---|---|
+| GitHub Actions | unlimited minutes for a public repo (`scenery9/flood-system` is public) | JPS logger every 15 min, forecast hourly, weather 4 a day, archive daily | OK while the repo stays public |
+| GitHub repo size | about 1 GB recommended | ~4 MB now; archive ~145 KB a day plus weather ~25 KB a day = about 45 MB more by Aug 2027 | OK |
+| GitHub scheduled runs | turned off after 60 days with no repo activity | the daily archive commit keeps the repo active | OK |
+| Supabase database | 500 MB | logger keeps 30 days, about 150 MB | OK |
+| Supabase data out (egress) | 5 GB a month | forecast workflow now downloads only the days not yet in `data/` (`export.database_since`), about 1-3 MB a run, at most about 2 GB a month; before this fix it re-downloaded every day since 17 Nov (20-50 GB a month) | OK after the fix |
+| Supabase Storage | 1 GB stored, cached data out 5 GB a month | `forecast.json` written without spaces: 460 KB (35 KB gzipped, was 874 KB); each phone downloads it at most every 15 minutes while open | OK for a class-size group of users |
+| Supabase Edge Functions | 500,000 calls a month | send-alerts every 15 min (~2,900 a month) plus routes | OK |
+| Supabase pausing | after 7 days with no activity | the logger writes every 15 min | OK |
+| openrouteservice | 2,000 routes a day | routes are saved on the phone and refreshed at most every 30 min | OK for a demo |
+| Open-Meteo | 10,000 calls a day (non-commercial) | weather job 4 times a day | OK |
+| Firebase Cloud Messaging | free | push alerts | OK |
+| JKR logger | runs on the owner's laptop | twice a day (12:30, 21:30); no catch-up at startup | changed from hourly |
+

@@ -116,4 +116,5 @@ def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_v
 
 def write_forecast(forecast, path):
     with open(path, "w") as f:
-        json.dump(forecast, f, indent=2, allow_nan=False)
+        # No spaces or line breaks: every phone downloads this file on each refresh.
+        json.dump(forecast, f, separators=(",", ":"), allow_nan=False)

@@ -152,6 +152,8 @@ practice. That is expected; step 5 keeps the file fresh.
 
 ### 5. Add the hourly workflow
 
+**Done (30 Nov 2026):** `.github/workflows/forecast.yml` holds this workflow.
+
 Create `.github/workflows/forecast.yml`. It runs after the :22 logger run and uses the same
 two repository secrets as the logger:
 

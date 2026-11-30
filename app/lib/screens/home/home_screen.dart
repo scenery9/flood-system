@@ -43,6 +43,9 @@ class HomeScreen extends StatelessWidget {
             ),
           // Order (owner's choice, 29 Nov 2026): the river card, shortcuts, the two actions, then the AI forecast.
           const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: AreaCarousel()),
+          // Danger + a long rain spell with more rain coming: leave now (Prepare shows the same card).
+          if (app.dangerRain != null)
+            Padding(padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap), child: DangerRainCard(app.dangerRain!)),
           const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: FeatureGrid()),
           const SizedBox(height: kGap),
           Padding(
@@ -623,7 +626,9 @@ class ChecklistSummaryCard extends StatelessWidget {
       RiskLevel.normal => context.tr('Keep your go-bag ready', 'Pastikan beg kecemasan sedia'),
       RiskLevel.alert => context.tr('Get ready to leave', 'Bersedia untuk keluar'),
       RiskLevel.warning => context.tr('Be ready to leave now', 'Bersedia untuk keluar sekarang'),
-      RiskLevel.danger => context.tr('Leave now for the relief centre', 'Pergi ke pusat pemindahan sekarang'),
+      RiskLevel.danger => app.dangerRain != null
+          ? context.tr('Leave now: long rain and more on the way', 'Keluar sekarang: hujan berpanjangan dan akan berterusan')
+          : context.tr('Check official orders; leave if Danger lasts 30 minutes', 'Semak arahan rasmi; keluar jika Bahaya berterusan 30 minit'),
     };
     return AppCard(
       child: Column(
@@ -631,7 +636,7 @@ class ChecklistSummaryCard extends StatelessWidget {
         children: [
           CardLabel(context.tr('Your checklist · ${context.levelName(level)}', 'Senarai semak anda · ${context.levelName(level)}', '您的清单 · ${context.levelName(level)}')),
           const SizedBox(height: 4),
-          Text(head, style: context.text.titleLarge),
+          Text(head, key: const ValueKey('checklist-head'), style: context.text.titleLarge),
           Text(
             context.tr('$done of ${items.length} done${app.profile != null ? ' · made for your household' : ''}',
                 '$done daripada ${items.length} selesai${app.profile != null ? ' · untuk isi rumah anda' : ''}',

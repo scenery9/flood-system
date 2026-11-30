@@ -6,8 +6,9 @@ import '../services/forecast_service.dart' show ForecastSource;
 
 /// Public keys the app trusts for forecast.json, by key id (base64, 32 bytes).
 ///
-/// Empty until the signing key is made (docs/forecast-switch-plan.md, step 2b). With no trusted key every real forecast is rejected and the
-/// app keeps the practice forecast, which is the safe default.
+/// Made once (docs/forecast-switch-plan.md, step 2b); the private half is the GitHub secret
+/// FORECAST_SIGNING_KEY with FORECAST_KEY_ID = the id below. A file signed by any other key is
+/// rejected and the app keeps the practice forecast, which is the safe default.
 ///
 /// To rotate: add the new key here, release the app, then switch the GitHub
 /// secret to the new private key; remove the old id one release later.

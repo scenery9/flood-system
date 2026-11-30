@@ -2,6 +2,7 @@ import '../data/table.dart';
 import '../errors.dart';
 import '../models/district.dart';
 import '../models/evacuation_point.dart';
+import '../models/relief_supplies.dart';
 import '../models/resources.dart';
 import '../models/staff.dart';
 import '../util/geo.dart';
@@ -78,17 +79,103 @@ class ResourceService {
     required String name,
     required double quantity,
     DateTime? expiryDate,
+    String? supplyId,
   }) async {
     AccessControl.require(session, Permission.updateStock);
     AccessControl.requireArea(session!.coversResourcePoint(await _point(resourcePointId)));
     if (name.trim().isEmpty) throw ValidationException('Item name is required');
+    if (supplyId != null && ReliefSupplies.byId(supplyId) == null) throw ValidationException('Unknown supply: $supplyId');
     _checkQuantity(quantity);
     final i = InventoryItem(
         id: newId(), resourcePointId: resourcePointId, name: name.trim(),
-        quantity: quantity, expiryDate: expiryDate);
+        quantity: quantity, expiryDate: expiryDate, supplyId: supplyId);
     await items.put(i.id, i);
     return i;
   }
+
+  /// Stock received (+) or given out (-). Refuses to go below zero.
+  Future<InventoryItem> changeQuantity(StaffSession? session, String itemId, double delta) async {
+    AccessControl.require(session, Permission.updateStock);
+    final item = await _item(itemId);
+    await _requireItemArea(session!, item);
+    if (delta.isNaN || delta.isInfinite) throw ValidationException('Amount is not a number');
+    if (item.quantity + delta < 0) throw ValidationException('Only ${_fmt(item.quantity)} left');
+    final updated = item.copyWith(quantity: item.quantity + delta);
+    await items.put(itemId, updated);
+    return updated;
+  }
+
+  /// Moves [quantity] of a stock line to another resource point in the
+  /// caller's area. Joins a matching line there (same name, supply and
+  /// expiry date), otherwise starts a new one. Returns the line it landed in.
+  Future<InventoryItem> transfer(StaffSession? session, String itemId, String toPointId, double quantity) async {
+    AccessControl.require(session, Permission.updateStock);
+    final item = await _item(itemId);
+    await _requireItemArea(session!, item);
+    AccessControl.requireArea(session.coversResourcePoint(await _point(toPointId)));
+    if (toPointId == item.resourcePointId) throw ValidationException('Choose another resource point');
+    if (quantity.isNaN || quantity <= 0) throw ValidationException('Amount must be more than 0');
+    if (quantity > item.quantity) throw ValidationException('Only ${_fmt(item.quantity)} left');
+    await items.put(itemId, item.copyWith(quantity: item.quantity - quantity));
+    InventoryItem? match;
+    for (final i in await items.all()) {
+      if (i.resourcePointId == toPointId && i.name.toLowerCase() == item.name.toLowerCase() &&
+          i.supplyId == item.supplyId && i.expiryDate == item.expiryDate) {
+        match = i;
+        break;
+      }
+    }
+    final landed = match == null
+        ? InventoryItem(
+            id: newId(), resourcePointId: toPointId, name: item.name, quantity: quantity,
+            catalogueUnitId: item.catalogueUnitId, expiryDate: item.expiryDate, supplyId: item.supplyId)
+        : match.copyWith(quantity: match.quantity + quantity);
+    await items.put(landed.id, landed);
+    return landed;
+  }
+
+  /// Standard supplies at one resource point: needed for the people at the
+  /// open centres it supplies over [days] days vs usable stock (not expired).
+  /// [babies], [elderly], [reducedMobility], [padUsers] and [registered]
+  /// (people in those head counts) come from the families who registered.
+  /// Food for the other [plan] has no target (stock only).
+  Future<List<SupplyLine>> supplyCheck(StaffSession? session, String resourcePointId,
+      {int days = 3,
+      int babies = 0,
+      int elderly = 0,
+      int reducedMobility = 0,
+      int padUsers = 0,
+      int registered = 0,
+      FoodPlan plan = FoodPlan.cook}) async {
+    AccessControl.require(session, Permission.viewOperations);
+    AccessControl.requireArea(session!.coversResourcePoint(await _point(resourcePointId)));
+    final now = _clock();
+    final people = (await evacuationPoints.all())
+        .where((e) => e.resourcePointId == resourcePointId && e.isOpen)
+        .fold<int>(0, (sum, e) => sum + e.occupancy);
+    // People who did not register count as half needing pads.
+    final unregistered = (people - registered).clamp(0, people);
+    final stock = (await items.all()).where((i) => i.resourcePointId == resourcePointId && !i.isExpiredAt(now));
+    double? need(ReliefSupply s) {
+      if (s.amount == null || (s.plan != null && s.plan != plan)) return null;
+      final n = switch (s.per!) {
+        SupplyPer.personDay => people * days,
+        SupplyPer.person => people,
+        SupplyPer.padUser => padUsers + unregistered / 2,
+        SupplyPer.elderlyDay => elderly * days,
+        SupplyPer.babyDay => babies * days,
+        SupplyPer.mobility => reducedMobility,
+      };
+      return (s.amount! * n).ceilToDouble();
+    }
+
+    return [
+      for (final s in ReliefSupplies.all)
+        SupplyLine(s, need(s), stock.where((i) => i.supplyId == s.id).fold<double>(0, (sum, i) => sum + i.quantity)),
+    ];
+  }
+
+  static String _fmt(double q) => q == q.roundToDouble() ? q.toStringAsFixed(0) : q.toStringAsFixed(1);
 
   Future<InventoryItem> setQuantity(StaffSession? session, String itemId, double quantity) async {
     AccessControl.require(session, Permission.updateStock);

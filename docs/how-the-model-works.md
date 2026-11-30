@@ -33,7 +33,7 @@ Using future data by mistake is called **data leakage**, and tests check that it
 | Upstream | Average level change and rain at the stations upstream (from `stations.json`) |
 | Weather forecast | Open-Meteo and MET Malaysia rain forecast for the next 1-3 days |
 
-The MET Malaysia rain radar on the app's Weather page is **not** a model input. It is a picture
+The MET Malaysia rain radar and 3-hour nowcast on the app's Weather page are **not** model inputs. They are pictures
 for people to look at, with no data the model can read.
 
 **API (antecedent precipitation index):** rain over the last 7 days, where each older day counts

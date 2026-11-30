@@ -8,6 +8,7 @@ import '../../widgets/common.dart';
 import '../home/alerts_screen.dart';
 import '../prepare/household_screen.dart';
 import '../report/report_screen.dart';
+import '../staff/staff_dashboard.dart';
 import 'info_screens.dart';
 import 'saved_areas_screen.dart';
 
@@ -187,6 +188,7 @@ class MoreScreen extends StatelessWidget {
           LinkRow(label: context.tr('How the prediction works', 'Cara ramalan berfungsi'), onTap: () => _push(context, const HowAiWorksScreen())),
           LinkRow(label: context.tr('Where the data comes from', 'Sumber data'), onTap: () => _push(context, const DataSourcesScreen())),
           LinkRow(label: context.tr('Emergency numbers', 'Nombor kecemasan'), onTap: () => _push(context, const EmergencyNumbersScreen())),
+          const StaffEntryRow(),
           LinkRow(label: context.tr('About this app', 'Tentang aplikasi ini'), last: true, onTap: () => _push(context, const AboutScreen())),
         ]),
         Padding(
@@ -352,4 +354,43 @@ class _SizeChoice extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Relief centre staff": opens the admin dashboard after 5 taps in a row
+/// (each within 2 seconds of the last), so the public does not open it by
+/// accident. It is not a lock: staff sign-in will guard the dashboard.
+class StaffEntryRow extends StatefulWidget {
+  const StaffEntryRow({super.key});
+  static const taps = 5;
+
+  @override
+  State<StaffEntryRow> createState() => _StaffEntryRowState();
+}
+
+class _StaffEntryRowState extends State<StaffEntryRow> {
+  int _count = 0;
+  DateTime _last = DateTime(2000);
+
+  void _tap() {
+    final now = DateTime.now();
+    _count = now.difference(_last) > const Duration(seconds: 2) ? 1 : _count + 1;
+    _last = now;
+    final m = ScaffoldMessenger.of(context);
+    if (_count >= StaffEntryRow.taps) {
+      _count = 0;
+      m.hideCurrentSnackBar();
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StaffDashboard()));
+    } else if (_count == 1) {
+      m.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(context.tr('For relief centre staff only', 'Untuk staf pusat pemindahan sahaja')),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      LinkRow(key: const ValueKey('more-staff'), label: context.tr('Relief centre staff', 'Staf pusat pemindahan'), onTap: _tap);
 }

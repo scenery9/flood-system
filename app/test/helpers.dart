@@ -131,6 +131,8 @@ class TestApp {
     this.liveData = false,
     ForecastSource? forecastSource,
     StationRepository? repository,
+    RainOutlookSource? rainOutlook,
+    RainHistorySource? rainHistory,
   })  : flagsStore = InMemorySettingsStore(flags ??
             {
               if (pushAskedBefore) 'pushAsked': 'true',
@@ -157,6 +159,8 @@ class TestApp {
       contactStore: contactStore,
       centres: centres ?? SampleData.centres(),
       forecastSource: forecastSource ?? SampleForecastSource(),
+      rainOutlook: rainOutlook,
+      rainHistory: rainHistory,
       liveData: liveData,
       lock: this.lock,
       phone: this.phone,

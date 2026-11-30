@@ -65,6 +65,8 @@ Future<void> main() async {
             PracticeForecastSource(() => controller.statuses)),
     // Live: weather_outlook in Supabase (Open-Meteo + MET Malaysia, every 6 hours).
     rainOutlook: api == null ? null : LiveRainOutlookSource(api),
+    // Past rain at the gauge (jps_rainfall), for the Danger rain-spell advice.
+    rainHistory: api == null ? null : LiveRainHistorySource(api),
     // Created once per app start, so an unlock lasts until the app is closed.
     lock: HouseholdLockService(PhoneSettingsStore('household_lock')),
     phone: DevicePhoneLockChecker(),

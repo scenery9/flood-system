@@ -35,8 +35,12 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
 - A shortcut grid: Relief centres, Alerts, My areas, Household, Emergency numbers and **Weather**.
   *Weather* shows MET Malaysia's latest rain radar picture. It opens on the user's side of
   Malaysia (Peninsular or Sabah & Sarawak, or all of Malaysia when the real location is unknown),
-  can be switched between the three, and pinched to zoom. It is for people to look at only; the
-  AI forecast does not use it.
+  can be switched between the three, and pinched to zoom. *Next 3 hours* plays MET's nowcast: the
+  radar now, then MET's forecast of where the rain moves over the next ~3 hours (24 pictures, about
+  8 MB). Both open zoomed in to fill the phone's tall screen, centred on the user's location
+  (pinch out for the whole picture). MET's newest pictures are fetched each time the page opens or
+  Refresh is tapped; they do not update by themselves while the page stays open (the time on each
+  picture shows its age). Both are for people to look at only; the AI forecast does not use them.
 
 ### Prepare
 - A household profile (people by age group, older adults, wheelchair, pets, transport).
@@ -63,11 +67,51 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
 - Saved areas (add by State, then District), language, text size, high contrast, read aloud,
   emergency contact, *My reports*, and pages on how the AI works.
 
-### Staff side (rules and database built, screens not yet)
+### Staff side (relief centre admin: practice screens, sign-in not yet)
 - Roles: Super Admin, Coordinator (one district), Field Officer (one resource point).
 - Each role has its own access to damage reports, relief centres, stock and headcounts.
 - The rules are enforced in `flood_core` **and** by Supabase row-level security, so a modified
   app cannot get round them.
+- **Relief centre admin dashboard:** More → tap *Relief centre staff* 5 times.
+  - Same relief centres as the public Centres tab, so the counts match. In sample mode a change
+    (open, close, arrivals, a new centre) shows on the public side; in live mode it works on a copy.
+  - *Overview*: four tiles that open their details (open centres, people sheltered per centre,
+    full centres, short supplies) and a *Needs attention* list grouped into hall capacity,
+    supplies short, stock expiring and families with special needs.
+  - *Centres*: filter All / Open / Full / Closed; add, open/close, arrivals and departures,
+    families coming (babies, elderly, sanitary pads, wheelchair), find a centre with space for a
+    family, delete an empty centre.
+  - *Supplies*: needed vs in stock for 1, 3 or 7 days, *Cook at centre* or *Meal packs*, needs
+    shown in packs (bags, bottles), received / given out, move stock to another store. *Add stock*
+    has a size menu (rice 10 kg / 5 kg bag, water 1.5 L / 500 ml / 5 L) and − / + buttons (hold to
+    count faster); the item name fills itself from the type and size and is optional.
+  - Stores and stock are **practice data** until the staff sign-in screen is built.
+- **Supply list** (`flood_core` `ReliefSupplies`, database `supabase/relief_supplies.sql`): water,
+  food, bedding, hygiene, baby, health, clothing and mobility items, each linked to a 2023-2026
+  flood or shelter study with its DOI (listed in the app under *Studies behind the supply list*).
+  Targets: drinking water 3 L per person per day (1.5 L, 500 ml or 5 L bottles); food either as cooked meal
+  packs (3 per person per day) or cooked at the centre: rice 350 g (a 10 kg bag feeds about 28
+  people a day, a 5 kg bag about 14), 1 can of fish or meat, at most 1 pack of instant noodles,
+  25 ml cooking oil and 20 g sugar per person per day; biscuits 1 pack per person per day; soft
+  food: rice porridge or instant oats 2 packs and milk powder or a high-protein drink 1 sachet per
+  person aged 60+ per day, infant cereal or mashed porridge 2 sachets per baby (6 months to 3 years)
+  per day; 1 blanket, 1 mattress and 1 toiletries kit per person; **sanitary pads 24 (one pack) per
+  person who needs them (asked per household, at most its adults and 60+), and 12 (half a pack)
+  for each person at the centre who did not register**; diapers 6
+  per baby per day; 1 wheelchair per person who needs one. Pads, diapers and soft-food amounts are planning figures.
+- **Who are they?** (household form and *We're coming*): babies, children, adults and 60+ must add
+  up to the people living there or coming (Save / Send wait until they do), and one more row asks
+  how many need sanitary pads (at most the adults and 60+). Staff use it for the pad count.
+- **Danger advice:** check official instructions every 15 minutes; leave if the river stays at
+  Danger for 30 minutes, or **now** when the area's rain gauge saw a long rain spell (3 rainy days,
+  heavy rain for half a day, or steady rain for a day) and more rain is forecast.
+- **Staff sign-in backend** (`StaffLoginService`, tested, not in the app yet): username +
+  password through Supabase Auth, then the staff profile decides role and area. Passwords need
+  8+ characters with a capital letter, a small letter, a number and a symbol.
+  To make a real staff login: Supabase → Authentication → Users → *Add user* with email
+  `<username>@staff.floodready.invalid` (tick *Auto confirm*), then insert a `staff_profiles`
+  row with that user's id, the username, role and area. Set the same password rule under
+  Authentication → Sign In / Providers → Email.
 
 ---
 
@@ -353,7 +397,7 @@ Retraining, then running the debug app on live data, step by step:
 | Data logger | Python, `requests`, pandas, run by GitHub Actions, started every 15 min by Supabase `pg_cron` |
 | CI | GitHub Actions: Dart, Flutter, Supabase SQL, Edge Function, ML and logger tests on every push |
 | Data source | JPS Selangor public API, JPS Melaka public pages, national JPS pages (publicinfobanjir.water.gov.my); each state has a first and a second source |
-| Weather | Open-Meteo and MET Malaysia (api.data.gov.my) rain forecast for the model; MET Malaysia rain radar pictures (`www.met.gov.my/data/radar_*.gif`) shown in the app's Weather page |
+| Weather | Open-Meteo and MET Malaysia (api.data.gov.my) rain forecast for the model; MET Malaysia rain radar pictures (`www.met.gov.my/data/radar_*.gif`) and 3-hour nowcast (`swirl-latest.gif`) shown in the app's Weather page |
 
 ---
 
@@ -518,6 +562,8 @@ You only need this to run your own live backend. Full details and history are in
    16. `supabase/jkr.sql`: JKR disaster incidents and the JPS gauges near each one
    17. `supabase/flood_events.sql`: one row per flood spot from the JKR reports (view
        `jkr_flood_spot`), the real floods the forecast is checked against
+   18. `supabase/relief_supplies.sql`: the relief centre supply list (same ids as the app) and
+       supplies needed vs stock, with sanitary pads counted in pads (after `shelter.sql`)
 
    Then turn on Authentication → *Allow anonymous sign-ins*.
 2. **GitHub repository secrets:** `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. The secret key
@@ -562,7 +608,7 @@ All of these run on every push in `.github/workflows/test.yml`.
 | Database rules (RLS, alerts, routing, reports, places) | `cd supabase/test; npm install; npm test` |
 | Edge Functions | `cd supabase/functions; node --test tests/*.test.ts` |
 
-The test plan IDs (TP1–TP96, SQL1–SQL10, ML1–ML10, LG, AR, PL, RP, AL, RT, EF) and what each
+The test plan IDs (TP1–TP108, SQL1–SQL10, ML1–ML10, LG, AR, PL, RP, AL, RT, EF, RA, SD, SH) and what each
 one checks are listed in [docs/development-log.md](docs/development-log.md). The manual UI
 checks are in [docs/ui_test_plan.md](docs/ui_test_plan.md).
 
@@ -620,7 +666,8 @@ checks are in [docs/ui_test_plan.md](docs/ui_test_plan.md).
 - Web and Windows are previews without phone features.
 
 **Backend**
-- Staff screens are not built yet (the rules and the database are).
+- The relief centre admin dashboard runs on practice data only: staff sign-in and saving to
+  Supabase are not wired into the app yet. Tapping 5 times only hides it; it is not a lock.
 - Each phone is an anonymous Supabase user, and reinstalling creates a new one.
 - Free-plan limits:
   - Supabase becomes read-only at 500 MB, and the logger keeps it near 150 MB.

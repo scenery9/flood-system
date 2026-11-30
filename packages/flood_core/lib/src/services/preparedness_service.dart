@@ -250,14 +250,42 @@ class PreparednessService {
     }),
 
     // ---------- Danger ----------
-    _Def('danger.leave', RiskLevel.danger, {
-      _en: 'Leave now for the relief centre',
-      _ms: 'Pergi ke pusat pemindahan sekarang',
-      _zh: '立即前往疏散中心',
+    // Official orders first; without one, leave once Danger has held for
+    // 30 minutes (two JPS readings, 15 minutes apart). 30 minutes: an
+    // immediate-evacuation warning needs at least that much lead time because
+    // reaching a shelter takes up to about 25 minutes (Zhang et al. 2024, HESS,
+    // doi:10.5194/hess-28-5229-2024); households that wait past that are the
+    // ones still leaving after 2 hours (Wu et al. 2026, ISCRAM,
+    // doi:10.59297/88b3z432); roads near rivers flood first, so going by car
+    // gets harder each minute (Mizumura & Taguchi 2025, doi:10.1007/s44213-025-00054-7).
+    _Def('danger.watch', RiskLevel.danger, {
+      _en: 'Check official instructions every 15 minutes',
+      _ms: 'Semak arahan rasmi setiap 15 minit',
+      _zh: '每15分钟查看一次官方指示',
     }, {
-      _en: 'Or go to higher ground if the road is cut.',
-      _ms: 'Atau ke tempat tinggi jika jalan terputus.',
-      _zh: '如果道路已断，就前往高处。',
+      _en: 'JPS Public Infobanjir, NADMA, MET Malaysia, the police and your district office (radio, TV, loudspeaker). If they tell you to leave, go at once.',
+      _ms: 'JPS Public Infobanjir, NADMA, MET Malaysia, polis dan pejabat daerah (radio, TV, pembesar suara). Jika diarahkan keluar, pergi segera.',
+      _zh: '水利灌溉局（JPS Public Infobanjir）、国家灾害管理机构（NADMA）、气象局（MET Malaysia）、警察和县署（电台、电视、广播）。如果他们要求撤离，立即离开。',
+    }),
+    _Def('danger.leave', RiskLevel.danger, {
+      _en: 'Leave if the river stays at Danger for 30 minutes',
+      _ms: 'Keluar jika sungai kekal di paras Bahaya selama 30 minit',
+      _zh: '如果河水持续处于“危险”级别30分钟，就撤离',
+    }, {
+      _en: 'That is two JPS readings in a row (they come every 15 minutes). Leave sooner if officials tell you to, '
+          'the water is rising fast, or water reaches your road. Reaching a relief centre can take about 25 minutes '
+          'and roads near rivers flood first. If someone is older, uses a wheelchair or has no transport, leave now. '
+          'Leave now too if it has rained for 3 days, heavily for half a day or steadily for a day, and more rain is forecast. '
+          'If the road is cut, go to higher ground.',
+      _ms: 'Iaitu dua bacaan JPS berturut-turut (setiap 15 minit). Keluar lebih awal jika diarahkan, air naik dengan cepat, '
+          'atau air sampai ke jalan anda. Perjalanan ke pusat pemindahan boleh mengambil kira-kira 25 minit dan jalan berhampiran '
+          'sungai dinaiki air dahulu. Jika ada warga emas, pengguna kerusi roda atau tiada kenderaan, keluar sekarang. '
+          'Keluar sekarang juga jika hujan 3 hari berturut-turut, lebat selama setengah hari atau berterusan sehari, dan hujan dijangka lagi. '
+          'Jika jalan terputus, pergi ke tempat tinggi.',
+      _zh: '即连续两次JPS读数（每15分钟一次）。如果官方要求撤离、水位上涨很快或水已漫到您家门前的道路，就提早离开。'
+          '前往疏散中心可能需要约25分钟，而靠近河流的道路最先被淹。如果家中有长者、轮椅使用者或没有交通工具，现在就离开。'
+          '如果已连续下雨3天、大雨持续半天或几乎下了一整天，且预报还会下雨，也要立即离开。'
+          '如果道路已断，前往高处。',
     }),
     _Def('danger.help', RiskLevel.danger, {
       _en: 'Help the older or less mobile person out first',
@@ -387,11 +415,15 @@ class HouseholdService {
     if (p.babies < 0 || p.children < 0 || p.adults < 0 || p.elderly < 0 || p.mobility < 0 || p.pets < 0) {
       throw ValidationException('Numbers cannot be negative');
     }
-    if (p.grouped > p.people) {
-      throw ValidationException('Babies, children, adults and older people add up to more than ${p.people}');
-    }
     if (p.mobility > p.people) throw ValidationException('People who need help moving cannot be more than ${p.people}');
     if (p.pets > HouseholdProfile.maxPets) throw ValidationException('At most ${HouseholdProfile.maxPets} pets');
+    // 0 = age groups not given (profiles saved by older versions); the form asks until they match.
+    if (p.grouped != 0 && !p.groupsMatch) {
+      throw ValidationException('Babies, children, adults and older people must add up to ${p.people}');
+    }
+    if (p.padUsers < 0 || p.padUsers > p.padUsersMax) {
+      throw ValidationException('People who need sanitary pads cannot be more than the adults and older people');
+    }
     await profileStore.save({...p.toMap(), _savedKey: 'true'});
     return p;
   }

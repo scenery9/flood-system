@@ -1,4 +1,5 @@
 import '../util/geo.dart';
+import 'relief_supplies.dart';
 
 /// A warehouse or store that holds relief supplies.
 class ResourcePoint {
@@ -29,6 +30,7 @@ class InventoryItem {
     required this.quantity,
     this.catalogueUnitId,
     this.expiryDate,
+    this.supplyId,
   });
   final String id;
   final String resourcePointId;
@@ -37,11 +39,15 @@ class InventoryItem {
   final String? catalogueUnitId;
   final DateTime? expiryDate;
 
+  /// Which standard supply this is (ReliefSupplies.all id), like
+  /// inventory_items.supply_kind in the database. Null for other stock.
+  final String? supplyId;
+
   bool isExpiredAt(DateTime now) => expiryDate != null && expiryDate!.isBefore(now);
 
   InventoryItem copyWith({double? quantity, String? catalogueUnitId, bool clearMapping = false}) =>
       InventoryItem(
-          id: id, resourcePointId: resourcePointId, name: name, expiryDate: expiryDate,
+          id: id, resourcePointId: resourcePointId, name: name, expiryDate: expiryDate, supplyId: supplyId,
           quantity: quantity ?? this.quantity,
           catalogueUnitId: clearMapping ? null : (catalogueUnitId ?? this.catalogueUnitId));
 }
@@ -54,4 +60,16 @@ class SupplyAlert {
   final double quantity;
   final int people;
   final double daysLeft;
+}
+
+/// One line of the supply check at a resource point: needed vs in stock.
+class SupplyLine {
+  SupplyLine(this.supply, this.needed, this.inStock);
+  final ReliefSupply supply;
+
+  /// Null when the supply has no target (tracked as stock only).
+  final double? needed;
+  final double inStock;
+
+  double get short => needed == null || inStock >= needed! ? 0 : needed! - inStock;
 }

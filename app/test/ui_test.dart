@@ -32,8 +32,13 @@ void main() {
     testWidgets('Save and continue saves the form and opens Home', (tester) async {
       final app = TestApp(profile: null);
       await app.start(tester);
+      // Save waits until the age groups add up to the people (1).
+      await reveal(tester, find.byKey(const ValueKey('household-save')));
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('household-save'))).onPressed, isNull);
+      await tapIt(tester, find.byKey(const ValueKey('grp-adults-plus')));
       await tapIt(tester, find.byKey(const ValueKey('household-save')));
       expect(find.byKey(const ValueKey('tab-Home')), findsOneWidget);
+      expect((await app.controller.household.loadProfile())!.adults, 1);
       expect(app.profileStore.load(), completion(containsPair('saved', 'true')));
     });
 
@@ -249,8 +254,10 @@ void main() {
       // The safety cards come first at Danger, so scroll to the checklist.
       await reveal(tester, find.text('When river is at Danger'));
       expect(find.text('When river is at Danger'), findsOneWidget);
-      // Danger: 2 tasks to tick; the 3 safety tips are cards, not counted.
-      expect(find.text('0 of 2 done'), findsOneWidget);
+      // Danger: 3 tasks to tick (check official instructions, leave after 30 minutes, help the
+      // older person); the safety tips are cards, not counted.
+      expect(find.text('0 of 3 done'), findsOneWidget);
+      expect(find.text('Check official instructions every 15 minutes'), findsOneWidget);
       await reveal(tester, find.text('Help the older or less mobile person out first'));
       expect(find.text('Help the older or less mobile person out first'), findsOneWidget);
     });
@@ -269,13 +276,13 @@ void main() {
       await app.start(tester);
       await openTab(tester, 'Prepare');
       await tapIt(tester, find.byKey(const ValueKey('tick-danger.leave')));
-      expect(find.text('1 of 2 done'), findsOneWidget);
+      expect(find.text('1 of 3 done'), findsOneWidget);
       expect((await app.progressStore.load())['done'], 'danger.leave');
 
       await tapIt(tester, find.byKey(const ValueKey('reset-level')));
       expect(find.text('Clear all ticks?'), findsOneWidget);
       await tapIt(tester, find.text('Clear'));
-      expect(find.text('0 of 2 done'), findsOneWidget);
+      expect(find.text('0 of 3 done'), findsOneWidget);
     });
 
     testWidgets('Home checklist card shows the same progress', skip: !kShowChecklistOnHome, (tester) async {
@@ -283,7 +290,7 @@ void main() {
       await app.controller.household.setDone('danger.leave', true);
       await app.start(tester);
       await reveal(tester, find.text('Your checklist · Danger'));
-      expect(find.text('1 of 2 done · made for your household'), findsOneWidget);
+      expect(find.text('1 of 3 done · made for your household'), findsOneWidget);
       await tapIt(tester, find.text('Open checklist'));
       expect(app.controller.tab, AppTab.prepare);
     });
@@ -296,26 +303,30 @@ void main() {
       await app.start(tester);
       await openTab(tester, 'Prepare');
       await tapIt(tester, find.byKey(const ValueKey('start-steps')));
-      expect(find.text('Step 2 of 2'), findsOneWidget);
+      expect(find.text('Step 1 of 3'), findsOneWidget);
+      await tapIt(tester, find.byKey(const ValueKey('step-done')));
+      expect(find.text('Step 2 of 3'), findsOneWidget);
+      await tapIt(tester, find.byKey(const ValueKey('step-next'))); // leave: already done
+      expect(find.text('Step 3 of 3'), findsOneWidget);
       await tapIt(tester, find.byKey(const ValueKey('step-done')));
       expect(find.text('Checklist summary'), findsOneWidget);
-      expect(app.controller.done, containsAll(['danger.leave', 'danger.help']));
+      expect(app.controller.done, containsAll(['danger.watch', 'danger.leave', 'danger.help']));
     });
 
     testWidgets('Skip and Back; finish page lists what is left', (tester) async {
       await TestApp().start(tester);
       await openTab(tester, 'Prepare');
       await tapIt(tester, find.byKey(const ValueKey('start-steps')));
-      expect(find.text('Step 1 of 2'), findsOneWidget);
+      expect(find.text('Step 1 of 3'), findsOneWidget);
       await tapIt(tester, find.byKey(const ValueKey('step-next')));
-      expect(find.text('Step 2 of 2'), findsOneWidget);
+      expect(find.text('Step 2 of 3'), findsOneWidget);
       await tapIt(tester, find.byKey(const ValueKey('step-back')));
-      expect(find.text('Step 1 of 2'), findsOneWidget);
-      for (var i = 0; i < 2; i++) {
+      expect(find.text('Step 1 of 3'), findsOneWidget);
+      for (var i = 0; i < 3; i++) {
         await tapIt(tester, find.byKey(const ValueKey('step-next')));
       }
       expect(find.text('Checklist summary'), findsOneWidget);
-      expect(find.text('2 still to do'), findsOneWidget);
+      expect(find.text('3 still to do'), findsOneWidget);
       await tapIt(tester, find.byKey(const ValueKey('steps-finish')));
       expect(find.text('When river is at Danger'), findsOneWidget);
     });
@@ -324,7 +335,7 @@ void main() {
       await TestApp().start(tester);
       await openTab(tester, 'Prepare');
       await tapIt(tester, find.text('Help the older or less mobile person out first'));
-      expect(find.text('Step 2 of 2'), findsOneWidget);
+      expect(find.text('Step 3 of 3'), findsOneWidget);
     });
   });
 
@@ -381,6 +392,7 @@ void main() {
       await app.start(tester);
       await tapIt(tester, find.byKey(const ValueKey('pets-plus')));
       await tapIt(tester, find.text('No transport'));
+      await tapIt(tester, find.byKey(const ValueKey('grp-adults-plus')));
       await tapIt(tester, find.byKey(const ValueKey('household-save')));
       final p = await app.controller.household.loadProfile();
       expect(p!.pet, isTrue);
@@ -563,7 +575,7 @@ void main() {
       await openTab(tester, '首页');
       await reveal(tester, find.text('预计未来 3 小时保持在“危险”级别'));
       await openTab(tester, '准备');
-      expect(find.text('立即前往疏散中心'), findsWidgets);
+      expect(find.text('每15分钟查看一次官方指示'), findsWidgets);
     });
 
     testWidgets('Notify me from: choosing Danger is saved', (tester) async {

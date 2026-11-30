@@ -347,7 +347,7 @@ void main() {
       final mine = await s.myReports();
       expect(mine.single.status, ReportStatus.verified);
       expect(mine.single.depth, DepthBand.waist);
-      final h = await s.submitHeadcount(HeadcountDraft(total: 3, babies: 1, needs: {SpecialNeed.babyFormula}));
+      final h = await s.submitHeadcount(HeadcountDraft(total: 3, babies: 1, adults: 2, needs: {SpecialNeed.babyFormula}));
       expect(h.needs, {SpecialNeed.babyFormula});
       expect(h.centreName, 'Dewan A');
       expect(await s.myHeadcount(), isNull);

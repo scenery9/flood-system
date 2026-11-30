@@ -22,6 +22,7 @@ class HouseholdProfile {
     this.dailyMedicine = false,
     this.powerMachine = false,
     this.transport = Transport.ownCar,
+    this.padUsers = 0,
     bool olderAdult = false,
     bool youngChild = false,
     bool mobilityAid = false,
@@ -58,6 +59,15 @@ class HouseholdProfile {
   final bool powerMachine;
   final Transport transport;
 
+  /// People who need sanitary pads; never more than [adults] + [elderly].
+  final int padUsers;
+
+  /// Most [padUsers] can be.
+  int get padUsersMax => adults + elderly;
+
+  /// True when the four age groups add up to [people] (the forms ask until they do).
+  bool get groupsMatch => grouped == people;
+
   bool get olderAdult => elderly > 0;
   bool get youngChild => babies > 0;
   bool get mobilityAid => mobility > 0;
@@ -81,10 +91,12 @@ class HouseholdProfile {
     }
 
     final a = take(adults), c = take(children), b = take(babies), e = take(elderly);
+    final pads = padUsers > a + e ? a + e : padUsers;
     return HouseholdProfile(
         people: people, babies: b, children: c, adults: a, elderly: e,
         mobility: mobility > people ? people : mobility, pets: pets,
-        dailyMedicine: dailyMedicine, powerMachine: powerMachine, transport: transport);
+        dailyMedicine: dailyMedicine, powerMachine: powerMachine, transport: transport,
+        padUsers: pads);
   }
 
   /// [olderAdult], [youngChild], [mobilityAid] and [pet] set a group to 1
@@ -100,6 +112,7 @@ class HouseholdProfile {
     bool? dailyMedicine,
     bool? powerMachine,
     Transport? transport,
+    int? padUsers,
     bool? olderAdult,
     bool? youngChild,
     bool? mobilityAid,
@@ -117,6 +130,7 @@ class HouseholdProfile {
       dailyMedicine: dailyMedicine ?? this.dailyMedicine,
       powerMachine: powerMachine ?? this.powerMachine,
       transport: transport ?? this.transport,
+      padUsers: padUsers ?? this.padUsers,
     );
   }
 
@@ -131,6 +145,7 @@ class HouseholdProfile {
         'dailyMedicine': '$dailyMedicine',
         'powerMachine': '$powerMachine',
         'transport': transport.name,
+        'padUsers': '$padUsers',
       };
 
   /// Reads a saved profile. Missing or damaged values fall back to the
@@ -164,6 +179,7 @@ class HouseholdProfile {
       dailyMedicine: m['dailyMedicine'] == 'true',
       powerMachine: m['powerMachine'] == 'true',
       transport: transport,
+      padUsers: count('padUsers', maxPeople),
     ).fitted();
   }
 }

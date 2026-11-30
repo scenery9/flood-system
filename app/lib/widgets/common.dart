@@ -458,6 +458,48 @@ String? freshnessNotice(BuildContext context, StationStatus s) {
   }
 }
 
+/// "Leave now": a long rain spell at Danger with more rain on the way.
+class DangerRainCard extends StatelessWidget {
+  const DangerRainCard(this.spell, {super.key});
+  final RainSpell spell;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = RiskStyle.of(RiskLevel.danger);
+    final mm = spell.mm.toStringAsFixed(0);
+    final why = switch (spell.kind) {
+      RainSpellKind.severalDays => context.tr('It has rained on each of the last 3 days ($mm mm)', 'Hujan setiap hari dalam 3 hari lepas ($mm mm)',
+          '过去3天每天都下雨（$mm 毫米）'),
+      RainSpellKind.heavyHalfDay => context.tr('Heavy rain for half a day ($mm mm in 12 hours)', 'Hujan lebat selama setengah hari ($mm mm dalam 12 jam)',
+          '大雨持续半天（12小时内 $mm 毫米）'),
+      RainSpellKind.steadyDay => context.tr('Rain for most of a day ($mm mm in 24 hours)', 'Hujan hampir sepanjang hari ($mm mm dalam 24 jam)',
+          '几乎下了一整天雨（24小时内 $mm 毫米）'),
+    };
+    return Container(
+      key: const ValueKey('danger-rain'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: s.tint, borderRadius: BorderRadius.circular(kCardRadius)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ExcludeSemantics(child: Icon(Icons.directions_run, color: s.onTint, size: 28)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(context.tr('Leave now, do not wait 30 minutes', 'Keluar sekarang, jangan tunggu 30 minit', '立即撤离，不要等30分钟'),
+                style: context.text.titleMedium!.copyWith(color: s.onTint)),
+            const SizedBox(height: 4),
+            Text(
+                context.tr('$why and more rain is forecast. The river is at Danger and the ground cannot take more water.',
+                    '$why dan hujan dijangka berterusan. Sungai di paras Bahaya dan tanah sudah tepu.',
+                    '$why，且预报还会下雨。河水处于危险级别，地面已无法吸收更多雨水。'),
+                style: context.text.bodyLarge!.copyWith(color: s.onTint)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
 /// Amber banner (#FFFBEB fill, #FDE68A border) with a warning icon.
 class AmberBanner extends StatelessWidget {
   const AmberBanner(this.text, {super.key});

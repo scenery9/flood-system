@@ -208,8 +208,12 @@ class HeadcountDraft {
     this.centreId,
     this.location,
     this.status = HeadcountStatus.onTheWay,
+    this.padUsers = 0,
   });
   final int total;
+
+  /// People coming who need sanitary pads (at most adults + older people).
+  final int padUsers;
 
   /// Babies or toddlers, children, adults and older people: together never
   /// more than [total].
@@ -247,6 +251,7 @@ class HeadcountDraft {
         'power_machine': powerMachine,
         'needs': [for (final n in SpecialNeed.values) if (needs.contains(n)) n.code],
         'other_need': needs.contains(SpecialNeed.other) ? otherNeed.trim() : '',
+        'pad_users': padUsers,
         'centre_id': centreId,
         if (location != null) 'lat': location!.lat,
         if (location != null) 'lon': location!.lon,
@@ -273,11 +278,13 @@ class MyHeadcount {
     this.otherNeed = '',
     this.centreId,
     this.centreName,
+    this.padUsers = 0,
   });
   final int total;
   final int babies;
   final int elderly;
   final int reducedMobility;
+  final int padUsers;
   final int children;
   final int adults;
   final int pets;
@@ -313,6 +320,7 @@ class MyHeadcount {
         'expires_at': expiresAt.toUtc().toIso8601String(),
         'centre_id': centreId,
         'centre_name': centreName,
+        'pad_users': padUsers,
       };
 
   /// Null for a reply the app cannot read.
@@ -342,7 +350,8 @@ class MyHeadcount {
           updatedAt: DateTime.parse('${m['updated_at']}').toLocal(),
           expiresAt: DateTime.parse('${m['expires_at']}').toLocal(),
           centreId: centre == null ? null : '$centre',
-          centreName: name is String && name.isNotEmpty ? name : null);
+          centreName: name is String && name.isNotEmpty ? name : null,
+          padUsers: opt('pad_users'));
     } catch (_) {
       return null;
     }
@@ -407,12 +416,17 @@ class PublicReportsService {
     if (d.babies < 0 || d.children < 0 || d.adults < 0 || d.elderly < 0 || d.reducedMobility < 0 || d.pets < 0) {
       throw ValidationException('Numbers cannot be negative');
     }
-    if (d.babies + d.children + d.adults + d.elderly > d.total) {
-      throw ValidationException('Babies, children, adults and older people cannot be more than the total');
+    // 0 = age groups not given (older app versions); otherwise they add up to the total.
+    final grouped = d.babies + d.children + d.adults + d.elderly;
+    if (grouped != 0 && grouped != d.total) {
+      throw ValidationException('Babies, children, adults and older people must add up to the ${d.total} people coming');
     }
     if (d.pets > maxPets) throw ValidationException('At most $maxPets pets');
     if (d.reducedMobility > d.total) {
       throw ValidationException('People who need help moving cannot be more than the total');
+    }
+    if (d.padUsers < 0 || d.padUsers > d.adults + d.elderly) {
+      throw ValidationException('People who need sanitary pads cannot be more than the adults and older people');
     }
     if (d.otherNeed.trim().length > maxOtherNeed) {
       throw ValidationException('Other need is too long (max $maxOtherNeed characters)');
@@ -544,7 +558,8 @@ class LocalReportsBackend implements PublicReportsBackend {
         updatedAt: now,
         expiresAt: now.add(PublicReportsService.headcountLasts),
         centreId: d.centreId,
-        centreName: d.centreId == null ? null : centreName?.call(d.centreId!));
+        centreName: d.centreId == null ? null : centreName?.call(d.centreId!),
+        padUsers: d.padUsers);
     await _keep(h);
     return h;
   }
@@ -577,6 +592,7 @@ class LocalReportsBackend implements PublicReportsBackend {
         powerMachine: h.powerMachine,
         needs: h.needs,
         otherNeed: h.otherNeed,
+        padUsers: h.padUsers,
         status: s,
         updatedAt: now,
         expiresAt: now.add(PublicReportsService.headcountLasts),

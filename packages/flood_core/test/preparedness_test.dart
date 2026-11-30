@@ -120,7 +120,7 @@ void main() {
           if (en[i].reason != null) expect(zh[i].reason, isNot(en[i].reason), reason: en[i].id);
         }
       }
-      expect(svc.checklist(RiskLevel.danger, null, language: AppLanguage.zh).first.title, '立即前往疏散中心');
+      expect(svc.checklist(RiskLevel.danger, null, language: AppLanguage.zh).first.title, '每15分钟查看一次官方指示');
     });
   });
 

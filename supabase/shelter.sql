@@ -194,6 +194,7 @@ grant execute on function public.allocate_family_shelter(double precision, doubl
 --   wheelchair    = people using one    first_aid_kit = each common sickness + "cold medicine" need
 -- (people - babies - elderly = children and adults, including extra people
 -- whose age was not given.) security_invoker: staff see only their area.
+-- relief_supplies.sql replaces this view: the full supply list, sanitary pads counted in pads.
 create view public.shelter_supply_demand with (security_invoker = on) as
 with demand as (
   select e.resource_point_id,

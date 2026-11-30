@@ -64,6 +64,8 @@ class _PrepareScreenState extends State<PrepareScreen> {
             ]),
           ),
         ),
+        if (level == RiskLevel.danger && app.dangerRain != null)
+          Padding(padding: const EdgeInsets.fromLTRB(kMargin, kGap, kMargin, 0), child: DangerRainCard(app.dangerRain!)),
         if (advice.isNotEmpty) ...[
           SectionHeader(context.tr('Stay safe', 'Kekal selamat', '注意安全')),
           for (final a in advice)

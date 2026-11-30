@@ -92,6 +92,7 @@ class HeadcountService {
         r.babies += e.babies;
         r.elderly += e.elderly;
         r.reducedMobility += e.reducedMobility;
+        r.padUsers += e.padUsers;
       }
     }
     final list = rows.values.toList()..sort((a, b) => b.total.compareTo(a.total));

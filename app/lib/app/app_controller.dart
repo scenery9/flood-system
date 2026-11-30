@@ -40,6 +40,7 @@ class AppDeps {
     this.refreshEvery,
     this.floodHistory,
     this.rainOutlook,
+    this.rainHistory,
   })  : heights = heights ?? HeightAlertStore(InMemorySettingsStore()),
         flagsStore = flagsStore ?? InMemorySettingsStore(),
         routeStore = routeStore ?? InMemorySettingsStore(),
@@ -56,6 +57,9 @@ class AppDeps {
 
   /// 3-day rain outlook per station (Open-Meteo + MET Malaysia); null: none.
   final RainOutlookSource? rainOutlook;
+
+  /// Past rain per hour at a gauge (Supabase jps_rainfall); null: not checked.
+  final RainHistorySource? rainHistory;
   final HouseholdLockService lock;
   final PhoneLockChecker phone;
   final UrlOpener opener;
@@ -307,7 +311,27 @@ class AppController extends ChangeNotifier {
     _orderAreas();
     final n = homeData!.areaCards.length;
     if (areaIndex >= n) areaIndex = n == 0 ? 0 : n - 1;
+    await _checkDangerRain();
     _lastRefresh = DateTime.now();
+  }
+
+  /// At Danger: a long rain spell at the area's rain gauge with more rain on
+  /// the way. Then the checklist says to leave now instead of waiting 30
+  /// minutes. Null otherwise, or when the rain history cannot be read.
+  RainSpell? dangerRain;
+
+  Future<void> _checkDangerRain() async {
+    dangerRain = null;
+    final a = currentArea, source = deps.rainHistory;
+    if (a == null || source == null || checklistLevel != RiskLevel.danger) return;
+    final gauge = rainFor(a)?.gauge.station.id ?? a.station.id;
+    final outlook = jointFor(a.station.id)?.rainOutlook ?? jointFor(gauge)?.rainOutlook;
+    if (!moreRainExpected(outlook)) return;
+    try {
+      dangerRain = detectRainSpell(await source.hourly(gauge), DateTime.now().toUtc());
+    } catch (_) {
+      dangerRain = null; // no internet: the 30-minute rule still stands
+    }
   }
 
   // ---------- navigation ----------
@@ -324,6 +348,7 @@ class AppController extends ChangeNotifier {
     if (next == areaIndex) return;
     areaIndex = next;
     notifyListeners();
+    _checkDangerRain().then((_) => notifyListeners());
   }
 
   // ---------- areas ----------

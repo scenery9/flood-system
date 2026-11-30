@@ -109,7 +109,7 @@ void main() {
       expect(app.controller.tab, AppTab.more);
     });
 
-    testWidgets('Weather opens MET rain radar on the user region; region can be switched', (tester) async {
+    testWidgets('Weather opens MET rain radar on the user region; region can be switched; Next 3 hours plays the nowcast', (tester) async {
       await TestApp().start(tester);
       await reveal(tester, find.byKey(const ValueKey('feature-weather')));
       await tapIt(tester, find.byKey(const ValueKey('feature-weather')));
@@ -119,6 +119,42 @@ void main() {
       // Tests have no internet: the fallback offers MET's own page.
       expect(find.byKey(const ValueKey('radar-error')), findsOneWidget);
       expect(find.byKey(const ValueKey('radar-open-met')), findsOneWidget);
+      await tapIt(tester, find.text('Next 3 hours'));
+      expect(find.byKey(const ValueKey('radar-nowcast')), findsOneWidget);
+      expect(find.text('Sabah & Sarawak'), findsNothing); // region switch only for Now
+    });
+
+    testWidgets('Weather opens zoomed to fill the tall frame, centred on the user', (tester) async {
+      final app = TestApp();
+      await app.start(tester);
+      await reveal(tester, find.byKey(const ValueKey('feature-weather')));
+      await tapIt(tester, find.byKey(const ValueKey('feature-weather')));
+      for (final mode in ['Now', 'Next 3 hours']) {
+        await tapIt(tester, find.text(mode));
+        final viewer = tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
+        final frame = tester.getSize(find.byType(InteractiveViewer));
+        final r = mode == 'Now' ? RadarRegion.peninsular : RadarRegion.nowcast;
+        final scale = frame.height / r.size.height;
+        expect(frame.width / r.size.width, lessThan(scale)); // tall frame: full height shows, sides cut
+        final t = viewer.transformationController!.value.getTranslation();
+        final you = r.pixelOf(app.controller.userLocation)!;
+        expect(you.dx * scale + t.x, closeTo(frame.width / 2, 1), reason: mode);
+      }
+    });
+
+    test('where places fall on the MET pictures', () {
+      final kl = GeoPoint(3.14, 101.69), kuching = GeoPoint(1.55, 110.35), kk = GeoPoint(5.98, 116.07);
+      expect(RadarRegion.peninsular.pixelOf(kl), const Offset(288, 360));
+      expect(RadarRegion.east.pixelOf(kl), isNull); // off this picture: view starts in the middle
+      for (final r in RadarRegion.values) {
+        expect(Offset.zero & r.size, predicate<Rect>((s) => s.intersect(r.map) == r.map), reason: r.name);
+      }
+      for (final p in [kl, kuching, kk]) {
+        expect(RadarRegion.malaysia.pixelOf(p), isNotNull);
+        expect(RadarRegion.nowcast.pixelOf(p), isNotNull);
+      }
+      expect(RadarRegion.east.pixelOf(kuching), isNotNull);
+      expect(RadarRegion.east.pixelOf(kk), isNotNull);
     });
 
     test('radar region from location', () {
@@ -202,11 +238,20 @@ void main() {
       // testProfile: 4 people, one aged 60+; medicine and machine start off.
       expect(find.text('4'), findsOneWidget);
       expect(find.text('Who is coming? (1 of 4 counted)'), findsOneWidget);
-      await tapIt(tester, find.byKey(const ValueKey('hc-adults-plus')));
+      // Send waits until the groups add up to the 4 coming.
+      await reveal(tester, find.byKey(const ValueKey('headcount-send')));
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('headcount-send'))).onPressed, isNull);
+      for (var i = 0; i < 3; i++) {
+        await tapIt(tester, find.byKey(const ValueKey('hc-adults-plus')));
+      }
+      // Sanitary pads: at most the adults and 60+ (3 + 1).
+      for (var i = 0; i < 5; i++) {
+        await tapIt(tester, find.byKey(const ValueKey('hc-pads-plus')));
+      }
       await tapIt(tester, find.byKey(const ValueKey('hc-machine')));
       await tapIt(tester, find.byKey(const ValueKey('headcount-send')));
       final h = app.controller.headcount!;
-      expect([h.total, h.elderly, h.adults], [4, 1, 1]);
+      expect([h.total, h.elderly, h.adults, h.padUsers], [4, 1, 3, 4]);
       expect([h.dailyMedicine, h.powerMachine], [false, true]);
       expect(h.needs, {SpecialNeed.power}, reason: 'staff still see power as a need');
       expect(tester.widget<Text>(find.byKey(const ValueKey('headcount-centre'))).data, 'SK Buloh Kasap');
@@ -237,6 +282,9 @@ void main() {
       // Lowering the total takes people off the groups too.
       await tapIt(tester, find.byKey(const ValueKey('hc-total-minus')));
       expect(find.text('Who is coming? (1 of 1 counted)'), findsOneWidget);
+      // 1 of 1 counted: Send works.
+      await reveal(tester, find.byKey(const ValueKey('headcount-send')));
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('headcount-send'))).onPressed, isNotNull);
     });
   });
 
@@ -246,15 +294,19 @@ void main() {
       await app.start(tester);
       await tapIt(tester, find.byKey(const ValueKey('people-plus'))); // 2 people
       await tapIt(tester, find.byKey(const ValueKey('grp-adults-plus')));
+      expect(tester.widget<Text>(find.byKey(const ValueKey('groups-counted'))).data, '1 of 2 counted: must add up to 2');
       await tapIt(tester, find.byKey(const ValueKey('grp-babies-plus')));
       expect(tester.widget<Text>(find.byKey(const ValueKey('groups-counted'))).data, '2 of 2 counted');
       expect(tester.widget<IconButton>(find.byKey(const ValueKey('grp-children-plus'))).onPressed, isNull);
       await tapIt(tester, find.byKey(const ValueKey('pets-plus')));
       expect(find.byKey(const ValueKey('hh-machine')), findsNothing); // health is not asked
       expect(find.byKey(const ValueKey('hh-medicine')), findsNothing);
+      // Sanitary pads: at most the adults and 60+ (1 adult here).
+      await tapIt(tester, find.byKey(const ValueKey('grp-pads-plus')));
+      expect(tester.widget<IconButton>(find.byKey(const ValueKey('grp-pads-plus'))).onPressed, isNull);
       await tapIt(tester, find.byKey(const ValueKey('household-save')));
       final p = (await app.controller.household.loadProfile())!;
-      expect([p.people, p.babies, p.adults, p.pets], [2, 1, 1, 1]);
+      expect([p.people, p.babies, p.adults, p.pets, p.padUsers], [2, 1, 1, 1, 1]);
     });
 
     testWidgets('Danger: one safety card (cautions in its text), not ticks; Call 999 opens the phone app in one tap', (tester) async {

@@ -20,13 +20,15 @@ class EvacuationService {
 
   // ---------- public ----------
 
-  /// Nearest centres first. By default only centres that are open and not full.
-  /// Distance is a straight line, not road distance.
+  /// Nearest centres first. By default only centres that are open and have
+  /// room for [space] people (staff use it to send a family on when a centre
+  /// is full). Distance is a straight line, not road distance.
   Future<List<NearbyEvacuation>> nearest(GeoPoint user,
-      {int limit = 3, bool includeUnavailable = false}) async {
+      {int limit = 3, bool includeUnavailable = false, int space = 1}) async {
     final list = [
       for (final p in await points.all())
-        if (includeUnavailable || p.isAvailable) NearbyEvacuation(p, distanceKm(user, p.location)),
+        if (includeUnavailable || (p.isOpen && p.capacity - p.occupancy >= space))
+          NearbyEvacuation(p, distanceKm(user, p.location)),
     ]..sort((a, b) {
         final c = a.distanceKm.compareTo(b.distanceKm);
         return c != 0 ? c : a.point.name.compareTo(b.point.name);

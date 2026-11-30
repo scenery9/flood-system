@@ -2,6 +2,7 @@
 // supabase/report_triage.sql (anti-spam, credibility, clusters) on a local
 // Postgres (PGlite), after every earlier file.
 // Run:  npm install && npm test
+import { readFileSync } from 'node:fs';
 import { makeDb, harness, U, q } from './_db.mjs';
 
 const db = await makeDb('report_triage.sql');
@@ -113,6 +114,31 @@ r = await pub(OTHER_COORD, `select count(*)::int as n from public.shelter_supply
 check('staff in another district do not see it', one(r) === 0, r);
 r = await pub(ALICE, `select count(*)::int as n from public.shelter_supply_demand`);
 check('the public does not see it', one(r) === 0, r);
+
+console.log('SH6b relief_supplies.sql: the flood_core supply list, pads counted in pads');
+await db.exec(readFileSync(new URL('../relief_supplies.sql', import.meta.url), 'utf8'));
+await db.exec(`insert into public.inventory_items (resource_point_id, name, quantity, supply_kind, expiry_date) values
+  ('${RP}', 'Tuala wanita (pek 24)', 48, 'sanitary_pads', null), ('${RP}', 'Old water', 999, 'water', current_date - 1)`);
+r = await pub(COORD, `select kind, required::float, in_stock::float, deficit::float, plan from public.shelter_supply_demand where resource_point_id = '${RP}' order by kind`);
+const need2 = Object.fromEntries((r.rows ?? []).map((x) => [x.kind, x]));
+check('old water_l stock is now water; expired water not counted (24 L needed, 19 short)', need2.water?.in_stock === 5 && need2.water.deficit === 19, need2.water);
+check('sanitary pads: family registrations do not ask yet, so half of their adults and elderly count', need2.sanitary_pads?.required > 0 && need2.sanitary_pads.required % 12 === 0, need2.sanitary_pads);
+check('meal packs = people x 3 = 24 (plan meal_packs); rice = 8 x 0.35 kg (plan cook)',
+  need2.meal?.required === 24 && need2.meal.plan === 'meal_packs' && need2.rice?.required === 2.8 && need2.rice.plan === 'cook', need2);
+check('mattresses and toiletries = people; soft food = 2 per elderly person (2 elderly: 4)',
+  need2.mattress?.required === 8 && need2.toiletries?.required === 8 && need2.porridge?.required === 4, need2);
+check('diapers and infant cereal from babies (none: 0); first aid still from sickness (2)',
+  need2.diapers?.required === 0 && need2.infant_cereal?.required === 0 && need2.first_aid?.required === 2, need2);
+r = await pub(U(40), `select public.submit_headcount('{"total": 3, "adults": 2, "children": 1, "pad_users": 2}'::jsonb) as j`);
+check('headcount keeps the people who need pads', r.rows?.[0]?.j?.pad_users === 2, r);
+r = await pub(U(41), `select public.submit_headcount('{"total": 3, "adults": 2, "children": 1, "pad_users": 3}'::jsonb) as j`);
+check('more people needing pads than adults and elderly is refused', !!r.error, r);
+r = await pub(U(43), `select public.submit_headcount('{"total": 3, "adults": 2}'::jsonb) as j`);
+check('age groups that do not add up to the people are refused', !!r.error, r);
+r = await pub(U(42), `select public.submit_headcount('{"total": 3}'::jsonb) as j`);
+check('groups not given (older app) still works', r.rows?.[0]?.j?.pad_users === 0, r);
+r = await as('postgres', null, `insert into public.inventory_items (resource_point_id, name, quantity, supply_kind) values ('${RP}', 'x', 1, 'sanitary_pack')`);
+check('old pack kinds are refused now', !!r.error, r);
 r = await pub(FIELD, `update public.evacuation_points set has_wheelchair_ramp = true where id = '${A}'`);
 check('field officers cannot change access details', /only change occupancy/.test(r.error ?? ''), r);
 

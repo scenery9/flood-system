@@ -10,6 +10,7 @@ class HeadcountEntry {
     required this.reducedMobility,
     required this.submittedAt,
     this.evacuationPointId,
+    this.padUsers = 0,
   });
   final String id;
   final String householdId;
@@ -19,6 +20,9 @@ class HeadcountEntry {
   final int elderly;
   final int reducedMobility;
   final DateTime submittedAt;
+
+  /// People who need sanitary pads.
+  final int padUsers;
 }
 
 /// One row of the staff headcount summary.
@@ -31,6 +35,7 @@ class HeadcountRow {
   int babies = 0;
   int elderly = 0;
   int reducedMobility = 0;
+  int padUsers = 0;
 }
 
 class HeadcountSummary {

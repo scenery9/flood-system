@@ -623,7 +623,7 @@ where a button can do, and no setup before alerts work.
 
 - The relief centres in the app are still sample data, so a headcount sent from the live
   build goes to the nearest centre the server knows. `reported_people()` gives per-centre
-  totals for the staff screens (to be built).
+  totals for the staff screens (now the practice admin dashboard, Round 12).
 - Expected alerts come from the AI forecast and are shown in the app only; push messages are
   still sent for official JPS levels.
 - Hazards near the route use river stations within 1 km; they do not mean the road is closed
@@ -786,6 +786,26 @@ Run as before: `dart test` in `packages/flood_core`, `flutter test` in `app`,
   zoom. Refresh adds a time to the address so the phone does not reuse its saved copy. If the picture
   fails, it offers MET's own radar page. *How the AI works* stays in More and on the forecast
   explanation page. No new packages.
+- **Next 3 hours (nowcast).** A *Now / Next 3 hours* switch. *Next 3 hours* plays
+  `https://www.met.gov.my/data/swirl-latest.gif` (MET's RaINS / SWIRLS nowcast blended with its
+  MMD-WRF model): 24 pictures of all of Malaysia, about 1 s each, from the radar now ("Observed")
+  to about 3-4 hours ahead ("Nowcast"), 1801 x 783, about 7.7 MB. It plays as MET made it, with no
+  pause (chosen to keep it small); the page warns about the data used. MET keeps no past radar
+  pictures (`/data/` is closed), so there is no replay of the last hour.
+- **Opening view.** Every picture opens zoomed so its height fills the phone's tall frame, centred
+  on the user's location; pinch out to see the whole picture and MET's colour key. The pictures have
+  no coordinates, so each one's place-to-pixel conversion (one known point plus pixels per degree,
+  `RadarRegion.pixelOf`) was measured by hand from known places (Kuala Lumpur, Johor's tip, Kudat,
+  Singapore, Kota Kinabalu, Tawau) and checked by plotting 11 towns on each picture: within a few
+  km, roughly 10-25 km at worst. Good enough to centre the view, not for a "you are here" dot. If
+  MET changes a picture's size or layout, these numbers must be measured again. Without a real
+  location, or when the user is off that picture, the view starts at the middle of the map.
+- **When pictures update.** MET's newest pictures are fetched each time the Weather page opens and
+  when Refresh is tapped (a new time in the address skips the phone's saved copy). Switching
+  Now / Next 3 hours or region within one visit reuses what is already loaded. Nothing updates by
+  itself while the page stays open: a timed refresh was left out on purpose, as the nowcast costs
+  about 8 MB a time. The time printed on each picture shows its age. MET's own update interval is
+  not published; one check found the radar pictures about 10 minutes old.
 - **Why pictures, not map data.** MET publishes radar only as flat pictures with the map, colour key
   and time drawn in (one frame, 826 x 640, about 140-230 KB). Its API (api.met.gov.my) and
   api.data.gov.my have no radar. So the radar cannot be laid over the street map, and it is not a
@@ -799,4 +819,161 @@ Run as before: `dart test` in `packages/flood_core`, `flutter test` in `app`,
 | Plan | File | What it checks |
 |---|---|---|
 | TP105 | app round7_ui_test | Home shortcut grid now includes Weather instead of How the AI works |
-| TP107 | app round7_ui_test | Weather opens on the user's region, switches region, shows the fallback offline; region chosen from location (KL, Kuching, Kota Kinabalu, refused) |
+| TP107 | app round7_ui_test | Weather opens on the user's region, switches region, shows the fallback offline, Next 3 hours shows the nowcast without the region switch; opens zoomed to the tall frame centred on the user; place-to-picture positions; region chosen from location (KL, Kuching, Kota Kinabalu, refused) |
+
+## Round 12: relief centre admin dashboard and evidence-backed supply list (30 Nov 2026)
+
+- **Opening it.** More → *Relief centre staff* (above *About this app*), tapped 5 times, each tap
+  within 2 seconds of the last. One tap only says "For relief centre staff only". This hides the
+  dashboard from the public; it is not a lock (staff sign-in and the database rules are).
+- **Same centres as the public side.** The dashboard reads the app's own relief centre list (the
+  one the Centres tab shows). Sample mode: it works on that very list, so opening, closing,
+  arrivals or a new centre show on the public side when the dashboard closes. Live mode: the
+  Supabase list is read-only from a phone, so it works on a copy. A new centre is marked "map pin
+  not checked" (listed for the public, no route). The phone's own *We're coming* headcount is
+  included as a real family; other families, stores and stock are practice data.
+- **Dashboard** (`app/lib/screens/staff/staff_dashboard.dart`, mobile, three tabs):
+  - *Overview*: four tiles that open details: *Centres open* → Centres (Open filter), *People
+    sheltered* → people per centre and the families coming, *Centres full* → Centres (Full
+    filter), *Supplies short* → Supplies (short only). *Needs attention* is grouped: hall
+    capacity (full, 90%+, map pin not checked), supplies short, stock expiring within 30 days,
+    families with special needs coming.
+  - *Centres*: All / Open / Full / Closed filter; add (name, capacity, supplying store), open /
+    close (asks first when people are still recorded), Arrived / Left and set the count, families
+    coming (babies, elderly, sanitary pads, wheelchair), *Find centres with space* for a family of N,
+    delete an empty centre.
+  - *Supplies*: per store, needed vs in stock for 1, 3 or 7 days; *Cook at centre* or *Meal packs*;
+    needs also in packs ("347 kg (35 × 10 kg bag)"); *Show only what is short*; received, given
+    out (never below zero), move to another store; each supply shows its target and its studies.
+  - *Add stock*: supply type (fills the item name in each time it changes, unless the user typed
+    their own); size menu for supplies with packs (rice 10 kg / 5 kg bag or loose kg; water 1.5 L /
+    500 ml / 5 L bottle; pads pack of 24; oil 1 L; sugar 1 kg); − / + buttons where a tap adds 1
+    and holding keeps adding faster (1, then 5, 10, 50); item name optional.
+- **Who are they?** (household form and *We're coming*): the four age groups must add up to the
+  people living there / coming before Save / Send work (the "x of y counted" line turns amber with
+  "must add up to y" until they do). A fifth row asks how many need sanitary pads, at most the
+  adults and 60+; it comes down by itself when adults or 60+ are lowered. Profiles saved before
+  (no age groups) still load and are asked again. `HouseholdProfile.padUsers` / `groupsMatch`,
+  `HeadcountDraft` / `MyHeadcount.padUsers`, `HeadcountEntry.padUsers`, `HeadcountRow.padUsers`;
+  the services refuse groups that do not add up and pads beyond adults + 60+. (A first version
+  asked female and male; it was replaced by this question the same day.)
+- **Backend** (`packages/flood_core`):
+  - `ReliefSupplies` (`models/relief_supplies.dart`): 24 supplies, 17 with a target, each linked to
+    the studies below, with pack sizes and, for food, the plan (cook or meal packs) they belong to.
+    `InventoryItem.supplyId` tags stock (like `inventory_items.supply_kind`).
+  - `ResourceService.supplyCheck(days, plan, babies, elderly, reducedMobility, padUsers, registered)`,
+    `changeQuantity` (received / given out), `transfer` (between stores, joining a matching line).
+  - `EvacuationService.nearest(space: n)`: open centres with room for a whole family.
+  - `staffPasswordProblem` (8+ characters, capital, small letter, number, symbol),
+    `StaffLoginService` and `supabaseStaffSignIn` (Supabase Auth password sign-in as
+    `<username>@staff.floodready.invalid`, then the staff profile). Not in the app yet.
+- **Database** (`supabase/relief_supplies.sql`, after `shelter.sql` and `security.sql`):
+  `headcounts.pad_users` (at most adults + elderly), `submit_headcount` (age groups must add up to
+  the total, or be 0 for older app versions) and `headcount_json` with it; `supply_kind` uses the app's ids; `shelter_supply_demand` gives every
+  target for one day, a new `plan` column (`all`, `cook`, `meal_packs`), and skips expired stock.
+  Old `water_l` / `first_aid_kit` stock is renamed; old pack kinds are kept but untagged.
+- **Targets.** drinking water 3 L per person per day (1.5 L, 500 ml or 5 L bottles); food either as cooked meal
+  packs (3 per person per day) or cooked at the centre: rice 350 g (a 10 kg bag feeds about 28
+  people a day, a 5 kg bag about 14), 1 can of fish or meat, at most 1 pack of instant noodles,
+  25 ml cooking oil and 20 g sugar per person per day; biscuits 1 pack per person per day; soft
+  food: rice porridge or instant oats 2 packs and milk powder or a high-protein drink 1 sachet per
+  person aged 60+ per day, infant cereal or mashed porridge 2 sachets per baby (6 months to 3 years)
+  per day; 1 blanket, 1 mattress and 1 toiletries kit per person; **sanitary pads 24 (one pack) per
+  person who needs them (asked per household, at most its adults and 60+), and 12 (half a pack)
+  for each person at the centre who did not register**; diapers 6
+  per baby per day; 1 wheelchair per person who needs one.
+  - Rice: Sphere plans 2,100 kcal a day; with about 60% from rice that is about 1,260 kcal = 350 g
+    uncooked rice (3.6 kcal per g). Shelter meals after the 2024 Noto earthquake gave only about
+    1,295 kcal and 47.8 g protein a day (Sakamoto 2024), so the plan keeps full energy and adds a
+    can of fish or meat a day for protein (Sakamoto 2024b: poor protein quality, too little fat).
+  - Soft food: older evacuees were short of energy and protein and some have swallowing problems
+    (Sakamoto 2024, Sato 2025): porridge or oats cooked soft with egg, fish or milk, plus a milk or
+    high-protein drink. Babies 6 months+: age-appropriate complementary food, not ultra-processed,
+    prepared with clean water (Bilgin 2024, Kennedy 2026); under 6 months, breastfeed; formula only
+    after a health check.
+  - Instant noodles are capped at 1 pack a day as a quick meal, not instead of rice and protein.
+  - Pads, diapers, soft food and the noodle cap are planning figures; staff can change them.
+- **Evidence** (DOIs checked on Crossref):
+
+| Study | DOI | Supports |
+|---|---|---|
+| Radzuan & Abdul Latib 2025, PPS operations, Kuala Nerus | 10.6007/IJARBSS/v15-i7/25700 | tents, mattresses, mats, blankets, diapers, toiletries; 3 meals a day; paracetamol; registration counter; space for big families and elderly |
+| Radzuan & Abdul Latib 2025, PPS and psychosocial well-being | 10.6007/IJARBSS/v15-i7/25699 | food, water, bedding, medicine; crowding hurts infants, elderly, single mothers, special needs |
+| Safajou et al. 2023, Nursing Open | 10.1002/nop2.2044 | women's health items; formula only on request |
+| Al-Mamun et al. 2025, Frontiers in Public Health | 10.3389/fpubh.2025.1538447 | sanitary pads and soap, given privately |
+| Goel et al. 2026, BMC Public Health | 10.1186/s12889-026-28076-8 | clean drinking water; timely staple food; meal variety dropped |
+| Balasuriya et al. 2024, Disaster Med. Public Health Prep. | 10.1017/dmp.2024.136 | shelters need a counselling contact |
+| Sakamoto et al. 2024, Nutrients 16(12) 1904 | 10.3390/nu16121904 | shelter meals ~1,295 kcal and 47.8 g protein a day, too little for older adults |
+| Sakamoto et al. 2024, Nutrients 16(23) 4185 | 10.3390/nu16234185 | poor protein quality (DIAAS < 1.00) and too little essential fat in all 11 shelter foods |
+| Kennedy et al. 2026, Proc. Nutrition Society | 10.1017/S0029665126102171 | formula without needs check undermines breastfeeding; baby foods often wrong age or ultra-processed |
+| Bilgin & Karabayir 2024, Turk. Arch. Pediatr. 59(2) | 10.5152/TurkArchPediatr.2024.23184 | formula only after assessment; complementary food from 6 months, safely prepared |
+| Sato et al. 2025, Urban Resilience and Sustainability 3(2) | 10.3934/urs.2025006 | plan food for swallowing problems, allergies, infants and chronic illness |
+| Sphere Handbook 2018 (foundational) | 10.3362/9781908176707 | 2.5-3 L drinking water and 2,100 kcal per person per day |
+
+- **Danger checklist (more careful).** It no longer says "Leave now" at the first Danger reading.
+  It now says: *Check official instructions every 15 minutes* (JPS Public Infobanjir, NADMA, MET
+  Malaysia, police, district office; if they say leave, go at once), then *Leave if the river stays
+  at Danger for 30 minutes* (two JPS readings in a row), sooner if officials say so, the water is
+  rising fast or it reaches your road; households with an older person, a wheelchair user or no
+  transport leave now (they were already told to leave at Warning). The Home checklist card says
+  "Check official orders; leave if Danger lasts 30 minutes". No study gives an exact "minutes at
+  Danger" rule; 30 minutes comes from these:
+
+| Study | DOI | What it says |
+|---|---|---|
+| Zhang et al. 2024, Hydrology and Earth System Sciences 28, 5229-5247 | 10.5194/hess-28-5229-2024 | the farthest person needs about 25 min to reach the shelter, so an immediate-evacuation warning needs at least 30 min lead time; ready-to-evacuate 60 min |
+| Wu et al. 2026, Proc. ISCRAM 23 (Beijing flash flood, 197 households) | 10.59297/88b3z432 | 42.6% left within 15 min but 20.8% waited over 2 hours; clearer, actionable warnings and readiness went with earlier departure |
+| Mizumura & Taguchi 2025, City and Built Environment 3, 11 | 10.1007/s44213-025-00054-7 | once flooding starts, leaving by car near rivers becomes hard quickly; walking stays possible longer |
+
+- **Danger + long rain = leave now.** At Danger the app reads the last 72 hours of the area's rain
+  gauge (Supabase `jps_rainfall`, `LiveRainHistorySource`) and its rain outlook. If one of these
+  spells happened (`detectRainSpell`) **and** more rain is forecast (`moreRainExpected`: a MET
+  Malaysia warning, MET rain or at least 1 mm tomorrow, or at least 1 mm in the next 3 hours), a red
+  card on Home and at the top of the Danger checklist says "Leave now, do not wait 30 minutes":
+  - rain on each of the last 3 days: at least 1 mm in each 24-hour period;
+  - heavy rain for half a day: at least 20 mm in the last 12 hours, rain in at least 9 of them;
+  - steady rain for a day: at least 10 mm in the last 24 hours, rain in at least 18 of them.
+  The amounts are the ETCCDI daily bands the app already uses (rain day 1 mm, heavy 10 mm, very heavy
+  20 mm; docs/references.md). No 2023-2026 study gives day or hour cut-offs for leaving, so these
+  are planning thresholds agreed with the project owner (30 Nov 2026). MET Malaysia's own
+  continuous-rain warnings (Waspada / Buruk / Bahaya) count as "more rain". Offline or with no rain
+  history (sample mode), the card does not show and the 30-minute rule stands. The Danger
+  checklist text also says to leave now after these rain spells.
+- **Hourly AI forecast workflow** (`.github/workflows/forecast.yml`, step 5 of
+  docs/forecast-switch-plan.md): at :30 every hour it exports all readings since 17 Nov, retrains,
+  forecasts from now, checks skill, signs, and uploads `forecast.json` + `.sig` to Supabase
+  Storage. It needs the repository secrets `SUPABASE_URL`, `SUPABASE_SECRET_KEY`,
+  `FORECAST_SIGNING_KEY` and `FORECAST_KEY_ID` (already set), and the app trusts key `fr-2026-1`
+  (`trustedForecastKeys`, since commit 035ad8e). It also needs the public `forecasts` bucket
+  (plan step 3). Until a run succeeds the app keeps the labelled practice forecast.
+
+### Limits to know
+
+- Rain history: a gauge hour with no reading counts as dry, so a gauge that drops out can miss a
+  spell (the 30-minute rule still applies).
+- The Danger "30 minutes" is the user's own count from the JPS readings; the app does not yet
+  show how long a station has been at Danger.
+- The dashboard does not save to Supabase yet; that needs staff sign-in and write access.
+- Pads: people at a centre who did not register count as half needing pads (12 each).
+- Babies, elderly and pad users come from families who registered.
+- Family registration (`family.sql`) does not ask about pads yet; the database view counts half
+  of its adults and elderly instead.
+- First aid has a target only in the database (from reported sickness); in the app it is stock only.
+- Sample centres (Johor) have no Selangor / Melaka district, so a centre added in sample mode skips
+  the district rule (same name and capacity checks).
+
+### Round 12 test plans
+
+| Plan | File | What it checks |
+|---|---|---|
+| RA1 | flood_core relief_admin_test | password rule: the three test passwords pass; each missing part named |
+| RA2 | flood_core relief_admin_test | admin1/2/3 sign in as Super Admin / Coordinator (Hulu Langat) / Field Officer; wrong password, blank, deactivated refused; Supabase sign-in request and errors |
+| RA3 | flood_core relief_admin_test | every supply cites a listed study, pack sizes valid; needed vs stock for 3 days (rice, canned, oil, soft food, pads 24 per person who needs them / 12 per unregistered person); cook vs meal packs; expired stock and closed centres not counted; other areas refused |
+| RA4 | flood_core relief_admin_test | received / given out never below zero; transfer joins a line and keeps the supply; field officer only at own store |
+| RA5 | flood_core relief_admin_test | centre with room for a family skips full, closed and too-small centres |
+| RA6 | flood_core relief_admin_test | age groups must add up (household profile, headcount); pads at most adults + 60+ and come down with them; staff summary sums them |
+| TP108 / SD1-SD4 | app staff_dashboard_test | 4 taps do nothing, 5 open; counts match the public list; tiles open details; arrivals, finding space, closing shows on the public side; needs in packs, food plan; add stock: name follows type and size, hold to count faster, name optional; pads in pads |
+| TP47, TP56, TP78, TP79 | app ui_test, round7_ui_test | Save / Send wait until the age groups add up (amber reminder); pads row stops at adults + 60+; values saved and sent |
+| RS1-RS3 | flood_core rain_spell_test | the three rain spells and their edges; more rain expected (warning, next 3 h, tomorrow, MET class) or not; jps_rainfall query and one value per clock hour |
+| TP109 | app danger_rain_test | Danger + heavy rain for half a day + rain forecast: Leave now card on Home and Prepare; dry forecast or little rain: no card |
+| SH6b | supabase/test/shelter_triage_test | relief_supplies.sql: old kinds renamed or refused, expired stock skipped, pads, meal packs vs rice plan, soft food, diapers, first aid; pad users kept, refused beyond adults + elderly; age groups that do not add up refused; no groups (older app) still accepted |

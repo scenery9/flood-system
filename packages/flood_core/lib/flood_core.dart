@@ -27,6 +27,7 @@ export 'src/models/damage_report.dart';
 export 'src/models/district.dart';
 export 'src/models/evacuation_point.dart';
 export 'src/models/headcount.dart';
+export 'src/models/relief_supplies.dart';
 export 'src/models/resources.dart';
 export 'src/models/staff.dart';
 export 'src/services/access_control.dart';
@@ -39,6 +40,7 @@ export 'src/services/headcount_service.dart';
 export 'src/services/resource_service.dart';
 export 'src/services/settings_service.dart';
 export 'src/services/staff_account_service.dart';
+export 'src/services/staff_login.dart';
 export 'src/services/staff_overview_service.dart';
 
 // Round 3: routing, map data, forecast
@@ -81,4 +83,5 @@ export 'src/security/forecast_signature.dart';
 export 'src/models/rain_outlook.dart';
 export 'src/risk/flood_explainer.dart';
 export 'src/risk/joint_risk.dart';
+export 'src/risk/rain_spell.dart';
 export 'src/services/rain_outlook_source.dart';

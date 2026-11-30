@@ -43,7 +43,9 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | TP60 | Forecast fields for translated AI text | flood_core/test/forecast_fields_test.dart | 2 | – |
 | TP61 | Read aloud for the AI forecast | app/test/ui_test.dart | 4 | M15 |
 | TP62 | Phone location with sample fallback | app/test/ui_test.dart | 3 | M16 |
-| TP107 | Weather: MET Malaysia rain radar | app/test/round7_ui_test.dart | 2 | M29, M30 |
+| TP107 | Weather: MET Malaysia rain radar and 3-hour nowcast | app/test/round7_ui_test.dart | 4 | M29-M33 |
+| TP108 | Relief centre admin dashboard (practice data) | app/test/staff_dashboard_test.dart | 4 | 108.1-108.13 |
+| TP109 | Danger: long rain means leave now | app/test/danger_rain_test.dart | 3 | 109.1-109.3 |
 
 ## Cases
 
@@ -273,6 +275,33 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | 107.2 | Tap Sabah & Sarawak | The Sabah & Sarawak radar picture is asked for; zoom starts fresh |
 | 107.3 | No internet | "Radar not available" with an Open MET Malaysia button |
 | 107.4 | Region from location | KL: Peninsular; Kuching or Kota Kinabalu: Sabah & Sarawak; no location or refused: Malaysia |
+| 107.5 | Tap Next 3 hours | MET nowcast plays (all of Malaysia); region switch hidden; note says about 8 MB |
+| 107.6 | Open Now and Next 3 hours | Picture fills the tall frame (full height, sides cut), the user's location in the middle |
+| 107.7 | Place to picture position | KL at (288, 360) on the Peninsular picture; KL off the Sabah & Sarawak picture (view starts in the middle); KL, Kuching and Kota Kinabalu on the Malaysia and nowcast pictures |
+
+### TP108 Relief centre admin dashboard (practice data)
+| ID | Steps | Expected |
+|---|---|---|
+| 108.1 | More > tap *Relief centre staff* once | "For relief centre staff only"; nothing opens |
+| 108.2 | Tap it 5 times quickly | *Relief centre admin* opens with the practice-mode banner |
+| 108.3 | Overview | Same centres as the Centres tab: 3 / 4 open, 330 / 850 people; needs attention grouped (hall capacity, supplies, expiry, special needs) |
+| 108.4 | Tap each Today tile | Open → Centres (Open); People → people per centre; Full → Centres (Full); Short → Supplies, short only |
+| 108.5 | Centres > SK Buloh Kasap > Arrived | 120 → 121 of 400 people |
+| 108.6 | Find centres with space (family of 4) | SMK Seri Segamat listed; full and closed centres not listed |
+| 108.7 | Switch off *Open to evacuees*, go back to the Centres tab | Asks first; the public Centres tab shows it as not open |
+| 108.8 | Supplies | Needs in packs (rice in 10 kg bags, water in 1.5 L bottles); *Meal packs* removes the rice target |
+| 108.9 | Add stock > Rice > Size 5 kg > Blanket | Item name follows each change (Rice (10 kg bag), Rice (5 kg bag), Blanket) |
+| 108.10 | Hold + in Add stock | Count goes up, faster the longer it is held; name can be left empty |
+| 108.11 | Supplies > Sanitary pads | Counted in pads; 24 per person who needs them, 12 per unregistered person; give privately |
+| 108.12 | Household form / We're coming: change the age groups and *Need sanitary pads* | Save / Send stay off until the groups add up (amber line); pads stop at adults + 60+ |
+| 108.13 | Text size Large | Overview tiles stack one per line; nothing cut off |
+
+### TP109 Danger: long rain means leave now
+| ID | Steps | Expected |
+|---|---|---|
+| 109.1 | Live build, area at Danger, its gauge had heavy rain for 12 h, rain forecast tomorrow | Red "Leave now, do not wait 30 minutes" card on Home and at the top of the Danger checklist, naming the rain spell |
+| 109.2 | Same, but the forecast is dry | No card; the checklist keeps "leave if Danger lasts 30 minutes" |
+| 109.3 | Airplane mode | No card, no error |
 
 ## Manual checks on a real phone
 
@@ -307,4 +336,7 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | M27 | Fresh install > "Don't allow" twice on Android's pop-up; reopen | No pop-up; Centres button opens the app's permission page | |
 | M28 | Allow with "Approximate" (Android 12+) | App still works; nearest station from the rough position | |
 | M29 | Home > Weather; pinch, drag, switch region, tap Refresh | Radar picture loads with MET's time on it; zoom and drag work; Refresh shows the newest time | |
+| M31 | Home > Weather > Next 3 hours on mobile data | Animation loads (about 8 MB) and plays from "Observed" to "Nowcast" times; pinch zoom works | |
+| M32 | Home > Weather in your own town, then Next 3 hours | Each opens zoomed in with your town near the middle; pinching out shows the whole picture | |
+| M33 | Note the time on the picture; wait 20 min with the page open; then tap Refresh, and also close and reopen Weather | Picture stays the same while open; Refresh and reopening both show a newer MET time | |
 | M30 | Largest text size > Home > Weather | Region buttons stay readable; picture still fits on screen | |

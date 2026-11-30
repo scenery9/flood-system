@@ -68,7 +68,8 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
           mobility: h.reducedMobility,
           pets: h.pets > 0 ? h.pets : (h.needs.contains(SpecialNeed.pet) ? 1 : 0),
           dailyMedicine: h.dailyMedicine,
-          powerMachine: h.powerMachine || h.needs.contains(SpecialNeed.power));
+          powerMachine: h.powerMachine || h.needs.contains(SpecialNeed.power),
+          padUsers: h.padUsers);
       _needs = {...h.needs}..removeAll({SpecialNeed.power, SpecialNeed.pet});
       _other.text = h.otherNeed;
     } else if (app.profile != null) {
@@ -81,7 +82,8 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
           adults: p.adults,
           elderly: p.elderly,
           mobility: p.mobility,
-          pets: p.pets); // medicine and machine: the household form no longer asks, so they start off here
+          pets: p.pets,
+          padUsers: p.padUsers); // medicine and machine: the household form no longer asks, so they start off here
       _needs = {if (p.mobility > 0) SpecialNeed.wheelchair};
     }
     _fit();
@@ -117,6 +119,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
           pets: _p.pets,
           dailyMedicine: _p.dailyMedicine,
           powerMachine: _p.powerMachine,
+          padUsers: _p.padUsers,
           needs: {..._needs, if (_p.powerMachine) SpecialNeed.power, if (_p.pets > 0) SpecialNeed.pet},
           otherNeed: _other.text,
           centreId: widget.centre.id,
@@ -289,7 +292,11 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
       SectionHeader(context.tr('Who is coming? (${_p.grouped} of ${_p.people} counted)', 'Siapa yang datang? (${_p.grouped} daripada ${_p.people} dikira)',
           '谁会前往？（已计 ${_p.grouped} / ${_p.people} 人）')),
       GroupCard(children: [
-        ...HouseholdGroups.steppers(context, _p, (next) => setState(() => _p = next), keyPrefix: 'hc'),
+        const SizedBox(height: 8),
+        HouseholdGroups.counted(context, _p, key: const ValueKey('hc-counted')),
+        ...HouseholdGroups.steppers(context, _p, (next) => setState(() => _p = next.fitted()), keyPrefix: 'hc'),
+        Divider(height: 1, color: context.colors.divider),
+        HouseholdGroups.padStepper(context, _p, (next) => setState(() => _p = next), keyPrefix: 'hc'),
         Divider(height: 1, color: context.colors.divider),
         CountStepper(
           keyPrefix: 'hc-mobility',
@@ -361,7 +368,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
         padding: const EdgeInsets.symmetric(horizontal: kMargin),
         child: FilledButton(
           key: const ValueKey('headcount-send'),
-          onPressed: _sending ? null : _send,
+          onPressed: _sending || !_p.groupsMatch ? null : _send,
           child: Text(_sending
               ? context.tr('Sending…', 'Menghantar…', '正在发送……')
               : again

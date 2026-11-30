@@ -1,0 +1,64 @@
+name: Publish AI forecast
+
+# Every hour, after the :22 JPS logger run: export all readings since the
+# logger started, retrain, forecast from now, sign, and upload forecast.json
+# and forecast.json.sig to Supabase Storage (bucket "forecasts"). The app
+# shows a forecast only when its signature checks out and it is under 2 hours
+# old, so a failed run simply falls back to the practice forecast.
+# Setup and rollback: docs/forecast-switch-plan.md.
+on:
+  schedule:
+    - cron: '30 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forecast
+  cancel-in-progress: true
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install -r logger/requirements.txt -r ml/requirements.txt
+      - name: Export readings
+        working-directory: logger
+        run: python -m jps_logger.export --since 2026-11-17 --stations ../ml/stations_training.json --out ../ml/readings.csv
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      - name: Train, forecast and sign
+        working-directory: ml
+        run: python -m flood_ml.run --stations stations_training.json --readings readings.csv
+        env:
+          FORECAST_SIGNING_KEY: ${{ secrets.FORECAST_SIGNING_KEY }}
+          FORECAST_KEY_ID: ${{ secrets.FORECAST_KEY_ID }}
+      - name: Quality gate
+        working-directory: ml
+        run: |
+          python - <<'EOF'
+          import json, sys
+          m = json.load(open("output/metrics.json"))
+          ok = (m["skill_vs_baseline"] or 0) > 0 and (m["skill_vs_linear_trend"] or 0) > 0 and m["test_rows"] >= 50
+          print(json.dumps({k: m[k] for k in ("mae_m", "skill_vs_baseline", "skill_vs_linear_trend", "test_rows", "band_m")}))
+          sys.exit(0 if ok else 1)
+          EOF
+      - name: Upload forecast.json and its signature
+        run: |
+          test -s ml/output/forecast.json.sig   # never publish an unsigned file
+          for f in forecast.json forecast.json.sig; do
+            curl -fsS -X POST "$SUPABASE_URL/storage/v1/object/forecasts/$f" \
+              -H "apikey: $SUPABASE_SECRET_KEY" -H "Authorization: Bearer $SUPABASE_SECRET_KEY" \
+              -H "x-upsert: true" -H "Content-Type: application/json" -H "Cache-Control: max-age=300" \
+              --data-binary "@ml/output/$f"
+          done
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}

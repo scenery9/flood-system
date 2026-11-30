@@ -103,11 +103,10 @@ class _HouseholdSetupScreenState extends State<HouseholdSetupScreen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(context.tr('Who are they?', 'Siapa mereka?', '他们是谁？'), style: context.text.titleMedium),
-              Text(
-                  context.tr('${p.grouped} of ${p.people} counted', '${p.grouped} daripada ${p.people} dikira', '已计 ${p.grouped} / ${p.people} 人'),
-                  key: const ValueKey('groups-counted'),
-                  style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
-              ...HouseholdGroups.steppers(context, p, (next) => setState(() => _p = next)),
+              HouseholdGroups.counted(context, p, key: const ValueKey('groups-counted')),
+              ...HouseholdGroups.steppers(context, p, (next) => setState(() => _p = next.fitted())),
+              Divider(height: 1, color: c.divider),
+              HouseholdGroups.padStepper(context, p, (next) => setState(() => _p = next)),
               Divider(height: 1, color: c.divider),
               CountStepper(
                 keyPrefix: 'grp-mobility',
@@ -166,11 +165,19 @@ class _HouseholdSetupScreenState extends State<HouseholdSetupScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             FilledButton(
               key: const ValueKey('household-save'),
-              onPressed: _saving ? null : _save,
+              onPressed: _saving || !p.groupsMatch ? null : _save,
               child: Text(widget.firstLaunch
                   ? context.tr('Save and continue', 'Simpan dan teruskan')
                   : context.tr('Save', 'Simpan')),
             ),
+            if (!p.groupsMatch)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                    context.tr('Babies, children, adults and 60+ must add up to ${p.people} before you can save.',
+                        'Bayi, kanak-kanak, dewasa dan 60+ mesti berjumlah ${p.people} sebelum boleh disimpan.', '婴幼儿、儿童、成人和60岁以上合计须为 ${p.people} 人才能保存。'),
+                    style: context.text.bodyMedium!.copyWith(color: kStaleText)),
+              ),
             if (widget.firstLaunch) ...[
               const SizedBox(height: 4),
               TextButton(
@@ -291,4 +298,31 @@ class HouseholdGroups {
       row('elderly', context.tr('Aged 60 or older', 'Berumur 60 tahun ke atas', '60岁或以上'), p.elderly, (n) => p.copyWith(elderly: n)),
     ];
   }
+
+  /// "x of y counted", amber with a reminder until the groups add up to the total.
+  static Widget counted(BuildContext context, HouseholdProfile p, {Key? key}) {
+    final ok = p.groupsMatch;
+    return Text(
+        ok
+            ? context.tr('${p.grouped} of ${p.people} counted', '${p.grouped} daripada ${p.people} dikira', '已计 ${p.grouped} / ${p.people} 人')
+            : context.tr('${p.grouped} of ${p.people} counted: must add up to ${p.people}',
+                '${p.grouped} daripada ${p.people} dikira: mesti berjumlah ${p.people}', '已计 ${p.grouped} / ${p.people} 人：合计必须为 ${p.people}'),
+        key: key,
+        style: context.text.bodyMedium!
+            .copyWith(fontFeatures: AppText.tabular, color: ok ? null : kStaleText, fontWeight: ok ? null : FontWeight.w600));
+  }
+
+  /// "Need sanitary pads": at most the adults and older people.
+  static Widget padStepper(BuildContext context, HouseholdProfile p, ValueChanged<HouseholdProfile> onChanged,
+          {String keyPrefix = 'grp'}) =>
+      CountStepper(
+        keyPrefix: '$keyPrefix-pads',
+        label: context.tr('Need sanitary pads (adults and 60+ only)', 'Perlu tuala wanita (dewasa dan 60+ sahaja)', '需要卫生巾（仅限成人和60岁以上）'),
+        value: p.padUsers,
+        min: 0,
+        max: p.padUsersMax,
+        lessLabel: context.tr('Fewer', 'Kurang', '减少'),
+        moreLabel: context.tr('More', 'Lebih', '增加'),
+        onChanged: (n) => onChanged(p.copyWith(padUsers: n)),
+      );
 }

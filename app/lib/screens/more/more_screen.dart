@@ -1,21 +1,18 @@
 import 'package:flood_core/flood_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../family/family_screen.dart';
 import '../../app/app_controller.dart';
 import '../../app/platform.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/result_dialog.dart';
 import '../home/alerts_screen.dart';
 import '../prepare/household_screen.dart';
-import '../report/report_screen.dart';
 import '../staff/staff_dashboard.dart';
+import '../choose_location_screen.dart';
 import 'info_screens.dart';
 import 'saved_areas_screen.dart';
-
-/// More tab: household, privacy, reading, language, alerts and information.
-/// Every row opens its own page or changes a saved setting.
-/// The Reports group in More (Report flooding, My reports). Off for now.
-const bool kShowReportsInMore = false;
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -30,7 +27,7 @@ class MoreScreen extends StatelessWidget {
     final p = app.profile;
     return ListView(
       primary: false,
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         ScreenTitle(context.tr('More', 'Lagi')),
         SectionHeader(context.tr('Your household', 'Isi rumah anda')),
@@ -49,6 +46,12 @@ class MoreScreen extends StatelessWidget {
             onTap: () => _push(context, const SavedAreasScreen()),
           ),
           LinkRow(
+            key: const ValueKey('more-family'),
+            label: context.tr('Family list and location', 'Senarai keluarga dan lokasi', '家人名单与位置'),
+            value: app.family == null ? null : '${app.family!.members.length}',
+            onTap: () => _push(context, const FamilyScreen()),
+          ),
+          LinkRow(
             label: context.tr('Relief centres', 'Pusat pemindahan'),
             last: true,
             onTap: () => app.selectTab(AppTab.centres),
@@ -61,12 +64,18 @@ class MoreScreen extends StatelessWidget {
             title: context.tr('Use my location automatically', 'Guna lokasi saya secara automatik', '自动使用我的位置'),
             subtitle: context.tr('Nearest station, relief centres and alerts near you', 'Stesen paling dekat, pusat pemindahan dan amaran berdekatan',
                 '最近的测站、疏散中心和附近警报'),
-            value: app.locationChoice.automatic == true,
+            value: app.locationChoice.automatic == true && !app.locationChoice.usesChosen,
             onChanged: (v) => app.setLocationAutomatic(v),
+          ),
+          LinkRow(
+            key: const ValueKey('location-choose'),
+            label: context.tr('Choose a place on the map', 'Pilih tempat pada peta', '在地图上选择地点'),
+            subtitle: locationSourceText(context, app),
             last: !(app.locationChoice.automatic == true &&
                 (app.locationIssue == LocationIssue.deniedForever || app.locationIssue == LocationIssue.serviceOff)),
+            onTap: () => _push(context, const ChooseLocationScreen()),
           ),
-          // Wanted, but the phone is blocking it: a way to fix that.
+          // Wanted but blocked by the phone, so offer a fix
           if (app.locationChoice.automatic == true &&
               (app.locationIssue == LocationIssue.deniedForever || app.locationIssue == LocationIssue.serviceOff))
             LinkRow(
@@ -114,6 +123,15 @@ class MoreScreen extends StatelessWidget {
             subtitle: context.tr('Darker text and borders', 'Teks dan sempadan lebih gelap'),
             value: s.highContrast,
             onChanged: (v) => app.updateSettings(s.copyWith(highContrast: v)),
+          ),
+          _SwitchRow(
+            key: const ValueKey('glass-nav'),
+            title: context.tr('See-through bottom menu', 'Menu bawah lut sinar', '半透明底部菜单'),
+            subtitle: s.highContrast
+                ? context.tr('Turn off high contrast to use this', 'Matikan kontras tinggi untuk menggunakan ini', '请先关闭高对比度')
+                : context.tr('Blurred glass look instead of solid white', 'Rupa kaca kabur, bukan putih padu', '用磨砂玻璃效果代替纯白'),
+            value: s.glassNav,
+            onChanged: (v) => app.updateSettings(s.copyWith(glassNav: v)),
             last: true,
           ),
         ]),
@@ -167,22 +185,6 @@ class MoreScreen extends StatelessWidget {
             onTap: () => _push(context, const NotifyLevelScreen()),
           ),
         ]),
-        // Hidden for now (owner's call, 29 Nov 2026); set kShowReportsInMore to bring it back.
-        if (kShowReportsInMore) ...[
-        SectionHeader(context.tr('Reports', 'Laporan', '报告')),
-        GroupCard(children: [
-          LinkRow(
-            label: context.tr('Report flooding', 'Laporkan banjir', '报告水灾'),
-            onTap: () => _push(context, const ReportScreen()),
-          ),
-          LinkRow(
-            key: const ValueKey('more-my-reports'),
-            label: context.tr('My reports', 'Laporan saya', '我的报告'),
-            last: true,
-            onTap: () => _push(context, const ReportScreen(startOnMine: true)),
-          ),
-        ]),
-        ],
         SectionHeader(context.tr('Help and information', 'Bantuan dan maklumat')),
         GroupCard(children: [
           LinkRow(label: context.tr('How the prediction works', 'Cara ramalan berfungsi'), onTap: () => _push(context, const HowAiWorksScreen())),
@@ -205,8 +207,7 @@ class MoreScreen extends StatelessWidget {
   }
 }
 
-/// Fingerprint / PIN lock for the household details. Turning it off needs
-/// the phone's check first (rules in HouseholdLockService).
+/// Turning it off needs the phone's check first.
 class LockSwitchRow extends StatefulWidget {
   const LockSwitchRow({super.key});
 
@@ -229,20 +230,26 @@ class _LockSwitchRowState extends State<LockSwitchRow> {
 
   Future<void> _change(bool turnOn) async {
     final app = AppScope.read(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final host = dialogHost(context);
     final reason = context.tr('Confirm it is you to turn off the lock', 'Sahkan diri anda untuk mematikan kunci');
+    final fail = context.tr('Could not change the lock. Please try again.', 'Kunci tidak dapat ditukar. Sila cuba lagi.');
     final lock = app.deps.lock;
-    if (turnOn) {
-      await lock.turnOn();
-    } else {
-      final phone = await app.deps.phone.status();
-      final confirmed = phone == PhoneLock.ready && await app.deps.phone.confirm(reason);
-      try {
+    // The switch itself shows on or off, so only a problem gets a pop-up
+    String? problem;
+    try {
+      if (turnOn) {
+        await lock.turnOn();
+      } else {
+        final phone = await app.deps.phone.status();
+        final confirmed = phone == PhoneLock.ready && await app.deps.phone.confirm(reason);
         await lock.turnOff(phone: phone, identityConfirmed: confirmed);
-      } on ValidationException catch (e) {
-        messenger.showSnackBar(SnackBar(content: Text(e.message)));
       }
+    } on ValidationException catch (e) {
+      problem = e.message;
+    } catch (_) {
+      problem = fail;
     }
+    if (problem != null && host.mounted) await showProblem(host, problem);
     final on = await lock.isOn();
     if (mounted) setState(() => _on = on);
     await app.refreshHouseholdVisibility();
@@ -356,9 +363,7 @@ class _SizeChoice extends StatelessWidget {
   }
 }
 
-/// "Relief centre staff": opens the admin dashboard after 5 taps in a row
-/// (each within 2 seconds of the last), so the public does not open it by
-/// accident. It is not a lock: staff sign-in will guard the dashboard.
+/// Opens after 5 quick taps so the public does not open it by accident. Not a lock.
 class StaffEntryRow extends StatefulWidget {
   const StaffEntryRow({super.key});
   static const taps = 5;

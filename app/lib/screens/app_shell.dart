@@ -9,7 +9,6 @@ import 'more/more_screen.dart';
 import 'prepare/household_setup_screen.dart';
 import 'prepare/prepare_screen.dart';
 
-/// The four tabs and the bottom menu. Shows the household form on first launch.
 class AppShell extends StatelessWidget {
   const AppShell({super.key});
 
@@ -29,6 +28,8 @@ class AppShell extends StatelessWidget {
       PillNavItem(context.tr('More', 'Lagi'), Icons.menu, Icons.menu_open),
     ];
     return Scaffold(
+      // Content scrolls behind the glass nav bar
+      extendBody: true,
       body: SafeArea(
         bottom: false,
         child: IndexedStack(
@@ -44,6 +45,7 @@ class AppShell extends StatelessWidget {
             items: items,
             index: app.tab.index,
             onTap: (i) => app.selectTab(AppTab.values[i]),
+            glass: app.settings.glassNav && !app.settings.highContrast,
           ),
         ),
       ),

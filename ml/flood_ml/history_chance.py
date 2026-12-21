@@ -1,22 +1,4 @@
-"""Flood chance from the logged JPS history: how often a river actually reached Alert,
-Warning or Danger within the next 24 hours, from a similar place and trend.
-
-For the app, until the trained flood-chance model (probability.py) is published live:
-it needs only the river level now, the change over the last 3 hours and the station's
-JPS levels, so it works for every station that has JPS levels, even ones not trained on.
-
-Cells: for each level L the river is below now,
-  fill   (level - Normal) / (L - Normal), in bands FILL_EDGES (how far up to L it is)
-  trend  rising (> +TREND_M in 3 h), falling (< -TREND_M), else steady
-  n, k   hours in that cell with 24 h ahead read (features.PEAK_MIN_COVERAGE), and how many
-         of them reached L. chance = k / n, with its Wilson 95% interval.
-Each station gets its own cells (a tidal river near the sea reaches Danger at high tide
-from below Normal; a hill river does not), and the app uses, in order: the station's
-band and trend, the station's band, all stations' band and trend, all stations' band,
-taking the first with at least MIN_HOURS hours; none: no chance shown.
-Stations with a jump above GLITCH_JUMP_M in one hour are left out (a sensor fault, not
-a river; plot_predictions.py uses the same rule). Neighbouring hours of one river are not
-independent, so n overstates the evidence: the interval is a floor on the uncertainty.
+"""Flood chance from logged history per station, by how full the river is and its 3 h trend (Wilson 95% interval).
 
     python -m flood_ml.history_chance --stations stations_training.json --readings readings.csv \
         --out ../app/assets/flood_history.json
@@ -33,7 +15,7 @@ from .features import LEVEL_SPANS, PEAK_TARGETS, build_features, clean_readings
 from .plot_predictions import GLITCH_JUMP_M
 
 LEVELS = ("alert", "warning", "danger")
-FILL_EDGES = (0.0, 0.25, 0.5, 0.75, 1.0)  # bands: below Normal, 0-25%, 25-50%, 50-75%, 75-100% of the way
+FILL_EDGES = (0.0, 0.25, 0.5, 0.75, 1.0)  # below Normal, then quarters of the way to the level
 TRENDS = ("falling", "steady", "rising")
 TREND_M = 0.05
 MIN_HOURS = 30
@@ -41,7 +23,6 @@ PEAK = PEAK_TARGETS[24]
 
 
 def fill_band(fill):
-    """0 = below Normal, 1..4 = the quarter of the way up to the level."""
     return int(np.searchsorted(FILL_EDGES, fill, side="right")) if fill < 1 else None
 
 
@@ -60,15 +41,12 @@ def wilson(k, n, z=1.96):
 
 
 def glitchy(feats):
-    """Stations whose level jumped more than GLITCH_JUMP_M in one hour."""
     jump = feats.sort_values("time").groupby("station_id")["river_level_m"].apply(lambda v: v.diff().abs().max())
     return set(jump[jump > GLITCH_JUMP_M].index)
 
 
 def table(feats):
-    """{level: one row per fill band: [n, k, n_falling, k_falling, n_steady, k_steady, n_rising, k_rising]}.
-    n = hours below the level with 24 h ahead read, k = how many reached it. Counts only: the app
-    works out k / n and skips cells under MIN_HOURS."""
+    """Counts n and k per fill band and trend. The app works out k / n and skips cells under MIN_HOURS."""
     f = feats.dropna(subset=[PEAK, "level_above_normal", "level_change_3h"])
     out = {}
     for lv in LEVELS:

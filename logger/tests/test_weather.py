@@ -1,5 +1,4 @@
-"""Weather forecast logger: Open-Meteo, MET Malaysia and the combined outlook.
-Fixtures are real responses captured 27 Nov 2026 (see fixtures/README.md)."""
+"""Open-Meteo, MET Malaysia and the combined outlook, from responses captured 27 Nov 2026."""
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -20,8 +19,6 @@ STATIONS = [
     {"id": "WPKL0001", "district": "KUALA LUMPUR", "state": "Selangor", "lat": 3.15, "lon": 101.7},
 ]
 
-
-# ---------- Open-Meteo ----------
 
 def test_cells_share_one_request_for_nearby_stations():
     c = om.cells(STATIONS[:2] + [{"id": "X", "lat": None, "lon": None}])
@@ -56,8 +53,6 @@ def test_backfill_rows_are_issued_n_days_before_the_hour():
         assert lead in (pd.Timedelta(days=1), pd.Timedelta(days=2), pd.Timedelta(days=3))
         assert r["om_prob_pct"] is None
 
-
-# ---------- MET Malaysia ----------
 
 @pytest.mark.parametrize("text,cls", [
     ("Tiada Hujan", 0), ("Mendung", 0), ("Hujan di beberapa tempat", 1),
@@ -107,8 +102,6 @@ def test_warning_areas_and_stations_covered():
     r = met.warning_rows([storm], STATIONS)[0]
     assert r["valid_from"] == "2026-11-27T05:00:00Z" and r["valid_to"] == "2026-11-27T08:00:00Z"
 
-
-# ---------- outlook (the two sources together) ----------
 
 def _om(code, issued, hours_mm, prob=90):
     return [{"station_code": code, "issued_at": issued.strftime(om.FMT),
@@ -167,8 +160,6 @@ def test_outlooks_for_many_stations():
     assert [x["station_code"] for x in o] == ["A", "B"]
     assert o[0]["next_3h_mm"] == 1.0 and o[1]["next_3h_mm"] is None
 
-
-# ---------- files and positions ----------
 
 def test_write_rows_by_issue_day_and_without_duplicates(tmp_path):
     now = datetime(2026, 11, 27, 4, tzinfo=UTC)

@@ -1,21 +1,7 @@
--- =====================================================================
--- JPS Selangor readings logged every 15 minutes by logger/ (GitHub Actions).
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it once, after schema.sql.
---
--- Who can do what:
---   anon, authenticated = may only READ (the readings are public JPS data).
---   service_role        = the logger (secret key, kept in GitHub Secrets). Only it
---                         can add rows, and delete rows once they are archived
---                         (logger/jps_logger/archive.py). Supabase lets it bypass
---                         row level security.
--- Nobody else can change or delete a reading through the API.
--- Size: all Selangor at 15-minute steps is roughly 4-5 MB a day; only the last
--- 30 days are kept here, older days live in data/ in the GitHub repository.
--- =====================================================================
+-- JPS readings from the logger. Run after schema.sql. Only the logger (service_role) can write.
 
 create table public.jps_stations (
-  station_code    text primary key,               -- JPS stationCode, e.g. BKLG0002L
+  station_code    text primary key,
   name            text not null,
   district        text,
   river_basin     text,
@@ -30,8 +16,7 @@ create table public.jps_stations (
   updated_at      timestamptz not null default now()
 );
 
--- One row per station per JPS observation time. Re-reading the same
--- observation (JPS shows the latest value until a new one arrives) is ignored.
+-- Re-reading the same JPS observation is ignored
 create table public.jps_river_levels (
   station_code text not null,
   observed_at  timestamptz not null,
@@ -39,9 +24,7 @@ create table public.jps_river_levels (
   primary key (station_code, observed_at)
 );
 
--- hourly_mm = JPS "hourlyRainfall" (a rolling 60-minute total, NOT the rain since
--- the last reading); today_mm = rain since midnight Malaysia time. The export
--- works out rain per interval from today_mm.
+-- hourly_mm is a rolling 60-minute total, so rain per interval comes from today_mm
 create table public.jps_rainfall (
   station_code text not null,
   observed_at  timestamptz not null,
@@ -64,7 +47,6 @@ revoke insert, update, delete, truncate on public.jps_stations, public.jps_river
 grant select, insert, update on public.jps_stations to service_role;
 grant select, insert, delete on public.jps_river_levels, public.jps_rainfall to service_role;
 
--- Database size in MB, for the logger's daily size warning. Only the logger may call it.
 create function public.jps_storage_mb() returns double precision
   language sql stable security definer set search_path = pg_catalog as
   $$ select pg_database_size(current_database()) / 1048576.0 $$;

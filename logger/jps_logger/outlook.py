@@ -1,18 +1,4 @@
-"""Per-station rain outlook for the next 3 days, combining Open-Meteo and MET Malaysia.
-This is what the app reads (Supabase table weather_outlook) and what it explains.
-
-The windows are counted from "now", not by calendar date: next 3 h, day 1 = the
-next 24 h, day 2 = 24-48 h, day 3 = 48-72 h. ml/flood_ml/forecast.py builds the
-model's inputs the same way, with the same thresholds, so the app and the model
-describe the same numbers.
-
-Thresholds (sources in docs/references.md):
-  RAIN_DAY_MM = 1     a "rain day" / wet day: at least 1 mm in the day (the ETCCDI
-                      climate-index definition, used for R1mm, CWD and CDD)
-  HEAVY_DAY_MM = 10   ETCCDI R10mm, "heavy precipitation day"
-  VERY_HEAVY_DAY_MM = 20  ETCCDI R20mm, "very heavy precipitation day"
-MET Malaysia gives classes and warnings, not mm (metmalaysia.py).
-"""
+"""Rain outlook per station for the app. Windows count from now, same as the model inputs (ETCCDI 1, 10, 20 mm bands)."""
 from datetime import datetime, timedelta, timezone
 
 from .metmalaysia import MYT
@@ -29,7 +15,6 @@ def _t(text):
 
 
 def band(mm):
-    """0 dry (< 1 mm), 1 rain day (1-10), 2 heavy (10-20), 3 very heavy (>= 20); None if unknown."""
     if mm is None:
         return None
     if mm >= VERY_HEAVY_DAY_MM:
@@ -42,12 +27,10 @@ def band(mm):
 
 
 def window_date(now, day):
-    """The Malaysia date most of window `day` falls on (its middle)."""
     return (now + timedelta(hours=24 * (day - 1) + 12)).astimezone(MYT).date().isoformat()
 
 
 def _latest(rows, now, key="issued_at"):
-    """Rows of the most recent issue made at or before now."""
     issued = [r[key] for r in rows if r.get(key) and _t(r[key]) <= now]
     if not issued:
         return []
@@ -56,7 +39,6 @@ def _latest(rows, now, key="issued_at"):
 
 
 def station_outlook(code, om_rows, met_rows, warn_rows, now):
-    """One weather_outlook row for one station. Rows are that station's only."""
     out = {"station_code": code, "updated_at": now.strftime(FMT)}
     om = _latest(om_rows, now)
     out["om_issued_at"] = om[0]["issued_at"] if om else None
@@ -90,7 +72,7 @@ def station_outlook(code, om_rows, met_rows, warn_rows, now):
             rain_days += mm >= RAIN_DAY_MM
     out["rain_days_3d"] = rain_days if out["day1_mm"] is not None else None
     out["total_3d_mm"] = round(total, 1) if out["day1_mm"] is not None else None
-    # Warnings issued by now and in force at some point in the next 24 h.
+    # Warnings issued by now and in force within the next 24 h
     active = [w for w in warn_rows
               if w.get("issued_at") and _t(w["issued_at"]) <= now
               and (not w.get("valid_to") or _t(w["valid_to"]) >= now)

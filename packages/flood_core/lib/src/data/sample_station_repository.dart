@@ -3,10 +3,7 @@ import '../models/station_reading.dart';
 import '../util/geo.dart';
 import 'station_repository.dart';
 
-/// SAMPLE DATA ONLY. Station names are real places, but the thresholds,
-/// coordinates and readings are made up for development. Do not present
-/// them as JPS values. Readings are generated relative to "now" so the
-/// sample always has fresh, stale, offline and rainfall-only cases.
+/// SAMPLE DATA ONLY. Real place names with made-up thresholds and readings. Never present as JPS values.
 class SampleStationRepository implements StationRepository {
   SampleStationRepository({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
   final DateTime Function() _clock;
@@ -42,11 +39,11 @@ class SampleStationRepository implements StationRepository {
     StationReading r(String id, Duration ago, double? rain, double? river) => StationReading.fromRaw(
         stationId: id, time: now.subtract(ago), rainfall: rain, riverLevel: river);
     final list = [
-      r('JHR-AWAT', const Duration(minutes: 10), 12.0, 19.97), // Danger
-      r('JHR-BULOH', const Duration(minutes: 21), 35.0, 8.00), // Alert
-      r('JHR-SEGKECIL', const Duration(minutes: 15), 8.5, 8.10), // Warning
-      r('JHR-CHAAH', const Duration(minutes: 30), 1.0, 3.40), // Normal
-      r('SGR-KAJANG', const Duration(minutes: 5), 0.0, 21.30), // Normal
+      r('JHR-AWAT', const Duration(minutes: 10), 12.0, 19.97),
+      r('JHR-BULOH', const Duration(minutes: 21), 35.0, 8.00),
+      r('JHR-SEGKECIL', const Duration(minutes: 15), 8.5, 8.10),
+      r('JHR-CHAAH', const Duration(minutes: 30), 1.0, 3.40),
+      r('SGR-KAJANG', const Duration(minutes: 5), 0.0, 21.30),
       r('SGR-RANTAU', const Duration(days: 2), 4.0, 5.80), // stale
       r('MLK-HAMPAR', const Duration(minutes: 12), 2.0, -9999), // sensor offline
       r('MLK-DURIAN', const Duration(minutes: 8), 65.0, null), // rainfall only

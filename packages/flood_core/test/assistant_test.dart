@@ -69,9 +69,6 @@ void main() {
       final calm = World(repo: FakeRepository([st('A', name: 'Sg. Tenang')], [rd('A', river: 11)]));
       expect((await calm.assistant.ask('any amaran?')).text, contains('No station'));
     });
-    test('how to report damage', () async {
-      expect((await ask('macam mana nak lapor kerosakan')).intent, AssistantIntent.reportDamage);
-    });
     test('unknown, empty and very long questions do not crash', () async {
       expect((await ask('tell me a joke')).intent, AssistantIntent.unknown);
       expect((await ask('   ')).intent, AssistantIntent.unknown);

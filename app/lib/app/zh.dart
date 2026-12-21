@@ -1,6 +1,4 @@
-/// Simplified Chinese (简体) for fixed app text, looked up by the English text.
-/// Text with numbers or names in it passes its Chinese directly to `tr`.
-/// DRAFT: please have a native speaker review before release.
+/// DRAFT Simplified Chinese, keyed by English text. Needs native speaker review.
 const Map<String, String> zhText = {
   '1. Learns from the past': '1. 从过去学习',
   '2. Compares methods': '2. 比较多种方法',

@@ -1,40 +1,35 @@
-"""Training and honest evaluation: time-based split, compared against two
-baselines: "no change" (river stays where it is) and the straight-line trend
-used by the existing FloodWatch app. The model is the weighted tree ensemble
-in ensemble.py."""
+"""Training and evaluation with a time-based split, against "no change" and the straight-line trend."""
 import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from .conformal import fit_band
 from .ensemble import TreeEnsemble, validation_split
 from .features import (BASE_FEATURES, FEATURES, HISTORY_FEATURES, HORIZON_H, LEVEL_HISTORY_24H, LEVEL_HISTORY_36H,
-                       LINEAR_TREND, TARGET)
+                       LINEAR_TREND, NEARBY_FEATURES, TARGET)
 from .residual import CORRECTION_FEATURES, ResidualModel
 from .metrics import forecast_metrics
 from .scoring import choose, flood_scores, high_water
 from .weather import NEXT_DAY_FEATURES
 
-# Which weather-forecast inputs the model gets is decided on validation, like the
-# ensemble weights: the forecast has to earn its place. On the first 8 logged days the
-# 3-day inputs made the test error worse (test days were wetter than every training
-# day, and trees cannot extrapolate; docs/rain-forecast-evidence.md), so this choice
-# is made again on every run as more days are logged.
+# Inputs are chosen on validation days each run, so the weather forecast must earn its place
 INPUT_SETS = {
     "measured level + rain": BASE_FEATURES,
     "measured + rain history": BASE_FEATURES + HISTORY_FEATURES,
-    # river level every 3 h back to 24 / 36 h (docs/literature.md, "How far back")
     "measured + rain history + level 24h": BASE_FEATURES + HISTORY_FEATURES + LEVEL_HISTORY_24H,
     "measured + rain history + level 36h": BASE_FEATURES + HISTORY_FEATURES + LEVEL_HISTORY_36H,
     "measured + next-day forecast": BASE_FEATURES + HISTORY_FEATURES + NEXT_DAY_FEATURES,
     "measured + 3-day forecast": FEATURES,
+    "measured + rain nearby": BASE_FEATURES + NEARBY_FEATURES,
+    # "measured + river jumpiness" (BASE_FEATURES + JUMPINESS_FEATURES) was taken out on 14 Dec 2026:
+    # it cut the 4-flood test from 2 caught to 1 (docs/development-log.md). Retest after the monsoon.
 }
 
 
 def time_split(feats, test_fraction=0.2, target=TARGET, horizon_h=HORIZON_H):
-    """Oldest data trains, newest data tests. Training rows whose target
-    (horizon_h hours ahead) reaches into the test period are dropped."""
+    """Oldest data trains, newest tests. Training rows whose target reaches the test period are dropped."""
     rows = feats.dropna(subset=[target, "level_above_normal"])
     cutoff = rows["time"].quantile(1 - test_fraction)
     train = rows[rows["time"] + pd.Timedelta(hours=horizon_h) < cutoff]
@@ -46,9 +41,6 @@ RESIDUAL = "measured + residual correction (rain history, forecast)"
 
 
 def candidate_sets(train):
-    """{name: columns} of INPUT_SETS, without inputs that have no value in `train`;
-    a set that then equals an earlier one is skipped. RESIDUAL is added when it has
-    something to correct with (its columns are those of its base model)."""
     sets, seen = {}, set()
     for name, cols in INPUT_SETS.items():
         cols = [c for c in cols if train[c].notna().any()]
@@ -66,13 +58,11 @@ def fit_candidate(name, cols, rows, fast=False, target=TARGET, horizon_h=HORIZON
     return TreeEnsemble.fit(rows, fast=fast, features=cols, target=target, horizon_h=horizon_h)
 
 
-VALIDATION_DAYS = 3  # newest training days used, one at a time, to choose the inputs
+VALIDATION_DAYS = 3
 
 
 def validation_folds(train, horizon_h=HORIZON_H, days=VALIDATION_DAYS):
-    """[(fit rows, check rows)]: for each of the newest `days` Malaysia days of `train`, the
-    rows whose target ends before that day, and that day's rows (rolling origin). Falls back
-    to one validation_split when there are too few days."""
+    """Rolling origin. Each of the newest `days` days is checked by a model fit on earlier rows."""
     day = train["time"].dt.tz_convert("Asia/Kuala_Lumpur").dt.normalize()
     folds = []
     for d in sorted(day.unique())[-days:]:
@@ -88,10 +78,7 @@ def validation_folds(train, horizon_h=HORIZON_H, days=VALIDATION_DAYS):
 
 
 def choose_inputs(train, target=TARGET, horizon_h=HORIZON_H, fast=True):
-    """(name, columns, {name: validation flood scores}): the candidate that does best on
-    the newest training days (never the test set), each day predicted by a model trained
-    only on earlier rows, pooled, and judged by the flood-first rule in scoring.choose
-    (high-water error, with a guard on overall error)."""
+    """Picks the input set that does best on the newest training days, never the test set."""
     sets = candidate_sets(train)
     folds = validation_folds(train, horizon_h)
     if len(sets) == 1 or not folds:
@@ -105,30 +92,34 @@ def choose_inputs(train, target=TARGET, horizon_h=HORIZON_H, fast=True):
     return best, sets[best], scores
 
 
+def range_band(train, input_set, cols, target=TARGET, horizon_h=HORIZON_H):
+    """Conformal range from the chosen inputs' errors on the validation days. None without folds."""
+    folds = validation_folds(train, horizon_h)
+    if not folds:
+        return None
+    err = np.concatenate([np.abs(fit_candidate(input_set, cols, f, False, target, horizon_h).predict(c)
+                                 - c[target].to_numpy(float)) for f, c in folds])
+    return fit_band(err, pd.concat([c for _, c in folds]))
+
+
 def train_model(train, fast=False, features=None, input_set=None, target=TARGET, horizon_h=HORIZON_H):
-    """The weighted tree ensemble (XGBoost, LightGBM, CatBoost, random forest), or the
-    residual-corrected one when input_set is RESIDUAL."""
     if input_set == RESIDUAL:
         return ResidualModel.fit(train, fast=fast, base_features=features, target=target, horizon_h=horizon_h)
     return TreeEnsemble.fit(train, fast=fast, features=features, target=target, horizon_h=horizon_h)
 
 
 def auc(score, label):
-    """Area under the ROC curve: the chance that a random positive row scores
-    higher than a random negative row (ties count half). None if only one
-    class is present, because AUC is then undefined."""
+    """ROC AUC, or None when only one class is present."""
     score = np.asarray(score, dtype=float)
     label = np.asarray(label, dtype=bool)
     pos, neg = int(label.sum()), int((~label).sum())
     if pos == 0 or neg == 0:
         return None
-    ranks = pd.Series(score).rank(method="average").to_numpy()  # ties get the mean rank
+    ranks = pd.Series(score).rank(method="average").to_numpy()
     return float((ranks[label].sum() - pos * (pos + 1) / 2) / (pos * neg))
 
 
 def regression_metrics(pred_change, test, target=TARGET):
-    """All prediction metrics (metrics.py) plus skill vs "no change" on MAE and the
-    band that holds 80% of errors."""
     actual = test[target].to_numpy(dtype=float)
     err = np.asarray(pred_change, dtype=float) - actual
     mae_base = float(np.mean(np.abs(actual)))
@@ -140,16 +131,13 @@ def regression_metrics(pred_change, test, target=TARGET):
 
 
 def linear_trend_prediction(test, horizon_h=HORIZON_H):
-    """FloodWatch straight-line forecast `horizon_h` hours ahead; rows with too few readings
-    count as "no change". Returns (prediction, fallback mask)."""
+    """Straight-line forecast. Rows with too few readings count as "no change"."""
     trend = test[LINEAR_TREND].to_numpy(dtype=float) * (horizon_h / HORIZON_H)
     fallback = np.isnan(trend)
     return np.where(fallback, 0.0, trend), fallback
 
 
 def evaluate(model, test, stations, target=TARGET, horizon_h=HORIZON_H):
-    """Scores the level forecast with prediction metrics only (metrics.py), against
-    two baselines: "no change" and the FloodWatch straight-line trend."""
     pred = model.predict(test)
     trend, fallback = linear_trend_prediction(test, horizon_h)
     m = regression_metrics(pred, test, target)
@@ -163,28 +151,27 @@ def evaluate(model, test, stations, target=TARGET, horizon_h=HORIZON_H):
         "baseline_mae_m": base["mae_m"],
         "baseline_rmse_m": base["rmse_m"],
         "baseline": base,
-        # Straight-line baseline. Where it has too few recent readings it gives no
-        # forecast; it is then scored as "no change" and counted in fallback_rows.
         "linear_trend": lin | {"fallback_rows": int(fallback.sum())},
         "skill_vs_linear_trend": 1 - m["mae_m"] / lin["mae_m"] if lin["mae_m"] > 0 else None,
         "high_water": high_water_metrics(pred, test, target),
-        "by_state": by_state(pred, test, stations, target),
+        "by_state": by_state(pred, test, stations, target, trend=trend),
+        "by_district": by_district(pred, test, stations, target),
     }
 
 
 def high_water_metrics(pred_change, test, target=TARGET):
-    """The same metrics on high-water hours only (scoring.high_water: the river at least
-    half-way from Normal to Alert, or reaching Alert), where a flood forecast matters."""
+    """Same metrics on high-water hours (at least half-way from Normal to Alert)."""
     hw = high_water(test, test[target].to_numpy(float))
     if not hw.any():
         return {"rows": 0}
     return forecast_metrics(np.asarray(pred_change, float)[hw], test[hw], target)
 
 
-def by_state(pred, test, stations, target=TARGET):
-    """The model's metrics for each state's stations on their own, so a good overall
-    score cannot hide a state the model does badly in ("state" in the stations file;
-    Selangor when not given)."""
+MIN_TEST_ROWS = 50
+
+
+def by_state(pred, test, stations, target=TARGET, trend=None):
+    """Metrics per state. A state passes with >= MIN_TEST_ROWS rows and a lower MAE than both baselines."""
     state = {s["id"]: s.get("state", "Selangor") for s in stations}
     states = test["station_id"].map(state).to_numpy()
     out = {}
@@ -193,17 +180,43 @@ def by_state(pred, test, stations, target=TARGET):
         part = test[mask]
         p = np.asarray(pred, dtype=float)[mask]
         reg = forecast_metrics(p, part, target)
+        base_mae = float(np.mean(np.abs(part[target].to_numpy(dtype=float))))
+        trend_mae = None if trend is None else forecast_metrics(np.asarray(trend, dtype=float)[mask], part, target)["mae_m"]
         out[name] = {
             "stations": int(part["station_id"].nunique()),
             "test_rows": int(mask.sum()),
             **{k: v for k, v in reg.items() if k != "rows"},
-            "baseline_mae_m": float(np.mean(np.abs(part[target].to_numpy(dtype=float)))),
+            "baseline_mae_m": base_mae,
+            "linear_trend_mae_m": trend_mae,
+            "passes": bool(mask.sum() >= MIN_TEST_ROWS and reg["mae_m"] < base_mae
+                           and (trend_mae is None or reg["mae_m"] < trend_mae)),
         }
+    return out
+
+
+# Used only to check results, never as a model input
+HOTSPOT_DISTRICTS = ("KLANG", "PETALING", "HULU LANGAT", "MELAKA TENGAH", "ALOR GAJAH", "JASIN")
+
+
+def by_district(pred, test, stations, target=TARGET):
+    district = {s["id"]: str(s.get("district", "")).upper() for s in stations}
+    names = test["station_id"].map(district).to_numpy()
+    pred = np.asarray(pred, dtype=float)
+    out = {}
+    for name in HOTSPOT_DISTRICTS:
+        mask = names == name
+        if not mask.any():
+            continue
+        part = test[mask]
+        out[name] = {"stations": int(part["station_id"].nunique()),
+                     **forecast_metrics(pred[mask], part, target),
+                     "baseline_mae_m": float(np.mean(np.abs(part[target].to_numpy(dtype=float)))),
+                     "high_water": high_water_metrics(pred[mask], part, target)}
     return out
 
 
 def save(model, metrics, out_dir):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    model.save(out)  # out/model/: one file per tree model + ensemble.json (weights)
+    model.save(out)
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2))

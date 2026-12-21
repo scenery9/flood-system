@@ -1,4 +1,4 @@
-﻿import 'package:flood_core/flood_core.dart';
+import 'package:flood_core/flood_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_controller.dart';
@@ -10,7 +10,6 @@ Color _colour(RiverDangerChance r) => r.atDanger ? chanceBandColor(null) : chanc
 
 String _value(BuildContext c, RiverDangerChance r) => r.atDanger ? c.tr('Danger', 'Bahaya', '危险') : percentText(r.chance!);
 
-/// The big number: "17%" over "flood chance" (the block's heading already says 24 hours).
 class AreaChanceStat extends StatelessWidget {
   const AreaChanceStat(this.a, {super.key});
   final AreaFloodChance a;
@@ -36,15 +35,7 @@ class AreaChanceStat extends StatelessWidget {
   }
 }
 
-/// The "Next 24 hours" block, on Home and the station page:
-///   heading
-///   [17%]  Chance the nearest river reaches Danger     <- number beside its meaning
-///   JALAN MERANTI · 8.1 km                              <- which river, full width
-///   From 132 past hours ...                             <- where the number comes from
-///   ↑ Higher nearby: Sg. Duyong · 7.1 km, 11%          <- only when another river is riskier
-///
-/// [compact] (Home): the number and its meaning only; the river name, the source line and a
-/// higher river nearby are on the "Why" screen. Urgent lines (a river at Danger, heavy rain now) stay.
+/// [compact] on Home shows only the number and meaning. Urgent lines always stay.
 class AreaChanceBlock extends StatelessWidget {
   const AreaChanceBlock(this.a, {super.key, this.compact = false});
   final AreaFloodChance a;
@@ -57,16 +48,20 @@ class AreaChanceBlock extends StatelessWidget {
     final c = context.colors;
     String kmOf(RiverDangerChance x) => x.distanceKm == null || x.distanceKm! < 0.1 ? '' : ' · ${x.distanceKm!.toStringAsFixed(1)} km';
     final km = kmOf(r);
+    final n = r.hoursAhead;
     final main = Text(
         r.atDanger
             ? context.tr('The nearest river is at the JPS Danger level now. Follow JPS and NADMA instructions.',
                 'Sungai terdekat kini di paras Bahaya JPS. Ikut arahan JPS dan NADMA.', '最近的河流现已达到 JPS 危险水位。请遵从 JPS 和 NADMA 的指示。')
-            : context.tr('Chance the nearest river reaches Danger in 24 hours', 'Peluang sungai terdekat mencapai Bahaya dalam 24 jam',
-                '最近的河流在 24 小时内达到危险水位的概率'),
+            : context.tr('Chance the nearest river reaches Danger in $n hours', 'Peluang sungai terdekat mencapai Bahaya dalam $n jam',
+                '最近的河流在 $n 小时内达到危险水位的概率'),
         style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600));
     final source = r.atDanger
         ? null
-        : r.ownHistory
+        : r.fromModel
+            ? context.tr("From the AI forecast: this river's level, its trend and the rain.",
+                'Daripada ramalan AI: paras sungai ini, arah alirannya dan hujan.', '依据 AI 预报：这条河的水位、趋势和降雨。')
+            : r.ownHistory
             ? context.tr('From ${r.hours} past hours of this river at a similar level, ${a.from} to ${a.to}.',
                 'Daripada ${r.hours} jam lepas sungai ini pada paras yang sama, ${a.from} hingga ${a.to}.',
                 '依据这条河在相近水位的 ${r.hours} 个历史小时（${a.from} 至 ${a.to}）。')
@@ -74,9 +69,9 @@ class AreaChanceBlock extends StatelessWidget {
                 'Daripada ${r.hours} jam lepas sungai-sungai pada paras yang sama, ${a.from} hingga ${a.to}.',
                 '依据各河流在相近水位的 ${r.hours} 个历史小时（${a.from} 至 ${a.to}）。');
     return Column(key: const ValueKey('area-chance'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Semantics(header: true, child: Text(context.tr('Next 24 hours', '24 jam akan datang', '未来 24 小时'), style: context.text.labelMedium)),
+      Semantics(header: true, child: Text(context.tr('Next $n hours', '$n jam akan datang', '未来 $n 小时'), style: context.text.labelMedium)),
       const SizedBox(height: 8),
-      // Large text: the number above the words, so neither is squeezed.
+      // Large text puts the number above the words
       if (largeText(context))
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [AreaChanceStat(a), const SizedBox(height: 8), main])
       else
@@ -89,7 +84,7 @@ class AreaChanceBlock extends StatelessWidget {
         const SizedBox(height: 2),
         Text(source, style: context.text.bodySmall!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
       ],
-      // A riskier river nearby, so a storm upstream is not hidden behind a calm nearest river.
+      // A riskier river nearby, so a storm upstream is not hidden
       if (h != null)
         Padding(
           padding: const EdgeInsets.only(top: 8),

@@ -1,33 +1,13 @@
--- =====================================================================
--- Relief centre allocation for a family, and supplies needed vs in stock.
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it once, AFTER family.sql.
---
--- Allocation (assign_family_centre): a small multi-criteria choice made
--- inside one transaction, so two families can never both take the last
--- places. For family f of N people, each open centre c is
---   feasible  if  occupied(c) + N <= capacity(c)                (whole family together)
---            and (nobody uses a wheelchair or c has a ramp)
---   cost(c) = 0.5 * min(distance/50 km, 1)
---           + 0.3 * (occupied(c) + N) / capacity(c)
---           + 0.2 * flood hazard at c (0 normal .. 1 danger, nearest gauge within 5 km)
---           + 0.15 if the family has pets and c does not take them
--- and the feasible centre with the lowest cost wins; centres that would be
--- over 90% full are used only when nothing else fits. occupied(c) = staff
--- count + families still on the way. The answer says why ("allocation_note").
--- ml/ (later) checks the same model with an exact solver on batches.
--- =====================================================================
-
--- ---------- what each centre offers ----------
+-- Family centre allocation and supplies needed. Run after family.sql.
+-- cost = 0.5 distance + 0.3 fullness + 0.2 river hazard (+0.15 if pets not allowed). Lowest feasible cost wins.
 
 alter table public.evacuation_points
-  -- Each hall is its own row with its own (unique) name, e.g. "PPS Sri Muda
-  -- Dewan A"; hall_group names the site that groups them ("PPS Sri Muda").
+    -- One row per hall, grouped by hall_group
   add column hall_group text check (hall_group is null or length(trim(hall_group)) between 1 and 40),
   add column has_wheelchair_ramp boolean not null default false,
   add column pet_friendly boolean not null default false;
 
--- Field officers record people and open/closed; access details are for coordinators.
+-- Field officers record people and open/closed only
 create function public.evacuation_points_access_guard() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -42,12 +22,9 @@ end $$;
 create trigger evacuation_points_access_guard before update on public.evacuation_points
   for each row execute function public.evacuation_points_access_guard();
 
--- Stock that the supply check counts (other stock simply has no kind).
 alter table public.inventory_items
   add column supply_kind text check (supply_kind in
     ('water_l', 'blanket', 'baby_pack', 'sanitary_pack', 'wheelchair', 'first_aid_kit'));
-
--- ---------- helpers ----------
 
 create function private.km(lat1 double precision, lon1 double precision,
     lat2 double precision, lon2 double precision) returns double precision
@@ -58,8 +35,7 @@ as $$
     + cos(radians(lat1)) * cos(radians(lat2)) * power(sin(radians(lon2 - lon1) / 2), 2))))
 $$;
 
--- 0 / 0.33 / 0.67 / 1 for Normal / Alert / Warning / Danger at the nearest
--- river gauge within 5 km with a reading from the last 3 hours; 0 if none.
+-- 0 / 0.33 / 0.67 / 1 for Normal to Danger at the nearest gauge within 5 km, 0 if none
 create function private.centre_hazard(p_lat double precision, p_lon double precision) returns double precision
 language sql stable security definer set search_path = ''
 as $$
@@ -75,8 +51,6 @@ as $$
     limit 1), 0)
 $$;
 
--- ---------- allocation (replaces the simple version in family.sql) ----------
-
 create or replace function public.assign_family_centre(p_household uuid, p_preferred uuid,
     p_lat double precision, p_lon double precision) returns uuid
 language plpgsql security definer set search_path = ''
@@ -90,12 +64,11 @@ declare
   why text := '';
   r record;
 begin
-  -- One allocation at a time: the capacity counts below cannot go stale.
+    -- One allocation at a time, so capacity counts cannot go stale
   perform pg_advisory_xact_lock(hashtext('floodready:shelter_allocation'));
   select * into h from public.headcounts where household_id = p_household;
   if h.household_id is null then return null; end if;
 
-  -- No location: measure from the centre the family picked, if any.
   if o_lat is null or o_lon is null then
     select lat, lon into o_lat, o_lon from public.evacuation_points where id = p_preferred;
   end if;
@@ -143,13 +116,11 @@ begin
     return null;
   end if;
 
-  -- The family's own choice stands when it fits and is not nearly full.
   if pref.id is not null and pref.fits and pref.ramp_ok and pref.load_after <= 0.9 then
     best := pref;
     why := format('Your choice: %s (%s km)', pref.name, round(pref.dist::numeric, 1));
   else
     why := format('Assigned to %s (%s km)', best.name, round(best.dist::numeric, 1));
-    -- Explain each nearer (or chosen) centre that was passed over.
     for r in select * from pg_temp.alloc
              where id <> best.id and (dist < best.dist or id = p_preferred)
              order by dist limit 3 loop
@@ -170,8 +141,7 @@ begin
 end $$;
 revoke execute on function public.assign_family_centre(uuid, uuid, double precision, double precision) from public;
 
--- Ask again (e.g. the centre filled up): re-runs the allocation for the
--- caller's active family registration from where they are now.
+-- Re-runs the allocation from where the family is now
 create function public.allocate_family_shelter(p_lat double precision, p_lon double precision) returns json
 language plpgsql security definer set search_path = ''
 as $$
@@ -186,15 +156,6 @@ end $$;
 revoke execute on function public.allocate_family_shelter(double precision, double precision) from public;
 grant execute on function public.allocate_family_shelter(double precision, double precision) to authenticated;
 
--- ---------- supplies needed vs in stock ----------
--- Per resource point (stock is kept there for all its centres), people on
--- the way or arrived and not expired:
---   water_l       = people x 3          blanket       = people x 1
---   baby_pack     = babies x 1          sanitary_pack = ceil((people - babies - elderly) x 0.5)
---   wheelchair    = people using one    first_aid_kit = each common sickness + "cold medicine" need
--- (people - babies - elderly = children and adults, including extra people
--- whose age was not given.) security_invoker: staff see only their area.
--- relief_supplies.sql replaces this view: the full supply list, sanitary pads counted in pads.
 create view public.shelter_supply_demand with (security_invoker = on) as
 with demand as (
   select e.resource_point_id,

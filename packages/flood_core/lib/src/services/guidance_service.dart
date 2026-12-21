@@ -2,9 +2,7 @@ import '../models/app_settings.dart';
 import '../models/risk_level.dart';
 import '../models/station_status.dart';
 
-/// "What To Do": short steps for each risk level.
-/// DRAFT wording: review against official NADMA / JPS advice before release.
-/// Chinese text is not written yet; it falls back to English.
+/// Draft wording to review against NADMA and JPS advice. Chinese falls back to English.
 class GuidanceService {
   const GuidanceService();
 
@@ -63,8 +61,7 @@ class GuidanceService {
   List<String> steps(RiskLevel level, {AppLanguage language = AppLanguage.en}) =>
       List.unmodifiable((language == AppLanguage.ms ? _ms : _en)[level]!);
 
-  /// Steps for a station's current state. When the level is unknown or the
-  /// data is old, the Alert steps are used so the advice stays on the safe side.
+  /// Unknown or old data uses the Alert steps, to stay on the safe side
   List<String> forStatus(StationStatus status, {AppLanguage language = AppLanguage.en}) =>
       steps(status.isActionable ? status.level! : RiskLevel.alert, language: language);
 }

@@ -1,5 +1,4 @@
-// Tests for the route Edge Function logic. Run (Node 22.18+):
-//   cd supabase/functions && node --test tests/
+// Run with cd supabase/functions && node --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRoute, inMalaysia } from '../_shared/route.ts';

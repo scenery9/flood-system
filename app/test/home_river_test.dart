@@ -1,6 +1,4 @@
-// TP99: a saved rain gauge (like Melaka's Kg. Sg. Putat RF) shows the nearest
-// river gauge's reading on Home, and its AI forecast; the card opens details.
-// Sample data; nothing is sent anywhere.
+// TP99: a saved rain gauge shows the nearest river gauge's reading and forecast.
 import 'package:flood_app/screens/home/home_screen.dart';
 import 'package:flood_app/screens/home/station_detail_screen.dart';
 import 'package:flood_core/flood_core.dart';
@@ -9,8 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers.dart';
 
-/// The sample stations, plus Kg. Sg. Putat: a rain gauge and, at the same
-/// place, a river gauge at Warning; and Stor Bukit Baru, a rain gauge ~4.8 km away.
+/// Adds Kg. Sg. Putat (rain gauge plus river gauge at Warning) and Stor Bukit Baru about 4.8 km away.
 class PutatRepository implements StationRepository {
   PutatRepository({this.ago = const Duration(minutes: 10)});
   final Duration ago;
@@ -94,7 +91,7 @@ void main() {
       final app = TestApp(followed: const ['SGR-KAJANG', 'JHR-AWAT', 'JHR-BULOH']);
       await app.start(tester);
       expect(order(app), ['JHR-AWAT', 'JHR-BULOH', 'SGR-KAJANG']);
-      await tapIt(tester, find.byKey(const ValueKey('change-area')));
+      await tapIt(tester, editAreaButton());
       expect(find.textContaining('nearest to you first'), findsOneWidget);
       // drag Kajang's handle from the bottom row to the top, like moving a card
       final handle = find.byKey(const ValueKey('drag-SGR-KAJANG'));
@@ -139,7 +136,7 @@ void main() {
       expect(tester.widget<StationDetailScreen>(find.byType(StationDetailScreen)).stationId, 'JHR-AWAT');
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tapIt(tester, find.byKey(const ValueKey('change-area')));
+      await tapIt(tester, editAreaButton());
       expect(find.byType(StationDetailScreen), findsNothing);
       expect(find.text('Saved areas'), findsOneWidget);
     });

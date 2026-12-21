@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:flood_core/flood_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show rootBundle;
@@ -7,19 +10,20 @@ import 'app/app_controller.dart';
 import 'app/platform.dart';
 import 'app/sample_data.dart';
 import 'screens/app_shell.dart';
+import 'screens/family/join_family_screen.dart';
 import 'security/phone_lock.dart';
 import 'security/phone_settings_store.dart';
 import 'theme/app_theme.dart';
 
-/// Shows alerts that arrive while the app is open (the phone shows them
-/// itself only when the app is closed or in the background).
+/// Shows alerts that arrive while the app is open.
 final messengerKey = GlobalKey<ScaffoldMessengerState>();
+
+final navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Live JPS data, routes and push alerts need the Supabase settings
-  // (secrets.json, see README "Round 6"). Without them: sample data only.
+  // Without Supabase settings the app uses sample data only
   final live = supabaseConfig.isSet;
   final api = live
       ? SupabaseApi(
@@ -29,32 +33,26 @@ Future<void> main() async {
       : null;
 
   late final AppController controller;
-  // Needs android/app/google-services.json from your Firebase project; else push stays off.
+  // Needs android/app/google-services.json, else push stays off
   final pushTokens = live
-      ? await FirebasePushTokens.start(onMessage: (title, body) {
-          messengerKey.currentState?.showSnackBar(SnackBar(content: Text(body.isEmpty ? title : '$title\n$body')));
-          controller.refresh();
-        })
+      // With the app open, the alert only shows on the Alerts page, so reload it
+      ? await FirebasePushTokens.start(onMessage: (title, body) => controller.refresh())
       : null;
 
   controller = AppController(AppDeps(
     repository: api == null ? SampleStationRepository() : LiveStationRepository(api),
-    // Live and sample station ids differ, so each keeps its own saved areas.
+    // Live and sample ids differ, so each keeps its own saved areas
     followedStore: live
         ? PhoneFollowedStore('followed_areas_live', defaults: LiveDefaults.followed)
         : PhoneFollowedStore('followed_areas', defaults: SampleData.defaultFollowed),
-    // Each store has its own key: a store's save replaces everything in it.
+    // A store's save replaces everything in it, so each has its own key
     settingsStore: PhoneSettingsStore('app_settings'),
     profileStore: PhoneSettingsStore('household_profile'),
     progressStore: PhoneSettingsStore('checklist_progress'),
     contactStore: PhoneSettingsStore('emergency_contact'),
-    // Relief centres from places/centres.csv (uploaded to Supabase); the last
-    // list is kept on the phone for use without internet. Sample ones otherwise.
+    // Last list is kept on the phone for offline use
     centres: api == null ? SampleData.centres() : LiveCentreTable(api, store: PhoneSettingsStore('centres_live')),
-    // Live: the real model's forecast.json from Supabase Storage once it is
-    // published, used only when its Ed25519 signature (forecast.json.sig)
-    // checks out against a key built into the app; otherwise a labelled
-    // practice forecast for the live stations.
+    // Live forecast only when its Ed25519 signature checks out, else a labelled practice forecast
     forecastSource: !live
         ? SampleForecastSource()
         : FallbackForecastSource(
@@ -63,35 +61,38 @@ Future<void> main() async {
               RemoteForecastSource(Uri.parse('${supabaseConfig.url}/storage/v1/object/public/forecasts/forecast.json.sig'), deviceHttp),
             )),
             PracticeForecastSource(() => controller.statuses)),
-    // Live: weather_outlook in Supabase (Open-Meteo + MET Malaysia, every 6 hours).
     rainOutlook: api == null ? null : LiveRainOutlookSource(api),
-    // Past rain at the gauge (jps_rainfall), for the Danger rain-spell advice.
     rainHistory: api == null ? null : LiveRainHistorySource(api),
-    // Floods from JKR's road reports, ongoing and settled; practice ones without Supabase.
+    readingHistory: api == null ? null : LiveReadingHistory(api),
     floodEvents: api == null ? SampleFloodEventSource() : LiveFloodEventSource(api),
-    // Created once per app start, so an unlock lasts until the app is closed.
+    // Created once per start, so an unlock lasts until the app closes
     lock: HouseholdLockService(PhoneSettingsStore('household_lock')),
     phone: DevicePhoneLockChecker(),
     opener: DeviceUrlOpener(),
-    // Phone GPS; a sample point is used if location is off or refused.
     location: DeviceLocationProvider(fallback: live ? LiveDefaults.userLocation : SampleData.userLocation),
     speaker: DeviceSpeaker(),
     voiceStore: PhoneSettingsStore('read_aloud'),
-    // Through our Edge Function: the openrouteservice key is never in the app.
-    // Without Supabase, routes open in Google Maps.
+    // The openrouteservice key is never in the app
     routes: api == null ? null : EdgeRouteProvider(api),
     push: api == null ? null : PushAlertService(api),
     pushTokens: pushTokens,
     heights: HeightAlertStore(PhoneSettingsStore(live ? 'height_alerts_live' : 'height_alerts')),
     liveData: live,
     flagsStore: PhoneSettingsStore('app_flags'),
-    // Routes to relief centres, kept for use without internet.
     routeStore: PhoneSettingsStore(live ? 'saved_routes_live' : 'saved_routes'),
-    // Without Supabase, reports and the headcount stay on the phone (and the app says so).
     reports: api == null ? null : SupabaseReportsBackend(api),
     reportsStore: PhoneSettingsStore('reports_on_phone'),
+    family: api == null
+        ? null
+        : FamilyService(
+            rpc: api.rpc,
+            readLocations: () => api.select('family_locations',
+                {'select': 'member_id,ciphertext,iv,key_version,updated_at'}, asUser: true),
+            keyStore: PhoneSettingsStore('family_key'),
+            web: inviteWebPage),
+    inviteTapToJoin: inviteSiteLive,
     contacts: kIsWeb ? null : DeviceContactPicker(),
-    // JPS data is logged every 15 minutes; reload as often while the app is open.
+    // JPS logs every 15 minutes
     refreshEvery: const Duration(minutes: 15),
     floodHistory: () => rootBundle.loadString('assets/flood_history.json'),
   ));
@@ -107,10 +108,31 @@ class FloodApp extends StatefulWidget {
 }
 
 class _FloodAppState extends State<FloodApp> {
+  StreamSubscription<Uri>? _links;
+
   @override
   void initState() {
     super.initState();
     widget.controller.init();
+    // Tapped invite links, at launch and while open
+    _links = AppLinks().uriLinkStream.listen(_openLink, onError: (_) {});
+  }
+
+  void _openLink(Uri uri) {
+    final family = widget.controller.deps.family;
+    if (family == null) return;
+    try {
+      family.readInvite('$uri');
+    } on ValidationException {
+      return;
+    }
+    navigatorKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => JoinFamilyScreen(link: '$uri')));
+  }
+
+  @override
+  void dispose() {
+    _links?.cancel();
+    super.dispose();
   }
 
   static double _scale(TextSize s) => switch (s) {
@@ -130,11 +152,12 @@ class _FloodAppState extends State<FloodApp> {
           return MaterialApp(
             title: 'FloodReady',
             scaffoldMessengerKey: messengerKey,
+            navigatorKey: navigatorKey,
             debugShowCheckedModeBanner: false,
             theme: buildTheme(highContrast: s.highContrast),
             builder: (context, child) {
               final mq = MediaQuery.of(context);
-              // The user's own phone text size is kept, then multiplied by the app setting.
+              // Phone text size multiplied by the app setting
               final phone = mq.textScaler.scale(1);
               return MediaQuery(
                 data: mq.copyWith(textScaler: TextScaler.linear((phone * _scale(s.textSize)).clamp(0.9, 2.0))),

@@ -1,13 +1,9 @@
-// TP75-TP79: alerts page (from More), route kept on the phone, flood
-// reports, the relief-centre headcount, and the smaller button-only changes.
-// Sample data; nothing is sent anywhere.
+// TP75-TP79: alerts page, saved route and headcount.
 import 'package:flood_app/app/app_controller.dart';
 import 'package:flood_app/app/platform.dart';
-import 'package:flood_app/app/sample_data.dart';
-import 'package:flood_app/screens/home/home_screen.dart';
 import 'package:flood_app/screens/home/weather_screen.dart';
-import 'package:flood_app/screens/report/report_screen.dart';
 import 'package:flood_core/flood_core.dart';
+import 'package:flood_app/widgets/common.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,7 +23,9 @@ void main() {
       expect(find.byKey(const ValueKey('alert-JHR-AWAT')), findsOneWidget);
       expect(find.byKey(const ValueKey('alert-JHR-SEGKECIL')), findsOneWidget);
       // Buloh Kasap is at Alert (below Warning) but the AI expects Warning.
-      expect(find.text('Warning expected'), findsOneWidget);
+      // Shown as a colour icon; the words are read out by screen readers
+      await reveal(tester, find.byKey(const ValueKey('alert-JHR-BULOH')));
+      expect(find.byWidgetPredicate((w) => w is RiskDot && w.label == 'Warning expected'), findsOneWidget);
       await tapIt(tester, find.byKey(const ValueKey('alert-JHR-SEGKECIL')));
       expect(find.text('River level'), findsOneWidget);
     });
@@ -76,13 +74,14 @@ void main() {
     testWidgets('Centres list shows the drive time once the road route is known', (tester) async {
       await TestApp().start(tester);
       await openTab(tester, 'Centres');
+      await reveal(tester, find.text('6.2 km · 12 min drive').first); // in the short list
       expect(find.text('6.2 km · 12 min drive'), findsWidgets);
     });
 
-    testWidgets('"Open with space only" hides full and closed centres', (tester) async {
+    testWidgets('"Open with space only" on See all hides full and closed centres', (tester) async {
       await TestApp().start(tester);
       await openTab(tester, 'Centres');
-      await reveal(tester, find.text('Dewan Jementah'));
+      await tapIt(tester, find.byKey(const ValueKey('centres-see-all')));
       expect(find.text('Dewan Jementah'), findsOneWidget);
       await tapIt(tester, find.byKey(const ValueKey('open-only-true')));
       expect(find.text('Dewan Jementah'), findsNothing);
@@ -91,10 +90,9 @@ void main() {
   });
 
   group('TP105 Home shortcuts', () {
-    testWidgets('report hidden, Preparation in its place; grid of 6 opens screens; See all opens More', (tester) async {
+    testWidgets('Preparation button; grid of 6 opens screens; See all opens More', (tester) async {
       final app = TestApp();
       await app.start(tester);
-      expect(find.byKey(const ValueKey('report-flooding')), findsNothing);
       await tapIt(tester, find.byKey(const ValueKey('go-prepare')));
       expect(app.controller.tab, AppTab.prepare);
       await openTab(tester, 'Home');
@@ -165,7 +163,7 @@ void main() {
       expect(radarRegionFor(LocationFix(GeoPoint(3.14, 101.69), issue: LocationIssue.denied)), RadarRegion.malaysia);
     });
 
-    testWidgets('TP106 flood chance near the area, from past readings, on Home and the station page', (tester) async {
+    testWidgets('TP106 3-hour flood chance near the area, on Home and in full on the Why screen', (tester) async {
       final app = TestApp(followed: const ['JHR-BULOH']);
       await app.start(tester);
       await reveal(tester, find.byKey(const ValueKey('forecast-chance')));
@@ -174,64 +172,20 @@ void main() {
       final shown = n.atDanger ? 'Danger' : percentText(n.chance!);
       expect(find.descendant(of: find.byKey(const ValueKey('forecast-chance')), matching: find.text(shown)), findsOneWidget);
       await reveal(tester, find.byKey(const ValueKey('area-chance')));
-      expect(find.textContaining(n.atDanger ? 'is at the JPS Danger level now' : 'Chance the nearest river reaches Danger in 24 hours'),
+      // Main alert: the AI's 3-hour Danger chance (the sample forecast has one for JHR-BULOH).
+      expect(n.hoursAhead, 3);
+      expect(find.textContaining(n.atDanger ? 'is at the JPS Danger level now' : 'Chance the nearest river reaches Danger in 3 hours'),
           findsWidgets);
       // Home is the short version: a higher river only when it is at Danger, no source line.
       expect(find.byKey(const ValueKey('higher-river')), a.higher?.atDanger == true ? findsWidgets : findsNothing);
       expect(find.textContaining('2026-11-17 to 2026-11-27'), findsNothing);
-      // The full block is on the "Why" screen, 24-hour tab.
+      // The 24-hour history chance is hidden for now
+      expect(app.controller.areaChanceFor(app.controller.currentArea!, model: false), isNull);
       await tapIt(tester, find.text('Why does the AI say this?').first);
-      await tapIt(tester, find.text('Next 24 hours'));
+      expect(find.text('Next 24 hours'), findsNothing);
       await reveal(tester, find.byKey(const ValueKey('area-chance')));
       expect(find.byKey(const ValueKey('higher-river')), a.higher == null ? findsNothing : findsWidgets);
-      if (!n.atDanger) expect(find.textContaining('2026-11-17 to 2026-11-27'), findsWidgets); // where the number comes from
-    });
-  });
-
-  group('TP77 Report flooding', () {
-    testWidgets('flooding here now: buttons only; appears under My reports', (tester) async {
-      final app = TestApp();
-      await app.start(tester);
-      await openReport(tester);
-      expect(find.textContaining('Near '), findsOneWidget); // place from the phone's location
-      await tapIt(tester, find.byKey(const ValueKey('depth-knee')));
-      await tapIt(tester, find.byKey(const ValueKey('report-send')));
-      expect(find.text('Report saved on this phone (test version).'), findsOneWidget);
-      await tester.pumpAndSettle();
-      expect(find.text('Flooding seen'), findsOneWidget);
-      expect(find.text('Being checked'), findsOneWidget);
-      final mine = await app.controller.myReports();
-      expect(mine.single.depth, DepthBand.knee);
-      await waitForSnackBar(tester);
-    });
-
-    testWidgets('damage: Send stays off until what and how bad are chosen', (tester) async {
-      final app = TestApp();
-      await app.start(tester);
-      await openReport(tester);
-      await tapIt(tester, find.byKey(const ValueKey('kind-damage')));
-      FilledButton send() => tester.widget<FilledButton>(find.byKey(const ValueKey('report-send')));
-      await reveal(tester, find.byKey(const ValueKey('report-send')));
-      expect(send().onPressed, isNull);
-      await tapIt(tester, find.byKey(const ValueKey('type-road')));
-      await tapIt(tester, find.byKey(const ValueKey('severity-severe')));
-      await tapIt(tester, find.byKey(const ValueKey('when-hourAgo')));
-      await reveal(tester, find.byKey(const ValueKey('report-send')));
-      expect(send().onPressed, isNotNull);
-      await tapIt(tester, find.byKey(const ValueKey('report-send')));
-      final r = (await app.controller.myReports()).single;
-      expect(r.kind, ReportKind.damage);
-      expect(r.type, DamageType.road);
-      expect(DateTime.now().difference(r.occurredAt).inMinutes, closeTo(60, 2));
-      await waitForSnackBar(tester);
-    });
-
-    testWidgets('location off: the report needs a place picked on the map', (tester) async {
-      await TestApp(location: LocationFix(SampleData.userLocation, issue: LocationIssue.denied)).start(tester);
-      await openReport(tester);
-      await tapIt(tester, find.byKey(const ValueKey('report-send')));
-      expect(find.textContaining('pick the place on the map'), findsWidgets);
-      await waitForSnackBar(tester);
+      if (!n.atDanger) expect(find.textContaining('From the AI forecast'), findsWidgets); // where the number comes from
     });
   });
 
@@ -266,8 +220,16 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const ValueKey('headcount-centre'))).data, 'SK Buloh Kasap');
       await waitForSnackBar(tester);
 
-      await tapIt(tester, find.byKey(const ValueKey('headcount-status-arrived')));
-      expect(app.controller.headcount!.status, HeadcountStatus.arrived);
+      // Places are held; only centre staff can check the family in.
+      expect(find.byKey(const ValueKey('headcount-status-arrived')), findsNothing);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('headcount-status'))).data, 'On the way');
+      final hall = app.controller.centres.firstWhere((n) => n.point.name == 'SK Buloh Kasap').point;
+      expect([hall.occupancy, hall.expected, hall.taken], [120, 4, 124], reason: '120/400 becomes 124/400');
+      await tapIt(tester, find.byKey(const ValueKey('headcount-not-coming')));
+      await closeResult(tester);
+      expect(app.controller.headcount!.status, HeadcountStatus.left);
+      expect(app.controller.centres.firstWhere((n) => n.point.name == 'SK Buloh Kasap').point.taken, 120,
+          reason: 'not coming: places given back');
 
       await tapIt(tester, find.byKey(const ValueKey('headcount-remove')));
       await tapIt(tester, find.byKey(const ValueKey('headcount-remove-yes')));
@@ -363,7 +325,7 @@ void main() {
     testWidgets('add an area: nearest stations first, star to save from the river list', (tester) async {
       final app = TestApp(followed: const ['JHR-AWAT']);
       await app.start(tester);
-      await tapIt(tester, find.byKey(const ValueKey('change-area')));
+      await tapIt(tester, editAreaButton());
       await tapIt(tester, find.byKey(const ValueKey('add-area')));
       expect(find.textContaining('Segamat, Johor · '), findsWidgets); // distance shown
       await tester.pageBack();
@@ -435,18 +397,15 @@ void main() {
       final app = TestApp();
       await app.start(tester);
       await tapIt(tester, find.byKey(const ValueKey('read-forecast-JHR-AWAT')));
-      expect(app.speaker.spoken.single.$1, contains('In one hour, about 19.99 metres.'));
+      final said = app.speaker.spoken.single.$1;
+      expect(said, contains('In one hour, about 19.99 metres, likely between 19.93 metres and 20.05 metres. Right about 8 in 10 times.'));
+      expect(said, contains('likely between 19.90 metres and 20.18 metres. Right about 8 in 10 times.')); // the 3-hour range
       await tapIt(tester, find.text('Why does the AI say this?').first);
       await reveal(tester, find.byKey(const ValueKey('now-later-JHR-AWAT')));
       expect(tester.widget<Text>(find.byKey(const ValueKey('gauge-next-hour'))).data, 'about 19.99 m');
+      expect(tester.widget<Text>(find.byKey(const ValueKey('gauge-next-hour-note'))).data, '19.93 – 20.05 m');
+      expect(tester.widget<Text>(find.byKey(const ValueKey('gauge-next-hour-note1'))).data, 'Right about 8 in 10 times');
       expect(find.textContaining('In 1 hour ('), findsOneWidget);
     });
   });
-}
-
-/// Report flooding is hidden on Home while locked (kShowReportOnHome), so the tests open it directly.
-Future<void> openReport(WidgetTester tester) async {
-  if (kShowReportOnHome) return tapIt(tester, find.byKey(const ValueKey('report-flooding')));
-  Navigator.of(tester.element(find.byType(HomeScreen))).push(MaterialPageRoute<void>(builder: (_) => const ReportScreen()));
-  await tester.pumpAndSettle();
 }

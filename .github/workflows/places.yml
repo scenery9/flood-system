@@ -1,8 +1,6 @@
 name: Upload relief centres and resource points
 
-# Runs when places/centres.csv or places/resource_points.csv changes on main
-# (or by hand from the Actions tab). Checks the files first; Supabase is only
-# changed when every row is valid. Uses the same secrets as the JPS logger.
+# Runs when places/*.csv changes. Supabase is updated only if every row is valid.
 on:
   push:
     branches: [main]

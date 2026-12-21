@@ -1,20 +1,4 @@
--- =====================================================================
--- Staff areas: each staff member works only inside their own area.
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it once, AFTER schema.sql and readings.sql.
---
---   Super Admin   = every district.
---   Coordinator   = one district (staff_profiles.assigned_district).
---   Field Officer = one resource point (staff_profiles.assigned_resource_point_id)
---                   and the relief centres it supplies. Sees damage reports in
---                   that point's district but cannot review them.
---
--- Same rules as packages/flood_core (StaffSession.covers..., AccessControl).
--- Rows that already exist without a district are visible to Super Admins only
--- until a district is set. The query at the end of this file lists them.
--- =====================================================================
-
--- ---------- the nine Selangor districts (JPS spelling) ----------
+-- Staff see only their own area. Run after schema.sql and readings.sql.
 
 create table public.districts (name text primary key);
 insert into public.districts (name) values
@@ -24,23 +8,18 @@ alter table public.districts enable row level security;
 create policy districts_read on public.districts for select to anon, authenticated using (true);
 grant select on public.districts to anon, authenticated;
 
--- ---------- new columns ----------
-
 alter table public.resource_points add column district text references public.districts (name);
 alter table public.evacuation_points add column district text references public.districts (name);
 alter table public.staff_profiles add column assigned_district text references public.districts (name);
 alter table public.damage_reports add column district text references public.districts (name);
 create index damage_reports_district_idx on public.damage_reports (district);
 
--- New and edited points must have a district. "not valid" leaves old rows
--- alone until someone edits them.
+-- "not valid" leaves old rows alone until someone edits them
 alter table public.resource_points
   add constraint resource_points_district_required check (district is not null) not valid;
 alter table public.evacuation_points
   add constraint evacuation_points_district_required check (district is not null) not valid;
 
--- A coordinator now needs a district (was: a resource point);
--- a field officer needs a resource point.
 alter table public.staff_profiles drop constraint staff_profiles_check;
 alter table public.staff_profiles
   add constraint staff_coordinator_needs_district
@@ -48,11 +27,6 @@ alter table public.staff_profiles
   add constraint staff_officer_needs_point
     check (role <> 'field_officer' or assigned_resource_point_id is not null) not valid;
 
--- ---------- helpers: what is inside the caller's area ----------
--- security definer: they read staff_profiles / resource_points / evacuation_points
--- without being limited by those tables' own row rules.
-
--- Coordinator: their district. Field officer: their resource point's district.
 create function public.staff_district() returns text
 language sql stable security definer set search_path = ''
 as $$
@@ -71,7 +45,7 @@ as $$
   where id = (select auth.uid()) and active and role = 'field_officer'
 $$;
 
--- Records with no district: Super Admin only.
+-- Records with no district are for Super Admins only
 create function public.staff_covers_district(d text) returns boolean
 language sql stable security definer set search_path = ''
 as $$
@@ -90,7 +64,6 @@ as $$
   end, false)
 $$;
 
--- A relief centre, given its district and supplying resource point.
 create function public.staff_covers_centre(d text, rp uuid) returns boolean
 language sql stable security definer set search_path = ''
 as $$
@@ -101,7 +74,6 @@ as $$
   end, false)
 $$;
 
--- Same, by centre id (for headcounts). No centre: Super Admin only.
 create function public.staff_covers_centre_id(ep uuid) returns boolean
 language sql stable security definer set search_path = ''
 as $$
@@ -121,9 +93,7 @@ begin
   end loop;
 end $$;
 
--- ---------- damage reports: district from the nearest JPS station ----------
--- Within 25 km, Selangor stations only (readings.sql keeps jps_stations up to
--- date). Always worked out here, so a reporter cannot choose it.
+-- District from the nearest Selangor station within 25 km, so a reporter cannot choose it
 create function public.nearest_district(p_lat double precision, p_lon double precision)
 returns text
 language sql stable security definer set search_path = ''
@@ -149,16 +119,13 @@ begin
   if tg_op = 'INSERT' then
     new.district := public.nearest_district(new.lat, new.lon);
   else
-    new.district := old.district; -- a review never moves a report to another area
+    new.district := old.district;
   end if;
   return new;
 end $$;
 create trigger damage_reports_set_district before insert or update on public.damage_reports
   for each row execute function public.damage_reports_set_district();
 
--- ---------- row rules, now limited by area ----------
-
--- evacuation points: everyone reads (public map); changes only inside the area
 drop policy evac_insert on public.evacuation_points;
 drop policy evac_update on public.evacuation_points;
 drop policy evac_delete on public.evacuation_points;
@@ -172,7 +139,6 @@ create policy evac_delete on public.evacuation_points for delete to authenticate
   using ((select public.staff_role()) in ('super_admin', 'coordinator')
          and public.staff_covers_centre(district, resource_point_id));
 
--- resource points
 drop policy rp_read on public.resource_points;
 drop policy rp_insert on public.resource_points;
 drop policy rp_update on public.resource_points;
@@ -188,7 +154,6 @@ create policy rp_update on public.resource_points for update to authenticated
 create policy rp_delete on public.resource_points for delete to authenticated
   using ((select public.staff_role()) in ('super_admin', 'coordinator') and public.staff_covers_point(id));
 
--- inventory: by the resource point that holds it
 drop policy inv_read on public.inventory_items;
 drop policy inv_insert on public.inventory_items;
 drop policy inv_update on public.inventory_items;
@@ -204,8 +169,6 @@ create policy inv_delete on public.inventory_items for delete to authenticated
   using ((select public.staff_role()) in ('super_admin', 'coordinator')
          and public.staff_covers_point(resource_point_id));
 
--- damage reports: reporters see their own; staff see their district;
--- only Super Admins and Coordinators review
 drop policy dr_read on public.damage_reports;
 drop policy dr_review on public.damage_reports;
 create policy dr_read on public.damage_reports for select to authenticated
@@ -215,15 +178,6 @@ create policy dr_review on public.damage_reports for update to authenticated
          and public.staff_covers_district(district))
   with check ((select public.staff_role()) in ('super_admin', 'coordinator'));
 
--- headcounts: households manage their own; staff see their centres
 drop policy hc_read on public.headcounts;
 create policy hc_read on public.headcounts for select to authenticated
   using (household_id = (select auth.uid()) or public.staff_covers_centre_id(evacuation_point_id));
-
--- ---------- after running: rows that still need a district ----------
--- select 'resource point' as kind, name from public.resource_points where district is null
--- union all select 'relief centre', name from public.evacuation_points where district is null
--- union all select 'coordinator', username from public.staff_profiles
---   where role = 'coordinator' and assigned_district is null
--- union all select 'field officer', username from public.staff_profiles
---   where role = 'field_officer' and assigned_resource_point_id is null;

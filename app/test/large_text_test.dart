@@ -1,6 +1,4 @@
-// The forecast card, saved-area card and station page at the largest text size
-// the app allows (2x) on a small phone (360 x 640), in both themes. Flutter
-// fails the test if any text or tag runs past its box. Sample data only.
+// Key screens at 2x text on a 360 x 640 phone in both themes. Any overflow fails.
 import 'package:flood_app/screens/home/station_detail_screen.dart';
 import 'package:flood_core/flood_core.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,14 +18,17 @@ void main() {
       await tester.pumpAndSettle();
 
       // Home: saved-area card, then every part of the forecast card.
-      for (final key in ['tile-river', 'tile-rain', 'practice-forecast', 'forecast-chance', 'area-chance']) {
-        await reveal(tester, find.byKey(ValueKey(key)));
+      await reveal(tester, find.byKey(const ValueKey('tile-river')).first);
+      // Rainfall sits in the same row, so revealing it would slide the strip to the next area.
+      expect(find.byKey(const ValueKey('tile-rain')), findsWidgets);
+      for (final key in ['practice-forecast', 'forecast-chance', 'area-chance']) {
+        await reveal(tester, find.byKey(ValueKey(key)).first);
         expect(find.byKey(ValueKey(key)), findsWidgets, reason: key);
       }
 
       // The gauge moved from the Home card to the "Why" screen.
       await tapIt(tester, find.text('Why does the AI say this?').first);
-      for (final key in ['gauge-change', 'gauge-range']) {
+      for (final key in ['gauge-change', 'gauge-range', 'gauge-range-note', 'why-range-note']) {
         await reveal(tester, find.byKey(ValueKey(key)));
         expect(find.byKey(ValueKey(key)), findsWidgets, reason: key);
       }

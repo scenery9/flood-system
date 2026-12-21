@@ -1,5 +1,4 @@
-// TP109: at Danger, a long rain spell with more rain coming says "Leave now"
-// on Home and on the Danger checklist (sample: Kg. Awat is at Danger).
+// TP109: at Danger, a long rain spell with more rain coming says "Leave now".
 import 'package:flood_core/flood_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,7 +27,15 @@ void main() {
     await app.start(tester);
     expect(app.controller.dangerRain?.kind, RainSpellKind.heavyHalfDay);
     expect(find.text('Leave now, do not wait 30 minutes'), findsOneWidget);
+    // The reason is behind the arrow, the instruction always shows
+    expect(find.textContaining('Heavy rain for half a day (36 mm in 12 hours)'), findsNothing);
+    final arrow = find.descendant(of: find.byKey(const ValueKey('danger-rain')), matching: find.byKey(const ValueKey('expand-toggle')));
+    await tester.tap(arrow);
+    await tester.pumpAndSettle();
     expect(find.textContaining('Heavy rain for half a day (36 mm in 12 hours)'), findsOneWidget);
+    await tester.longPress(find.text('Leave now, do not wait 30 minutes'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Heavy rain for half a day (36 mm in 12 hours)'), findsNothing);
     await openTab(tester, 'Prepare');
     expect(find.byKey(const ValueKey('danger-rain')), findsOneWidget);
   });

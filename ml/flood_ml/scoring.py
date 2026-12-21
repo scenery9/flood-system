@@ -1,18 +1,4 @@
-"""Flood-focused scores, used to choose between models and inputs.
-
-Overall MAE is dominated by quiet hours, when the river barely moves. A flood
-forecast is judged first on the hours that matter:
-
-  high-water hours   the river is at least HIGH_WATER_FILL of the way from Normal to
-                     Alert now, or the target takes it to Alert or above
-
-Every candidate also gets the full prediction metrics (metrics.py: MAE, RMSE, NSE,
-Willmott's d, persistence index, bias, peak error), overall and on high-water hours.
-
-Choice rule (choose): among candidates whose overall MAE is within MAE_GUARD of
-the best overall MAE, take the lowest high-water MAE (ties: the earlier, simpler one).
-So a model may not buy a better flood score with a much worse everyday forecast.
-"""
+"""Chooses models by high-water MAE, among those within MAE_GUARD of the best overall MAE."""
 import numpy as np
 
 from .features import FILL, SPAN
@@ -45,7 +31,6 @@ def flood_scores(pred, rows, target):
 
 
 def choose(scores):
-    """Name of the best candidate. scores: {name: flood_scores(...)} in order of preference."""
     names = [n for n, s in scores.items() if s.get("mae_m") is not None]
     if not names:
         return None

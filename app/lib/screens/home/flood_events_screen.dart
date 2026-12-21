@@ -4,11 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import 'station_detail_screen.dart';
 
 enum _Show { ongoing, settled }
 
-/// "Ongoing floods": floods JKR reported on public roads. Ongoing and settled
-/// ones are kept apart (one list at a time); settled stay viewable.
 class FloodEventsScreen extends StatefulWidget {
   const FloodEventsScreen({super.key});
 
@@ -115,7 +114,6 @@ String _place(FloodEvent e) => [e.road, e.district].whereType<String>().where((s
 
 String _date(BuildContext context, DateTime t) => MaterialLocalizations.of(context).formatShortMonthDay(t.toLocal());
 
-/// JKR's words for the water, in the app's language when known.
 String _situation(BuildContext context, String s) => switch (s) {
       'Water Rising' => context.tr('Water rising', 'Air naik', '水位上涨'),
       'Water Receding' => context.tr('Water going down', 'Air surut', '水位下降'),
@@ -152,8 +150,20 @@ class _EventRow extends StatelessWidget {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(_place(e).isEmpty ? context.tr('Flood', 'Banjir', '水灾') : _place(e),
-                    style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
+                Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text(_place(e).isEmpty ? context.tr('Flood', 'Banjir', '水灾') : _place(e),
+                      style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
+                  if (peak != null)
+                    Semantics(
+                      label: context.tr('River peak: ${context.levelName(peak)}', 'Puncak sungai: ${context.levelName(peak)}',
+                          '河流最高：${context.levelName(peak)}'),
+                      excludeSemantics: true,
+                      child: Text(context.levelName(peak),
+                          key: const ValueKey('flood-peak'),
+                          style: context.text.bodyLarge!
+                              .copyWith(fontWeight: FontWeight.w700, color: StatusPill.risk(context, peak).color)),
+                    ),
+                ]),
                 const SizedBox(height: 2),
                 Text(
                     e.ongoing
@@ -164,9 +174,6 @@ class _EventRow extends StatelessWidget {
                     style: context.text.bodyMedium),
                 const SizedBox(height: 6),
                 Wrap(spacing: 6, runSpacing: 6, children: [
-                  if (peak != null)
-                    StatusPill.risk(context, peak).withText(context.tr('River peak: ${context.levelName(peak)}',
-                        'Puncak sungai: ${context.levelName(peak)}', '河流最高：${context.levelName(peak)}')),
                   if (e.depthM != null && e.depthM! > 0)
                     StatusPill(text: context.tr('${metres(e.depthM!)} deep', 'dalam ${metres(e.depthM!)}', '水深 ${metres(e.depthM!)}'),
                         color: c.text, tint: c.primaryTint),
@@ -183,11 +190,7 @@ class _EventRow extends StatelessWidget {
   }
 }
 
-extension on StatusPill {
-  StatusPill withText(String t) => StatusPill(text: t, color: color, tint: tint, icon: icon, iconColor: iconColor, fontSize: fontSize);
-}
 
-/// One flood: where, what JKR says, whether it is over, and the rivers nearby.
 class FloodEventScreen extends StatelessWidget {
   const FloodEventScreen({super.key, required this.event});
   final FloodEvent event;
@@ -267,26 +270,42 @@ class _RiverRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = river;
     final km = r.distanceKm;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: context.colors.divider))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${r.name ?? r.code}${km == null ? '' : ' · ${km.toStringAsFixed(1)} km'}',
-            style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 6),
-        Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          if (r.peakM != null) ...[
-            Text(context.tr('Highest ${metres(r.peakM!)}', 'Tertinggi ${metres(r.peakM!)}', '最高 ${metres(r.peakM!)}'), style: context.text.bodyMedium),
-            if (r.peakLevel != null) StatusPill.risk(context, r.peakLevel),
-          ],
-          if (r.latestM != null) ...[
-            Text(context.tr('Now ${metres(r.latestM!)}', 'Kini ${metres(r.latestM!)}', '现在 ${metres(r.latestM!)}'), style: context.text.bodyMedium),
-            if (r.latestLevel != null) StatusPill.risk(context, r.latestLevel),
-          ],
-          if (r.peakM == null && r.latestM == null)
-            Text(context.tr('No readings kept for this flood', 'Tiada bacaan disimpan untuk banjir ini', '此次水灾没有保存读数'), style: context.text.bodyMedium),
+    final c = context.colors;
+    final known = AppScope.of(context).statusOf(r.code) != null;
+    final body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('${r.name ?? r.code}${km == null ? '' : ' · ${km.toStringAsFixed(1)} km'}',
+          style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
+      const SizedBox(height: 6),
+      if (r.latestM != null)
+        Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(context.tr('Now ${metres(r.latestM!)}', 'Kini ${metres(r.latestM!)}', '现在 ${metres(r.latestM!)}'),
+              style: context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular)),
+          if (r.latestLevel != null) StatusPill.risk(context, r.latestLevel),
         ]),
-      ]),
+      if (r.peakM != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text(
+              context.tr('Highest ${metres(r.peakM!)}', 'Tertinggi ${metres(r.peakM!)}', '最高 ${metres(r.peakM!)}'),
+              style: context.text.bodySmall!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
+        ),
+      if (r.peakM == null && r.latestM == null)
+        Text(context.tr('No readings kept for this flood', 'Tiada bacaan disimpan untuk banjir ini', '此次水灾没有保存读数'), style: context.text.bodyMedium),
+    ]);
+    return Semantics(
+      button: known,
+      child: InkWell(
+        key: ValueKey('flood-river-${r.code}'),
+        onTap: known
+            ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StationDetailScreen(stationId: r.code)))
+            : null,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: c.divider))),
+          child: Row(children: [Expanded(child: body), if (known) const Chevron()]),
+        ),
+      ),
     );
   }
 }

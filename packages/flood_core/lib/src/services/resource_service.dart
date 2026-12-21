@@ -8,9 +8,7 @@ import '../models/staff.dart';
 import '../util/geo.dart';
 import 'access_control.dart';
 
-/// Staff: resource points, stock, catalogue mapping, expiry and supply alerts.
-/// Every list only contains what is inside the staff member's area
-/// (see [StaffSession.coversResourcePoint]); changes outside it are refused.
+/// Staff stock and supplies, limited to the staff member's area.
 class ResourceService {
   ResourceService({
     required this.points,
@@ -27,14 +25,12 @@ class ResourceService {
   final IdGenerator newId;
   final DateTime Function() _clock;
 
-  // ---------- resource points ----------
-
   Future<List<ResourcePoint>> listPoints(StaffSession? session) async {
     AccessControl.require(session, Permission.viewOperations);
     return (await points.all()).where(session!.coversResourcePoint).toList();
   }
 
-  /// [district] may be left out by a Coordinator (their own district is used).
+  /// A Coordinator's own district is used when [district] is left out
   Future<ResourcePoint> addPoint(StaffSession? session,
       {required String name, required GeoPoint location, String? district}) async {
     AccessControl.require(session, Permission.managePoints);
@@ -49,7 +45,7 @@ class ResourceService {
     return p;
   }
 
-  /// Deletes a resource point. Refused while it holds stock or supplies a centre.
+  /// Refused while it holds stock or supplies a centre
   Future<void> removePoint(StaffSession? session, String id) async {
     AccessControl.require(session, Permission.managePoints);
     AccessControl.requireArea(session!.coversResourcePoint(await _point(id)));
@@ -61,8 +57,6 @@ class ResourceService {
     }
     await points.remove(id);
   }
-
-  // ---------- stock ----------
 
   Future<List<InventoryItem>> listItems(StaffSession? session, {String? resourcePointId}) async {
     AccessControl.require(session, Permission.viewOperations);
@@ -93,7 +87,7 @@ class ResourceService {
     return i;
   }
 
-  /// Stock received (+) or given out (-). Refuses to go below zero.
+  /// Refuses to go below zero
   Future<InventoryItem> changeQuantity(StaffSession? session, String itemId, double delta) async {
     AccessControl.require(session, Permission.updateStock);
     final item = await _item(itemId);
@@ -105,9 +99,14 @@ class ResourceService {
     return updated;
   }
 
-  /// Moves [quantity] of a stock line to another resource point in the
-  /// caller's area. Joins a matching line there (same name, supply and
-  /// expiry date), otherwise starts a new one. Returns the line it landed in.
+  /// Takes away a stock line, used to undo one added by mistake
+  Future<void> removeItem(StaffSession? session, String itemId) async {
+    AccessControl.require(session, Permission.updateStock);
+    await _requireItemArea(session!, await _item(itemId));
+    await items.remove(itemId);
+  }
+
+  /// Joins a matching line at the destination, else starts a new one
   Future<InventoryItem> transfer(StaffSession? session, String itemId, String toPointId, double quantity) async {
     AccessControl.require(session, Permission.updateStock);
     final item = await _item(itemId);
@@ -134,11 +133,7 @@ class ResourceService {
     return landed;
   }
 
-  /// Standard supplies at one resource point: needed for the people at the
-  /// open centres it supplies over [days] days vs usable stock (not expired).
-  /// [babies], [elderly], [reducedMobility], [padUsers] and [registered]
-  /// (people in those head counts) come from the families who registered.
-  /// Food for the other [plan] has no target (stock only).
+  /// Needed vs usable stock over [days] days. [notYetIn] people are planned for too, so the centre does not run short.
   Future<List<SupplyLine>> supplyCheck(StaffSession? session, String resourcePointId,
       {int days = 3,
       int babies = 0,
@@ -146,6 +141,7 @@ class ResourceService {
       int reducedMobility = 0,
       int padUsers = 0,
       int registered = 0,
+      int notYetIn = 0,
       int paracetamolFamilies = 0,
       FoodPlan plan = FoodPlan.cook}) async {
     AccessControl.require(session, Permission.viewOperations);
@@ -153,8 +149,8 @@ class ResourceService {
     final now = _clock();
     final people = (await evacuationPoints.all())
         .where((e) => e.resourcePointId == resourcePointId && e.isOpen)
-        .fold<int>(0, (sum, e) => sum + e.occupancy);
-    // People who did not register count as half needing pads.
+        .fold<int>(0, (sum, e) => sum + e.occupancy) + notYetIn;
+    // People who did not register count as half needing pads
     final unregistered = (people - registered).clamp(0, people);
     final stock = (await items.all()).where((i) => i.resourcePointId == resourcePointId && !i.isExpiredAt(now));
     double? need(ReliefSupply s) {
@@ -193,8 +189,6 @@ class ResourceService {
     if (q.isNaN || q.isInfinite || q < 0) throw ValidationException('Quantity cannot be negative');
   }
 
-  // ---------- catalogue mapping ("Map Inventory") ----------
-
   Future<CatalogueUnit> addCatalogueUnit(
     StaffSession? session, {
     required String name,
@@ -212,7 +206,6 @@ class ResourceService {
     return c;
   }
 
-  /// Links a stock item to a catalogue unit. Pass null to remove the link.
   Future<InventoryItem> mapItem(StaffSession? session, String itemId, String? catalogueUnitId) async {
     AccessControl.require(session, Permission.mapInventory);
     final item = await _item(itemId);
@@ -230,9 +223,6 @@ class ResourceService {
   Future<List<InventoryItem>> unmappedItems(StaffSession? session) async =>
       (await listItems(session)).where((i) => i.catalogueUnitId == null).toList();
 
-  // ---------- alerts ----------
-
-  /// Stock that has expired or expires within [withinDays], soonest first.
   Future<List<InventoryItem>> expiringItems(StaffSession? session, {int withinDays = 30}) async {
     AccessControl.require(session, Permission.viewOperations);
     final limit = _clock().add(Duration(days: withinDays));
@@ -242,9 +232,7 @@ class ResourceService {
       ..sort((a, b) => a.expiryDate!.compareTo(b.expiryDate!));
   }
 
-  /// Supplies that will last fewer than [minDays] days, worst first.
-  /// People served = occupancy of the open centres a resource point supplies.
-  /// Expired and unmapped stock is not counted.
+  /// Expired and unmapped stock is not counted
   Future<List<SupplyAlert>> supplyAlerts(StaffSession? session, {double minDays = 3}) async {
     AccessControl.require(session, Permission.viewOperations);
     final now = _clock();
@@ -270,8 +258,7 @@ class ResourceService {
     return alerts..sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
   }
 
-  /// The district for a new point or centre: a Coordinator's own district
-  /// (they may not choose another one); a Super Admin must choose one.
+  /// A Coordinator cannot choose another district, a Super Admin must choose one
   static String pickDistrict(StaffSession session, String? district) {
     final chosen = normaliseDistrict(district);
     if (district != null && district.trim().isNotEmpty && chosen == null) {

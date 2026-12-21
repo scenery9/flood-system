@@ -1,24 +1,16 @@
-"""Reading the public JPS Selangor API (the same feed as infobanjirjps.selangor.gov.my).
-Melaka is read from its web pages in melaka.py, and both states can also be read
-from the national pages in publicinfobanjir.py; all are stored the same way.
-
-Every response only holds each station's LATEST value, so anything not logged
-when it is shown is lost. Times are Malaysia time (UTC+8) and are stored in UTC.
-"""
+"""JPS Selangor API. It only holds each station's latest value, so anything not logged in time is lost."""
 from datetime import datetime, timedelta, timezone
 
 import requests
 
 BASE = "https://infobanjirjps.selangor.gov.my/JPSAPI/api"
-DISTRICT_IDS = range(1, 10)  # Selangor's 9 districts
+DISTRICT_IDS = range(1, 10)
 MYT = timezone(timedelta(hours=8))
-FAULT_BELOW = -8888  # JPS codes: -9999 offline, -8888 estimated
+FAULT_BELOW = -8888  # -9999 offline, -8888 estimated
 HEADERS = {"User-Agent": "fyp-flood-logger (student project; reads public data every 15 min)"}
 TIMEOUT_S = 30
 MAX_CLOCK_AHEAD = timedelta(minutes=10)
-# Readings older than this are not stored. Stuck stations keep showing a reading
-# from months ago; and the daily archive can then safely close a day once it is
-# more than a day old (see archive.py).
+# Stuck stations show readings from months ago, and the archive needs days to close
 MAX_READING_AGE = timedelta(hours=24)
 
 
@@ -30,8 +22,7 @@ def get_json(path, session=None):
 
 
 def parse_time(text):
-    """'17/11/2026 14:45:00' or '17/11/2026 14:45' (Malaysia time) -> '2026-11-17T06:45:00Z'.
-    None if unreadable."""
+    """Malaysia time '17/11/2026 14:45[:00]' to UTC ISO, or None."""
     if not isinstance(text, str):
         return None
     text = " ".join(text.split())
@@ -55,14 +46,12 @@ def _number(v):
 
 
 def _recent(iso, now):
-    """Not in the future and not older than MAX_READING_AGE."""
     t = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     return now - MAX_READING_AGE <= t <= now + MAX_CLOCK_AHEAD
 
 
 def river_level_rows(payload, now):
-    """Rows for jps_river_levels. Offline (-9999), empty, future-dated and stale
-    (over 24 h old) readings are skipped."""
+    """Skips offline, empty, future and stale readings."""
     rows = []
     for s in payload.get("stations") or []:
         code, at, level = s.get("stationCode"), parse_time(s.get("lastUpdate")), _number(s.get("waterLevel"))
@@ -73,8 +62,6 @@ def river_level_rows(payload, now):
 
 
 def river_level_problems(payload, now):
-    """{station code: problem} for each river station whose reading river_level_rows
-    skips, so the app can say why there is no new reading (supabase/reading_problems.sql)."""
     out = {}
     for s in payload.get("stations") or []:
         code = (s.get("stationCode") or "").strip()
@@ -97,8 +84,7 @@ def river_level_problems(payload, now):
 
 
 def rainfall_rows(payload, now):
-    """Rows for jps_rainfall. hourlyRainfall is a rolling 60-minute total and
-    todayRainfall is the total since midnight; both are stored as given."""
+    """hourlyRainfall is a rolling 60-minute total. Both values are stored as given."""
     rows = []
     for s in payload.get("stations") or []:
         code, at = s.get("stationCode"), parse_time(s.get("lastUpdate"))
@@ -112,8 +98,6 @@ def rainfall_rows(payload, now):
 
 
 def station_rows(wl_payloads, rf_payloads, wl_list, rf_list, now):
-    """One row per station code for jps_stations. Positions and river basin come
-    from the map lists, which use the same numeric id as the district data."""
     place = {}
     for item in list(wl_list or []) + list(rf_list or []):
         sid = item.get("stationId")
@@ -163,15 +147,12 @@ def station_rows(wl_payloads, rf_payloads, wl_list, rf_list, now):
 
 
 def _national_id(s):
-    """The station id that publicinfobanjir.water.gov.my uses (e.g. "3015432"),
-    which the Selangor feed gives as stationId. None when missing."""
     v = s.get("stationId")
     v = str(v).strip() if v is not None else ""
     return v or None
 
 
 def id_map(payloads):
-    """{national station id: Selangor station code} from district payloads."""
     out = {}
     for payload in payloads:
         for s in payload.get("stations") or []:

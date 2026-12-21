@@ -1043,4 +1043,638 @@ Floods JKR reports on bencana.jkr.gov.my are now shown in the app, with whether 
   opens. Negligible.
 - **Tests:** supabase/test/flood_status_test.mjs (14), flood_core flood_events_test (FE1-FE3),
   logger test_collect_records_the_run_last, app flood_events_test (TP110), round7_ui_test grid ids.
-- **To do on Supabase:** run `supabase/flood_status.sql` once.
+- **To do on Supabase:** run `supabase/flood_status.sql` once (done 30 Nov).
+
+## Forecast explanation, 3-hour flood chance, cleaner Home card (30 Nov 2026)
+
+- **Why screen split in two** (`app/lib/screens/home/forecast_why_screen.dart`), with the same pill
+  switch as Centres: *Next 3 hours* (summary, gauge, exact numbers, 3-hour flood chance, readings that
+  mattered) and *Next 24 hours* (the area's 24-hour block in full, 24-hour flood chance, rain forecast,
+  reasons). Why these two lead times, and why they do not contradict (a level in metres gets worse fast
+  with each hour ahead; a chance of reaching a level is a looser question, scored on its own):
+  docs/literature.md, "Why 3 hours and 24 hours".
+- **Reasons card** (`rain_outlook_section.dart`): heading "What could change the risk here" when the
+  river and outlook are Normal; names station, district and state; each forecast line says where it is
+  for (Open-Meteo at the station's own spot, MET Malaysia per district).
+- **3-hour flood chance** (`ml/flood_ml/probability.py`): `FloodChance.fit(feats, horizon_h=3)`, same
+  XGBoost + Platt method; `features.PEAK_HORIZONS_H` is now (3, 24, 72). Published as `flood_chance_3h`
+  per station and `chance_model_3h` (calibration) in forecast.json; read by flood_core as
+  `floodChance3h` / `chanceCheck3h`; shown with `FloodChanceCard(short: true)`.
+  Check day 27 Nov (real logs): 3 h Brier 0.0151 vs 0.0229 for the usual rate, AUC 0.917, 69 Alert
+  crossings; 24 h Brier 0.0721 vs 0.1056, AUC 0.856. One day only.
+- **Home AI card** (`home_screen.dart`): the 3-hour sentence and the 24-hour % only
+  (`AreaChanceBlock(compact: true)`); the gauge, range, river name, source line and "Higher nearby"
+  are on the Why screen. A higher river at Danger and heavy rain now stay on Home. Read aloud is unchanged.
+- **Free-plan check:** forecast.json 470 to 760 KB. `RecentForecastSource` (flood_core) reuses the last
+  signed file while it is under 60 minutes old, so the 15-minute refresh no longer downloads the same
+  hourly file 4 times: about 1.9 MB to 1.0 MB per hour the app is open. Storage unchanged (file
+  overwritten), no new tables; the hourly training run took 78 s locally (limit 10 min); the GitHub repo
+  is public, so Actions minutes are free.
+- **Ongoing floods screens** (`flood_events_screen.dart`): river peak shown as one coloured word beside
+  the place (screen readers hear "River peak: Danger"); same-colour tags together. On a flood's page each
+  river shows *Now* with its one level tag, *Highest* smaller and muted, and opens `StationDetailScreen`
+  when the app knows the station.
+- **Fixes found on the way:** the Why screen's Now / In 3 hours / Likely range rows ran off a small
+  phone at 2x text (the value now goes under its label at large text). Flood reports did not load because
+  `flood_status.sql` had not been run. The PC's JKR logger got "Invalid API key" on every run because
+  the key in `logger/.env` was wrapped in angle brackets.
+- **Tests:** ml test_probability (horizon label, 3-hour chance published), flood_core forecast_test
+  (flood_chance_3h read, older files still load, same file not downloaded again within the hour, failed
+  download not remembered), app ui_test TP51, round7_ui_test TP89/TP106, large_text_test (gauge on the
+  Why screen), flood_events_test TP110. Results: ml 117, flood_core 468, app 152, all passed.
+- **Limits:** the lead-time papers found online (Sairam et al. 2025 and 3 others) blocked automatic
+  reading; they are listed as "to check" in literature.md, not cited. The design-skill search had no
+  relevant match, so the Home card follows the general rule: answer first, details one tap away.
+
+## Centre count includes families on the way; staff check families in and out (4 Dec 2026)
+
+- **What changed:** a family's "We're coming" headcount now holds places at its centre, so the count
+  goes from 0/200 to 3/200 straight away. If centre staff have not checked the family in within
+  **6 hours**, the places are given back. Once staff check them in, they become part of the centre's
+  real count (occupancy) and stay there until staff check them out.
+- **Why 6 hours:** no 2023-2026 study gives a hold time directly. The closest is Suwanno et al. (2023):
+  about 110 minutes to reach an evacuation centre in dry conditions, slower in deeper water. 6 hours is
+  about 3x that; the margin is our choice, not the paper's. Du et al. (2023) (20-47 h for a whole
+  community) was not used: it includes waiting before leaving, and the family taps "We're coming" when
+  they set off. Full entries in `docs/references.md` (refs 32-34).
+  - Suwanno, P., Yaibok, C., Tsumita, N., Fukuda, A., Theerathitichaipa, K., Seefong, M., Jomnonkwao, S., & Kasemsri, R. (2023). Estimation of the evacuation time according to different flood depths. *Sustainability, 15*(7), 6305. https://doi.org/10.3390/su15076305
+  - Du, E., Wu, F., Jiang, H., Guo, N., Tian, Y., & Zheng, C. (2023). Development of an integrated socio-hydrological modeling framework for assessing the impacts of shelter location arrangement and human behaviors on flood evacuation processes. *Hydrology and Earth System Sciences, 27*(7), 1607-1626. https://doi.org/10.5194/hess-27-1607-2023
+- **Only staff confirm.** The family's own "Arrived" button is gone; their page shows the status
+  (On the way / Not checked in / Checked in / Left), hours left on the hold, and a "We're not coming"
+  button that gives the places back. Checked-in families cannot check themselves out; they are asked to
+  tell the staff.
+- **Admin dashboard:** each centre page has a "Families coming and checked in" section (a button in the
+  top card jumps to it; the Overview has "Families to check in" linking straight there). Per family:
+  *Arrived* (all), *Not coming*, and a small edit button for "How many came?"; once checked in, *All
+  left* and a small edit button for "How many left?". The capacity bar shows checked-in people solid
+  and held places lighter, with "120 checked in · 3 on the way".
+- **Shared code** (`flood_core`): `HeadcountStatus` moved to `models/headcount.dart`; `holdPlacesFor`;
+  `HeadcountEntry.status/arrivedPeople/isHeld/isLapsed`; `EvacuationPoint.expected/taken/spacesLeft`
+  (`isFull` counts held places); `HeadcountService.expectedByCentre/forCentre/confirmArrived/
+  confirmLeft`; the staff summary counts held and checked-in families only. `LiveCentreTable` reads
+  `centre_expected`; an older database without it still works (checked-in people only). Headcounts kept
+  on the phone only hold places at their centre in the app itself.
+- **Database** (`supabase/arrivals.sql`, after `relief_supplies.sql`): `arrived_people`,
+  `confirmed_by`, `confirmed_at`; the headcount trigger now sets 6 h (on the way) / 30 days (checked in)
+  and ignores "arrived" from a phone; `confirm_headcount(household, 'arrived'|'left', people)` for staff
+  of that centre's area, under the same lock as the shelter allocation; public view `centre_expected`
+  (totals only). The shelter allocation (`shelter.sql`) already counted unexpired families on the way,
+  so it now uses the 6-hour hold too.
+- **Tests:** flood_core arrivals_test TP112-TP113, round8_test (0/200 becomes 3/200), round7_test
+  (6-hour expiry); app staff_dashboard_test SD2b, round7_ui_test TP78; supabase/test arrivals_test
+  (27 checks). Results: flood_core 482, app 153, SQL all files passed.
+- **Not changed:** the supply-needed view in the database still counts a checked-in family's
+  registered total, not the number staff counted in.
+
+### Supplies planned for everyone registered, checked-in shown beside it (4 Dec 2026)
+
+- Supply targets now count every family not marked as left: on the way, late (6-hour hold run out), or checked in. A checked-in family counts as the number it registered, or the number staff counted in if more. Late families stop counting when staff tap "Not coming", or after 30 days (safety net). Reason: running short costs more than spare stock. Relief-planning studies that treat the number of evacuees as uncertain plan stock against that uncertainty, and find this more reliable than planning on one fixed figure (Yin et al., 2023; Zhang et al., 2026). No 2023+ study compared registered vs checked-in counts directly.
+  - Yin, Y., Wang, J., Chu, F., & Wang, D. (2023). Distributionally robust multi-period humanitarian relief network design integrating facility location, supply inventory and allocation, and evacuation planning. *International Journal of Production Research, 62*(1-2), 45-70. https://doi.org/10.1080/00207543.2023.2230324
+  - Zhang, T., Wang, S., & Xin, X. (2026). Humanitarian relief logistics network design considering facility location, inventory pre-positioning and evacuation planning: A two-stage distributionally robust optimization approach. *Computers & Operations Research, 189*, 107390. https://doi.org/10.1016/j.cor.2026.107390
+- "Checked in now" is shown next to it: staff Supplies note ("Needed for N people: X checked in now, Y registered and not here yet") and the People page.
+- Code: `HeadcountEntry.countsForSupplies/planFor/checkedIn`, `HeadcountRow.checkedIn`, `ResourceService.supplyCheck(notYetIn:)`. SQL: `shelter_supply_demand` recreated at the end of `supabase/arrivals.sql`, with new columns `plan_people` and `checked_in`.
+- Results: flood_core 483 passed; app 153 passed, analyzer clean; SQL all files passed (arrivals 31 checks).
+
+### References checked one by one, now in APA 7th style (4 Dec 2026)
+
+- `docs/references.md`: all 34 entries rewritten in APA 7th style (metadata from OpenAlex), each marked
+  **Sourceable** (26) or **Check needed** (8), with the reason. Every claim was compared with the abstract,
+  and with the full text where it could be read (HESS papers 17 and 21 confirmed; Nature, Wiley/AGU and
+  MDPI blocked automated reading).
+- Check needed, fact not found in the abstract: 19 Nearing (forecast-input LSTM, Methods), 29 Campo
+  (8-day median flood duration), 30 Munasinghe (9.7/10.0-day durations), 32 Suwanno (110-minute dry
+  time). Check needed, paper's setting differs from ours: 9 Yan (ocean tide stations), 14 Abd Alkareem
+  (flood/no-flood classification), 20 Le (forecast tides, not lagged levels), 27 Jansen (visual map,
+  not named reasons; N = 49).
+- Wording fixed: 18 Bramm ("SHAP is the common way" is not in the abstract), 23 Lomboli (abstract wording
+  used instead of a full-text quote), 24 Lindenlaub (maps were the most wanted item).
+- `docs/literature.md`: in-text citations in APA style; the claims for refs 14, 19 and 27 now say
+  what is limited.
+- Still to do by hand: the 8-day rule (`supabase/flood_status.sql`, `flood_events.dart`, the app's
+  Ongoing floods text) and the 6-hour hold rest on refs 29, 30 and 32. Open those papers and confirm
+  the numbers before the report.
+
+### Centre for the whole family, family list and shared location in the app (7 Dec 2026)
+
+- **Centres tab, "For your group"** (top of the tab): number of people (family members at home, else the
+  household profile, changeable with minus/plus), the **nearest** open centre with room for all of them
+  (places taken include families on the way), and up to 2 more to switch to. A centre that would end up
+  over 90% full goes after the others (same 90% line as `assign_family_centre`). Nothing is held until the
+  family registers. Code: `EvacuationService.recommend`, `AppController.partySize/recommendation`.
+- **Family page** (Centres > Family list and location, or More), laid out like a ride app's family page:
+  - *Members* with *Quick invite*: the admin shares a link; the family key travels after `#`.
+  - *Add family member* for up to 10 people, including people without a phone. Each row shows Admin or
+    Member, age group, no phone app, wheelchair, away from home, and a *You* badge.
+  - *Live location*: off by default. Each person picks who can see them and for how long (1, 8 or 24
+    hours). The phone sends its position every 5 minutes, only while the app is open, encrypted on the
+    phone (AES-256-GCM). *View map* shows "last seen".
+  - *Relief centre*: one registration for everyone ticked. The server (`assign_family_centre`) puts the
+    whole family in one centre with room for all of them, and gives the reason. The family can pick
+    another nearby centre, ask again from where they are now, or say "We're not coming".
+- Design choices from studies: sharing off by default, time-limited, viewers chosen by each person
+  (Childs et al., 2024); clear Admin/Member roles (Bourdoucen & Lindqvist, 2025).
+  - Childs, K., Gibson, C., Crowder, A., Warren, K., Stillman, C., Redmiles, E. M., Jain, E., Traynor, P., & Butler, K. R. B. (2024). "I had sort of a sense that I was always being watched...since I was": Examining interpersonal discomfort from continuous location-sharing applications. In *Proceedings of the 2024 ACM SIGSAC Conference on Computer and Communications Security* (pp. 4197-4211). https://doi.org/10.1145/3658644.3690342
+  - Bourdoucen, A., & Lindqvist, J. (2025). My data or our data? A comparative study of collaborative family apps and parents' experiences with Apple's Family Sharing. *Proceedings on Privacy Enhancing Technologies, 2025*(4), 812-837. https://doi.org/10.56553/popets-2025-0159
+- No account: the phone's anonymous Supabase sign-in is the member. After a reinstall, opening the invite
+  link again relinks the person (same phone number = same entry).
+- Code: `models/family.dart`, `services/family_service.dart`, `SupabaseApi.select(asUser:)`,
+  `screens/family/` (family, check-in, map). `GroupCard` content now sits on a transparent Material, so
+  checkboxes inside it show their ripple. No SQL changed.
+- Not done: sending the location while the app is closed. (QR code and tappable links: done next, below.)
+- Results: flood_core 500 passed (new `family_test.dart`, 17); app 159 passed (new `family_ui_test.dart`,
+  6; 3 old tests now scroll to cards that moved down), analyzer clean.
+
+### Two centre picks, and an invite link that opens the app (7 Dec 2026)
+
+- **Both rules, the user picks.** The Centres tab now shows *Nearest* (nearest with room for everyone)
+  and *Less crowded, safer*. The second uses the same score as the server's `assign_family_centre`:
+  0.5 x distance (up to 50 km) + 0.3 x how full after the family + 0.2 x river level at the nearest
+  gauge within 5 km. It shows only when it is a different centre; otherwise the first says *Nearest and
+  safest*. The family check-in offers the same two (*Less crowded, safer* lets the server choose, and
+  also needs a ramp if someone uses a wheelchair). Code: `EvacuationService.recommend` (`best`,
+  `safer`, `others`) and `EvacuationService.riverHazard`, which works out river danger the way
+  `private.centre_hazard` does.
+- **Invite link.** It is now `https://scenery9.github.io/join/#code=...&v=...&key=...`, which WhatsApp
+  and SMS make tappable. Everything sits after `#`, which browsers never send, so neither GitHub nor
+  Supabase sees the key.
+  - Android opens the link straight in the app (App Links, `autoVerify`) once `web_invite/` is on
+    GitHub Pages. Its `.well-known/assetlinks.json` holds the app's signing fingerprint.
+  - Before that, or with no app installed, the page shows *Open in FloodReady* (handed over on the
+    phone through an `intent://` link) and *Copy invite*. The page loads nothing from other sites.
+  - A QR code is shown in the invite sheet, for someone standing next to you.
+  - New *Join a family* screen. It shows the family name and how many people are on the list, then
+    asks *Who are you?*: someone already listed without the app ("I am Ah Ma") or someone new. Old
+    links, a phone already in another family, and a full family each get one plain message.
+- **Server** (`family.sql`):
+  - New `preview_family_invite(code)` returns the family name, the number of people, and the people
+    with no app and no phone. It never returns phone numbers.
+  - `join_family_group` accepts `member_id`, so the person's existing entry is linked instead of a
+    second one being added. The row is locked so two phones cannot take the same person. A person
+    with a phone number on the list still joins only with that number.
+  - Both functions are `create or replace`: if family.sql is already on Supabase, run just these two
+    functions and the grant block.
+- **Why verified https links rather than only `floodready://`:**
+  - A custom scheme can be claimed by any app.
+  - Chat apps do not make such links tappable.
+  - Liu et al. (2017) measured hijacking of scheme links across Android apps (foundational).
+  - No 2023-2026 study on this was found.
+  - Reference: Liu, F., Wang, C., Pico, A., Yao, D., & Wang, G. (2017). Measuring the insecurity of mobile deep links of Android. In *26th USENIX Security Symposium* (pp. 953-969). USENIX Association. https://www.usenix.org/conference/usenixsecurity17/technical-sessions/presentation/liu (no DOI; USENIX does not issue them).
+- New packages, both open source: `app_links` (MIT) and `qr_flutter` (BSD-3).
+- Results:
+  - SQL: family_test 85 passed; new FAM7 has 11 checks.
+  - flood_core: 506 passed; 6 new tests cover the picks, river danger and https links.
+  - app: 162 passed; new tests FU1b, FU6 and FU7.
+  - Analyzer clean.
+
+### Invite: paste for now; tap and QR waiting for the website (7 Dec 2026)
+
+- **Joining for now:** paste the invite link in the app. The invite message tells people to do that,
+  and it needs no website.
+- **Switched off:** tap-to-join and the QR code. They need `web_invite/` online on GitHub Pages;
+  until then, a tapped or scanned link opens a 404 page. Turn them on with
+  `--dart-define=INVITE_SITE_LIVE=true` (`AppDeps.inviteTapToJoin`).
+- **Findings:** recorded in `docs/family-invite-link.md`.
+  - GitHub Pages free limits: 1 GB, 100 GB a month soft limit, public repository only.
+  - No charge without a payment method.
+  - The debug key works on this computer only.
+  - Steps to go live.
+- Results: app 163 passed (FU7 checks the paste invite; FU8 checks the QR invite); analyzer clean.
+
+## Forecast range with a checked hit rate (14 Dec 2026)
+
+- **Range:** the likely range now comes from split conformal prediction. The width is set from
+  errors on the newest 3 training days, kept apart for normal and high water, and then checked
+  on the test set. Full notes are in `docs/forecast-confidence.md`.
+- **App:** shows "Right about 8 in 10 times" as a small grey line under the range, only when the
+  test check confirms it (`range_coverage` in forecast.json). The 1-hour box also shows its range.
+- **Flood chance:** the calibration record now holds a reliability table (stated chance vs what
+  happened).
+- Practice run: 3-hour hit rate 76% overall and 73% in high water, so the line is held back there.
+- Results: ML 134 passed, core 509 passed, app 163 passed; analyzer clean.
+
+## 3-hour chance fix; 24-hour chance hidden (14 Dec 2026)
+
+- **Bug:** the score-to-percent fit (Platt scaling) ran off to huge numbers on a day where the
+  model already separated floods perfectly, so every hour read 100% (practice data, 3-hour Alert).
+- **Fix:** Platt's smoothed targets and halved Newton steps (Lin, Lin & Weng 2007). The same day
+  now states 11.3% on average against 10.9% real. Details in `docs/forecast-confidence.md`.
+- **App:** the "Next 24 hours" tab and the 24-hour past-readings fallback are hidden
+  (`AppController.show24hChance`). The "Why" screen shows the 3-hour area chance in full instead.
+  A river at Danger now is always shown.
+
+
+## River jumpiness tried and taken out (14 Dec 2026)
+
+**Idea.** Give the model two facts about how "jumpy" each river is, worked out from its own JPS logs
+(`jumpiness()` in `ml/flood_ml/features.py`). **Rain response** is the median rise in the 3 hours after
+heavy rain (at least 10 mm in 3 hours). **Flashiness** is the Richards-Baker index (Baker et al. 2004)
+adapted to hourly level. Both are shares of the Normal-to-Danger gap. The aim was better warnings in
+the districts with the most flood hotspots in the news (Klang, Petaling, Hulu Langat, Melaka Tengah,
+Alor Gajah, Jasin).
+
+**Result: it made the warnings worse, so it was taken out of the input choices.**
+
+Real-flood test (Dengkil, Jenderam Hilir, Batu 9, Pekan Meru, each held out of training, 3-hour Danger
+chance at 50%):
+
+| | Floods caught | False alarms | CSI | Brier skill |
+|---|---|---|---|---|
+| Without jumpiness | 2 of 4 | 1 | 0.40 | +0.17 |
+| With jumpiness allowed | 1 of 4 (Pekan Meru missed) | 1 | 0.20 | +0.14 |
+
+The same 4 floods rerun with only the jumpiness option removed gave the old scores exactly, so the
+drop came from jumpiness and not from other changes.
+
+River level forecast (readings to 7 Dec, newest 20% of hours as the test):
+
+- The fair input test did not pick jumpiness. It picked "rain history + level 36h".
+- Forced in, jumpiness lowered the average miss a little (0.114 m to 0.111 m) but raised the miss at
+  high water (0.131 m to 0.137 m), the part that matters for floods.
+- Hotspot districts were mixed. Hulu Langat and Alor Gajah got better. Klang, Melaka Tengah and Jasin
+  got slightly worse. Petaling's high-water miss went from 0.50 m to 1.13 m.
+
+**Why it went wrong.**
+
+- The 3-hour flood-chance models choose their inputs on one day only. In the Pekan Meru run, the
+  Danger model (the main alert) picked jumpiness on a day with just 10 Danger hours, where the scores
+  differed by 0.0001 (Brier 0.0004 against 0.0005). That is a lucky win, not a real one. The Warning
+  model and the 24-hour Danger model also picked it.
+- Only about half of all hours have a rain response value yet, because many rivers have not seen two
+  heavy storms in the logs. With so few storms, each river's value is noisy.
+
+**What stays.** The `jumpiness()` code and its tests, the rule that jumpiness can only raise a flood
+chance (`probability.py`), the app wording for both inputs, and the new `by_district` hotspot report in
+`metrics.json`.
+
+**Next.**
+
+- Retest jumpiness after more monsoon storms are logged.
+- Make the flood-chance models switch inputs only when a new set wins clearly over more than one day,
+  so later experiments (HydroATLAS, rain radar) cannot win by luck in the same way.
+
+## Flood-chance inputs kept steady on quiet check days (14 Dec 2026)
+
+**Change.** The flood-chance models now keep the default inputs ("measured level + rain") when the
+check day has fewer than 20 hours of the river crossing that level (`MIN_EVENTS` in `probability.py`).
+Before this, one tiny score gap on a quiet day could switch the inputs, as happened with jumpiness.
+
+**Result on the 4 held-out floods (3-hour Danger chance at 50%).**
+
+| | Floods caught | False alarms | CSI | Brier skill |
+|---|---|---|---|---|
+| Before | 2 of 4 (Dengkil, Pekan Meru) | 1 | 0.40 | +0.17 |
+| With the new rule | 1 of 4 (Dengkil) | 0 | 0.25 | +0.19 |
+
+The 3-hour Warning model (13 crossings on its check day) and the 3-hour Danger model (5 crossings)
+now stay on the default inputs. So the earlier Pekan Meru catch also came from a pick made on very few
+crossings. The rule was kept because it removes lucky picks both ways, gives no false alarms, and gives
+better chance numbers overall. With only 4 floods, one flood is the whole difference.
+
+**Why the other floods were missed.**
+
+| Flood | Highest 3-hour Danger chance before it | What happened |
+|---|---|---|
+| Jenderam Hilir | 10% | River rose 2.1 m in one hour after 50 mm of rain |
+| Batu 9, Hulu Langat | under 1% | 55 mm fell at the gauge in 45 minutes and the river rose 3.3 m |
+| Pekan Meru | 49% | Just under the 50% line, 3 hours before Danger |
+
+In all three, rain gauges within 15 km recorded heavy rain about an hour before the gauge at the river
+did (54 mm, 45.5 mm and 81 mm in one hour). The model cannot see this yet, because only 1 of 143
+stations has upstream stations listed, so the upstream rain inputs are empty almost everywhere.
+
+## Centres tab: 3 nearest and safest centres, "See all", and a box beside the picked pin (14 Dec 2026)
+
+- **Top card removed.** The "For your group" card is gone. Its people counter (+/-) and the Family
+  button now sit in a slim row at the top of the centre list, because the group size still decides
+  which centres fit.
+- **Only 3 centres on the map and in the list.** `EvacuationService.shortlist` picks them with the
+  same rule as before (`recommend`): the nearest open centre with room for the whole group, the
+  "Less crowded, safer" one if it is different, then the next nearest that fits.
+  - It looks within 30 km first. If no open centre within 30 km fits, it looks up to 150 km.
+  - If fewer than 3 fit, the nearest centres of any status fill the gaps, with their Open, Full or
+    Not open tag. When none fits the group, the "Call the district office or 999" message shows
+    above them.
+  - The "Nearest and safest", "Nearest" and "Less crowded, safer" tags now sit under the centre's
+    name in the list.
+- **"See all (n)" button** at the bottom of the list card, styled like the one on Home. It opens a
+  new page (`all_centres_screen.dart`) with every centre within 150 km, nearest first. The
+  "Open with space only" filter moved to this page. Tapping a centre there goes back to the
+  Centres tab, adds its pin to the map and highlights it.
+- **Box beside the picked pin.** When a centre is picked from the map or the list, its pin is
+  highlighted and a white box beside it shows the places ("340 of 400 places left",
+  "Full · 150 places" or "Not open · 250 places") and the distance in km. The distance switches to
+  road km once the route is loaded. The box text keeps a fixed size because the map marker has a
+  fixed space, and screen readers get the same details from the pin's label.
+- **Side effect.** Centres more than 150 km away no longer appear on the tab. The route limit is also
+  150 km, so the "too far for a route" label no longer shows in these lists.
+- **Code:** `EvacuationService.shortlist` and `CentrePick` in flood_core;
+  `AppController.centreShortlist` and `centresInReach`; `MapPin.callout` in `app_map.dart`;
+  `_Shortlist` and the public `CentreRow` in `centres_screen.dart`.
+- **Tests:**
+  - flood_core: 514 passed. The new FA1b group has 5 tests covering the 30 km and 150 km search and
+    the fillers.
+  - app: 164 passed. FU1 was rewritten for the new list, and a new test checks "See all", the
+    filter and the box beside the pin. TP57, TP76 and TP95 were updated to match.
+  - Analyzer clean.
+
+## AI reasons show their size, and how long the river and rain have lasted (14 Dec 2026)
+
+**Why the AI says this.**
+
+- **New reasons for the flood chance.** Rain at gauges within 15 km ("Heavy rain nearby") and how fast the
+  river rises after rain ("This river rises fast") now show as reasons. Before, these 5 inputs had no
+  reason group, so their weight was dropped (`flood_explainer.dart`).
+- **Size of each reason.** Each level reason shows its amount in metres and a bar. Each flood-chance
+  reason shows a bar. The bar length is its share of the strongest reason shown (`impact_bar.dart`).
+  The flood-chance bars have no number, because log-odds (the model's internal scale) do not split
+  into percentage points that add up.
+- **"Other readings together".** One extra line holds every input not shown, so the level reasons add
+  up to the expected change (`StationForecast.otherImpactM`, `FloodExplanation.otherWeight`).
+- **Tide inputs merged.** The 12 h and 25 h inputs carry 66% of the level weight (27 Nov file). They now
+  show as one reason, "This river's usual rise and fall at this time of day" (`ForecastService.mergeTide`).
+- **Capped chance.** When a chance is lowered to the Alert chance, a note says so and that the reasons
+  explain the chance before it was lowered.
+- **3-day rain forecast card hidden** on this page (`RainOutlookSection.showDayCard`), because the AI does
+  not use the rain forecast yet. The "Why this area is at risk" card stays.
+
+**How long.** `supabase/durations.sql` adds to `jps_latest`:
+
+| Column | Meaning |
+|---|---|
+| `level_since`, `level_since_at_least` | Start of the time at the current JPS level, only at Alert or above. A dip under 1 hour does not restart it. |
+| `rain_since`, `rain_since_at_least`, `rain_spell_mm` | Start of the current rain and the rain so far, only while raining. A reading of 0 mm in the last 60 minutes ends the rain (1-hour dry gap, Molina-Sanchis et al. 2016, doi:10.1515/johh-2016-0024). |
+| `last_rain_at` | Last rain in the past 24 hours, only while dry. |
+
+"At least" is set when readings are missing for over an hour inside the spell, or the spell started
+before the 30 days Supabase keeps. Home shows "Danger for 5 hours" under the river level and
+"Raining for 3 hours, about 42 mm" or "No rain for 6 hours" under the rainfall. The station page shows
+the same with the start time. Older databases without the file still load, with no times shown.
+
+**Tests:** flood_core 494 passed (new `spell_test.dart` and explainer and tide tests). App 167 passed
+(new `durations_ui_test.dart`). SQL 11 new checks in `durations_test.mjs`, all SQL suites passed.
+
+## Rain nearby tried (14 Dec 2026)
+
+**Idea.** Give each river the rain from other gauges within 15 km, so the model sees a storm before it
+reaches the river's own gauge (Qiao et al. 2024, doi:10.1016/j.scitotenv.2024.175231). Three inputs:
+`near_rain_mean_3h`, `near_rain_max_1h` and `near_rain_max_3h` (`features.py`). About 76% of hours have a
+value, and the rest are stations with no gauge within 15 km.
+
+**River level fair test.** It was not picked. On the check days its high-water miss was 0.214 m against
+0.204 m for the chosen set. Forced in on the test hours, the average miss went from 0.114 m to 0.111 m and
+the high-water miss from 0.131 m to 0.130 m, but Petaling's high-water miss went from 0.50 m to 0.62 m.
+
+**4-flood test (3-hour Danger chance at 50%).**
+
+| | Floods caught | False alarms | CSI | Brier skill | Pekan Meru highest chance |
+|---|---|---|---|---|---|
+| Without rain nearby | 1 of 4 | 0 | 0.25 | +0.19 | 49% |
+| As an input option | 1 of 4 | 0 | 0.25 | +0.20 | 49% |
+| In the default inputs | 1 of 4 | 0 | 0.25 | +0.17 | 36% |
+
+**Why it did not help yet.** The model learns what heavy nearby rain means from past Danger crossings,
+and with the 4 test floods held out, the 3 weeks of logs have very few left (5 to 10 on the check days).
+The signal is in the data (heavy rain 1 to 5 hours early at nearby gauges for all three missed floods),
+but there are too few floods to learn from. Retest after more monsoon storms are logged.
+
+**Decision.** Kept as an input option ("measured + rain nearby") but not in the default inputs.
+With the quiet-day rule above, it can only be picked once a check day has enough floods to show it helps.
+
+## One flood-chance model shared by Alert, Warning and Danger tried (15 Dec 2026)
+
+**Idea.** The Danger model learned only from Danger crossings, and 58 of the 126 Danger events in the logs
+are the tide at two Kuala Selangor stations. One shared model was trained on the rows of all three levels
+stacked together, with `gap_to_target_m` (metres still to climb) telling it which line it is asked about,
+then calibrated separately for each level on that level's rows (Wilks 2009, doi:10.1002/met.134).
+Switch: `POOL_LEVELS` in `probability.py`.
+
+**Rule set before running.** Keep it only if the Danger chance is not worse on the newest 20% of hours
+and the 4-flood test catches the same or more floods with no extra false alarms.
+
+**Check 1, newest 20% of hours (from 3 Dec 2026).**
+
+| Chance | Separate models, Brier skill | Shared model, Brier skill |
+|---|---|---|
+| 3-hour Danger | +0.50 | +0.39 |
+| 3-hour Warning | +0.43 | +0.40 |
+| 24-hour Danger | +0.53 | +0.69 |
+| 24-hour Warning | +0.35 | +0.49 |
+
+**Check 2, 4-flood test.**
+
+| | Floods caught | False alarms | CSI | Brier skill |
+|---|---|---|---|---|
+| Separate models | 1 of 4 (Dengkil, 87%) | 0 | 0.25 | +0.20 |
+| Shared model | 1 of 4 (Pekan Meru, 76%, 3 h ahead) | 0 | 0.25 | +0.20 |
+
+The shared model caught Pekan Meru but lost Dengkil (its chance fell from 87% to 31%), and Jenderam Hilir
+fell from 10% to under 1%.
+
+**Decision.** It failed the 3-hour Danger part of check 1, so `POOL_LEVELS` is off and the app works as
+before. It clearly helped the 24-hour chances, which learn from many more crossings, so a shared model for
+the 24-hour chances only is a candidate for a separate test. The code and tests stay.
+
+## Tide strength input tried (15 Dec 2026)
+
+**Idea.** Give the flood-chance models a `tide_strength` input (0 to 1): the share of the past 14 days of
+level swings that follow the 12.42 h and 23.93 h tides, from a cut-down harmonic fit (Pawlowicz et al. 2002,
+T_TIDE), updated daily from past readings only. Switch: `USE_TIDE` in `probability.py`.
+Tidal gates at Kuala Selangor and Klang score 0.82 to 0.87, and the four test flood stations 0.02 to 0.09.
+
+**Check 1, newest 20% of hours (Brier skill).**
+
+| Chance | Without | With tide strength |
+|---|---|---|
+| 3-hour Danger | +0.50 | +0.62 |
+| 3-hour Warning | +0.43 | +0.47 |
+| 24-hour Danger | +0.53 | +0.63 |
+| 24-hour Warning | +0.35 | +0.29 |
+
+**Check 2, 4-flood test.**
+
+| | Caught | False alarms | Lead | Brier skill | Pekan Meru | Jenderam Hilir |
+|---|---|---|---|---|---|---|
+| Without | 1 of 4 (Dengkil 87%) | 0 | 2 h | +0.20 | 49% | 10% |
+| With tide strength | 1 of 4 (Dengkil 79%) | 0 | 1 h | +0.14 | 20% | 2% |
+
+It passes the rule set beforehand (3-hour Danger not worse on the newest hours, same catches, no extra
+false alarms). But on the real storm floods every other number got worse, so the gain in check 1 most
+likely comes from calling tide crossings better, not storm floods.
+
+**Decision.** Switched off (`USE_TIDE = False`), because the goal is storm floods. The rule above was too
+narrow, so later checks also compare warning time and the chances on the missed floods.
+
+## Made-up floods (scaled real storms) tried, training only (15 Dec 2026)
+
+**Idea, approved by the supervisor.** Real storms that lifted a non-tidal river to Alert or Warning are
+scaled up by the smallest factor (at most 1.5) that takes the river 5 cm past Danger. The river rise at
+that station and the rain at gauges within 15 km are multiplied by the same factor (magnitude scaling,
+Iwana and Uchida 2021, doi:10.1371/journal.pone.0254841). Code: `synthetic.py`, `replay.py --synthetic`.
+Every made-up row is marked `synthetic = 1` and swapped in only in memory, so `readings_dec.csv` is never
+changed. Made-up floods are used for flood-chance training only, never on the calibration or input-choice
+days, the newest 20% of hours or any 4-flood test window. All scores below are on real floods only.
+
+**Check 1, newest 20% of real hours (8 made-up floods in training), Brier skill.**
+
+| Chance | Real only | With made-up floods |
+|---|---|---|
+| 3-hour Danger | +0.500 | +0.496 |
+| 3-hour Warning | +0.431 | +0.449 |
+| 24-hour Danger | +0.525 | +0.540 |
+| 24-hour Warning | +0.353 | +0.370 |
+
+**Checks 2 and 3, 4-flood test (1 to 5 made-up floods in training per run).**
+
+| | Caught | False alarms | CSI | Brier skill | Average lead |
+|---|---|---|---|---|---|
+| Real only | 1 of 4 (Dengkil) | 0 | 0.25 | +0.20 | 2.0 h |
+| With made-up floods | 2 of 4 (Dengkil 88%, Pekan Meru 60%) | 0 | 0.50 | +0.21 | 2.5 h |
+
+Jenderam Hilir rose to 6% (from 10% before) and Batu 9 stayed near 0%.
+
+**Against the rule set beforehand.** Checks 2 and 3 pass. Check 1 misses by 0.004 on the 3-hour Danger
+chance, so strictly the rule is not met, even though that gap is far smaller than the differences seen
+between other runs. The live app does not use made-up floods.
+
+## Replay fix and tide-timing inputs limited to tidal rivers (19 Dec 2026)
+
+**Replay fix.** `replay.py` only gave the model the tested river and its upstream stations, so "rain
+nearby" was always empty in the 4-flood test. It now passes every gauge within 15 km. The 4-flood result
+did not change (1 of 4, CSI 0.25, Brier skill +0.20), because the 3-hour Danger model keeps its default
+inputs, which do not include rain nearby.
+
+**Tide-timing change.** The current model's biggest reason against Pekan Meru (49%) was
+`same_time_25h_ago`, an input that mostly helps tidal gates. `same_time_12h_ago` and `same_time_25h_ago`
+are now empty where `tide_strength` is under 0.3 (`TIDE_GATES_CYCLE` in `features.py`).
+
+| | Before | Tide-timing only at tidal rivers |
+|---|---|---|
+| 4-flood test, caught | 1 of 4 (Dengkil 87%) | 2 of 4 (Dengkil 80%, Pekan Meru 64%, 3 h ahead) |
+| 4-flood test, false alarms | 0 | 0 |
+| 4-flood test, CSI | 0.25 | 0.50 |
+| 4-flood test, Brier skill | +0.20 | +0.19 |
+| Dengkil lead | 2 h | 1 h |
+| 3-hour Danger, newest 20%, Brier skill | +0.54 | +0.62 |
+| 3-hour Danger, crossing hours flagged at 50% | 39% | 67% |
+| 3-hour Danger, false flags | 0% | 15% |
+| 24-hour Danger, Brier skill | +0.43 | +0.28 |
+| River level, average miss | 0.102 m | 0.109 m |
+| River level, high-water NSE | 0.33 | -0.09 |
+
+The change helps the 3-hour Danger chance but hurts the river level forecast at high water and the
+24-hour Danger chance, because the switch also removes those inputs from the level model.
+
+**Follow-up: the 3-hour flood chance only.** The gate moved to `gate_cycle()` in `probability.py`
+(`GATE_CYCLE_HORIZONS = (3,)`), so the river level model and the 24-hour chance keep the tide-timing
+inputs everywhere. `TIDE_GATES_CYCLE` in `features.py` is off.
+
+| | Before | 3-hour chance only |
+|---|---|---|
+| 4-flood test, caught | 1 of 4 | 2 of 4 (Dengkil 80%, Pekan Meru 64%) |
+| 4-flood test, false alarms | 0 | 0 |
+| 4-flood test, CSI | 0.25 | 0.50 |
+| 4-flood test, Brier skill | +0.20 | +0.19 |
+| Average warning time | 2.0 h (Dengkil 2 h) | 2.0 h (Dengkil 1 h, Pekan Meru 3 h) |
+| 3-hour Danger, newest 20%, Brier skill | +0.54 | +0.62 |
+| 3-hour Danger, crossing hours flagged / false flags | 39% / 0% | 67% / 15% |
+| 24-hour Danger, Brier skill | +0.43 | +0.43 (same) |
+| River level, average miss / high-water NSE | 0.102 m / 0.33 | 0.102 m / 0.33 (same) |
+
+This is the first setup trained on real data only that catches 2 of the 4 held-out floods. All 151
+tests pass. Costs: Dengkil is flagged 1 hour later, and 15% of 3-hour Danger flags on the newest hours
+had no crossing.
+
+## Made-up floods on top of the 3-hour tide-timing change (20 Dec 2026)
+
+| | Real data only | With made-up floods in training |
+|---|---|---|
+| 4-flood test, caught | 2 of 4 | 2 of 4 (same floods) |
+| 4-flood test, false alarms | 0 | 0 |
+| 4-flood test, Brier skill | +0.19 | +0.21 |
+| Highest chance, Dengkil / Pekan Meru / Jenderam Hilir | 80% / 64% / 5% | 83% / 75% / 6% |
+| 3-hour Danger, newest 20%, Brier skill | +0.63 | +0.59 |
+| 24-hour Danger, newest 20%, Brier skill | +0.53 | +0.54 |
+
+The made-up floods raise the chances on the caught floods a little but catch nothing new, and the
+3-hour Danger chance gets worse on the newest real hours. The live setup stays on real data only. The
+made-up floods stay available for testing (`replay.py --synthetic`).
+
+## Readings to 18 Dec 2026 and a 5th test flood (20 Dec 2026)
+
+Readings from 8 to 18 Dec were taken from the GitHub archive into `d:/1_dev/fyp-flood-system/archive_pull`
+(outside the working folder) and exported with `jps_logger.export`. They hold 42 new Danger crossings,
+41 of them tidal. The one new storm flood, Taman Desa Kemuning (Klang, 9 Dec), was added as a 5th test.
+
+| Flood | Highest 3-hour Danger chance, data to 7 Dec | Data to 18 Dec |
+|---|---|---|
+| Dengkil | 80% (caught) | 36% |
+| Jenderam Hilir | 5% | 2% |
+| Batu 9 | 0% | 0% |
+| Pekan Meru | 64% (caught) | 41% |
+| Taman Desa Kemuning | not tested | 57% (caught, 2 h ahead) |
+
+Result: 1 of 5 caught, no false alarms, CSI 0.20 (simple rule: 3 of 5, 3 false alarms, CSI 0.375).
+
+**Cause.** Calibration (Platt scaling, the step that turns model scores into honest chances) is fitted
+on the newest day only. With data to 7 Dec that day had 10 Danger crossings, while 18 Dec had only 3, so
+the fit pulled every chance down (offset b from +0.24 to -0.72). The chances swing with whichever day
+happens to be newest.
+
+## 20 Dec 2026: calibration window fix (kept) and storm rise (off)
+
+**Calibration fix.** The chance models used to fit Platt scaling (the step that turns model scores into honest chances) on the newest day only. A quiet newest day with 3 crossings pushed every chance down. The window now grows back day by day until it holds at least 20 crossings, up to 7 days (`CALIB_MAX_DAYS`). Source: Niculescu-Mizil and Caruana 2005, doi:10.1145/1102351.1102430.
+
+| 5-flood test, data to 18 Dec | One-day calibration | Growing window |
+|---|---|---|
+| Caught | 1 of 5 | **3 of 5** (Dengkil 74%, Pekan Meru 75%, Kemuning 93%) |
+| False alarms | 0 | 0 |
+| CSI | 0.20 | **0.60** (simple rule 0.375) |
+| Brier skill | 0.136 | 0.184 |
+| 3-hour Danger, newest 20% Brier skill | | +0.70 |
+
+**Storm rise** (median past rise from just before heavy rain to the peak, per station) improved the newest-20% check (3-hour Danger +0.70 to +0.73, 24-hour Danger +0.73 to +0.87) but failed the 5-flood test.
+
+| 5-flood test | Storm rise off | Storm rise on |
+|---|---|---|
+| Caught | **3 of 5** | 1 of 5 (Kemuning only) |
+| CSI | **0.60** | 0.20 |
+| Brier skill | **0.184** | 0.101 |
+| Dengkil / Pekan Meru | 74% / 75% | 47% / 10% |
+
+The newest 20% of hours is mostly tidal Danger crossings, so a gain there does not carry over to storm floods. Storm rise is left off (`USE_STORM_RISE = False`). It was empty for Jenderam Hilir in its test run, because the hidden days removed most of that station's past storms.
+
+### 21 Dec 2026: 15-minute flash flood check (failed, not in the app)
+
+A separate check on the 15-minute logs, next to the hourly model (`ml/flood_ml/flash.py`, tests in `ml/tests/test_flash.py`). Rule 1 (fast rise) fires when the river rises a share X of its Normal-to-Danger gap in about 30 minutes, rain in the last 60 minutes here or within 15 km is at least Y mm, and the river is at least halfway from Normal to Alert. Rule 2 (Watch) fires when rain within 15 km is at least Z mm. The cut-offs were chosen on all days outside the 5 test flood windows (flood day plus or minus 24 hours), then frozen. A catch needs a flag 15 minutes to 3 hours before the first 15-minute Danger reading (`warnscore.score(..., min_lead_h=0.25)`). Sources: NWS/UCAR Flash Flood Early Warning System guide (2010), ch. 5, and Liu et al. 2022, doi:10.5194/nhess-22-361-2022.
+
+Chosen cut-offs: X = 10%, Y = 20 mm, Z = 50 mm.
+
+| Days outside the test windows | Danger events | Caught | False alarms | FAR |
+|---|---|---|---|---|
+| Fast rise | 124 | 4 | 45 | **0.92** |
+| Watch | 124 | 3 | 311 | 0.99 |
+
+| Test flood | Fast rise | Watch |
+|---|---|---|
+| Dengkil | no | no |
+| Jenderam Hilir | no (01:15 rise was 15% of gap, but rain nearby was 19 mm, just under 20) | yes, 131 min ahead |
+| Batu 9 | no (rain within 15 km stayed under 12 mm) | no |
+| Pekan Meru | no | no |
+| Kemuning | yes, 133 min ahead (already caught by the hourly model) | no |
+
+**Result: failed both pass tests set beforehand.** The hourly model plus the check still catches 3 of 5, because Kemuning was already caught, and the fast rise FAR is 0.92 (limit 0.5). The check stays out of the app. Why it fails:
+- Only 18 of 133 Danger crossings outside the test windows had 10 mm or more of rain nearby in the 2 hours before. The rest are tidal, so there are too few storm floods to set or check rain-based cut-offs.
+- Most fast rises in heavy rain stop below Danger (FAR 0.60 even when scored against Alert).
+- Batu 9 had no warning rain within 15 km in the logs, so no rain rule can catch it.
+
+**Long steady rain rule (also failed).** Long rain can raise a river without being heavy, so a third rule was tested: rain has kept going for at least D hours at this gauge or within 15 km, the spell has dropped at least A mm, and the river is rising and at least halfway to Alert. The spell ends after a dry hour (under 0.5 mm in JPS's 60-minute total). Candidates were D = 2, 3, 4 or 6 hours and A = 20, 30, 50 or 80 mm, chosen on days outside the test windows. No candidate caught any Danger crossing. Only 2 h and 20 mm fired at all, with 8 false alarms. It caught none of the 5 test floods.
+
+| Rain in the 3 h before Danger | Longest spell | mm in the spell | Peak 60-minute total |
+|---|---|---|---|
+| Dengkil | 2.2 h | 37.5 | 83.5 |
+| Jenderam Hilir | 2.0 h | 18.0 | 83.5 |
+| Batu 9 | 2.0 h | 15.1 | 20.0 |
+| Pekan Meru | 2.5 h | 22.0 | 17.5 |
+| Kemuning | 1.5 h | 18.6 | 38.5 |
+
+Across the 24 other Danger crossings with 10 mm or more rain nearby, the longest spell was 4.2 h, and most were under 2 h. Floods in these 32 days followed short, intense afternoon storms, not long steady rain. Long rain matters more in monsoon floods on the east coast, which these Selangor and Melaka stations did not see in the logged period. The hourly model already uses rain over the last 6, 24 and 72 hours, which covers long wet spells.

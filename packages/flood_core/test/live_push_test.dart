@@ -4,8 +4,7 @@ import 'package:flood_core/flood_core.dart';
 import 'package:test/test.dart';
 import 'helpers.dart';
 
-/// Round 6: the phone's connection to Supabase (anonymous sign-in, live
-/// stations) and push alert registration. Uses a fake server (FakeHttp).
+/// Anonymous sign-in, live stations and push registration against FakeHttp.
 void main() {
   group('TP68 Anonymous sign-in', () {
     test('first use signs in once and keeps the session on the phone', () async {
@@ -70,8 +69,8 @@ void main() {
           'level_m': level, 'level_at': levelAt, 'hourly_mm': rain, 'rain_at': rainAt,
         };
 
-    test('stations and readings come from one download of jps_latest', () async {
-      final http = FakeHttp()..reply('/rest/v1/jps_latest', 200, jsonEncode([row('BKLG0002L')]));
+    test('stations and readings come from one download of the jps_latest snapshot', () async {
+      final http = FakeHttp()..reply('/rest/v1/jps_latest_snapshot', 200, jsonEncode([row('BKLG0002L')]));
       final repo = LiveStationRepository(http.api(signedIn: false), clock: fixedClock);
       final m = MonitoringService(repository: repo, clock: fixedClock);
       final s = (await m.loadStatuses()).single;
@@ -85,7 +84,7 @@ void main() {
       expect(http.calls.single.uri.queryParameters['select'], '*'); // works before and after places.sql adds "state"
     });
     test('the download is reused for a minute, then refreshed', () async {
-      final http = FakeHttp()..reply('/rest/v1/jps_latest', 200, jsonEncode([row('A')]));
+      final http = FakeHttp()..reply('/rest/v1/jps_latest_snapshot', 200, jsonEncode([row('A')]));
       var now = kNow;
       final repo = LiveStationRepository(http.api(signedIn: false), clock: () => now);
       await repo.getStations();

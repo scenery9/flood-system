@@ -1,15 +1,120 @@
 import 'package:flood_core/flood_core.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthLimitingTextInputFormatter, TextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_controller.dart';
 import '../theme/app_theme.dart';
 
-/// Space between cards (12) and the screen's side margin (16).
 const double kGap = 12;
 const double kMargin = 16;
 
-/// Rounded white card (radius 20, padding 16). In high contrast it gets a border.
-/// With [onTap] the whole card is a button (with the usual ripple).
+/// Hidden control marks, text-direction tricks and < >. The database refuses the same set.
+final RegExp kUnsafeText = RegExp(r'[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF<>]');
+
+/// For names and notes: drops unsafe characters as they are typed or pasted
+List<TextInputFormatter> safeText(int max) =>
+    [FilteringTextInputFormatter.deny(kUnsafeText), LengthLimitingTextInputFormatter(max)];
+
+/// For phone numbers: digits, +, space and dash only
+final List<TextInputFormatter> phoneText = [FilteringTextInputFormatter.allow(RegExp(r'[0-9+\- ]')), LengthLimitingTextInputFormatter(20)];
+
+/// For amounts: digits and a dot
+final List<TextInputFormatter> amountText = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')), LengthLimitingTextInputFormatter(9)];
+
+
+/// Opening eases in slower than closing, so it feels responsive both ways
+const Duration kOpenTime = Duration(milliseconds: 240);
+const Duration kCloseTime = Duration(milliseconds: 180);
+const Curve kEase = Curves.easeOutCubic;
+
+/// No animation when the phone asks for less motion
+Duration motion(BuildContext context, Duration d) => MediaQuery.disableAnimationsOf(context) ? Duration.zero : d;
+
+/// Eases [child] to its new height, or jumps there when motion is off or the widget is hidden (paused tickers)
+Widget easeSize(BuildContext context, Widget child, {Duration time = kOpenTime}) {
+  final d = motion(context, time);
+  return d == Duration.zero || !TickerMode.valuesOf(context).enabled ? child : AnimatedSize(duration: d, curve: kEase, alignment: Alignment.topCenter, child: child);
+}
+
+/// [header] always shows. [details] open on the arrow button or a long press.
+class Expandable extends StatefulWidget {
+  const Expandable({super.key, required this.header, required this.details, this.color, this.resetKey});
+  final Widget header;
+  final Widget details;
+  final Color? color;
+
+  /// A new value closes it again, for example a new alert
+  final Object? resetKey;
+
+  @override
+  State<Expandable> createState() => _ExpandableState();
+}
+
+class _ExpandableState extends State<Expandable> {
+  bool _open = false;
+
+  @override
+  void didUpdateWidget(Expandable old) {
+    super.didUpdateWidget(old);
+    if (old.resetKey != widget.resetKey) _open = false;
+  }
+
+  void _toggle() => setState(() => _open = !_open);
+
+  @override
+  Widget build(BuildContext context) {
+    final time = _open ? kOpenTime : kCloseTime;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onLongPress: () {
+        Feedback.forLongPress(context);
+        _toggle();
+      },
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: widget.header),
+          // One node carries both the button label and its open state
+          MergeSemantics(
+            child: Semantics(
+              expanded: _open,
+              child: IconButton(
+                key: const ValueKey('expand-toggle'),
+                tooltip: _open ? context.tr('Hide details', 'Sembunyi butiran', '隐藏详情') : context.tr('Show details', 'Tunjuk butiran', '显示详情'),
+                color: widget.color ?? context.colors.primary,
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: _toggle,
+                icon: AnimatedRotation(
+                    turns: _open ? 0.5 : 0, duration: motion(context, time), curve: kEase, child: const Icon(Icons.expand_more)),
+              ),
+            ),
+          ),
+        ]),
+        ClipRect(child: easeSize(context, _open ? widget.details : const SizedBox(width: double.infinity), time: time)),
+      ]),
+    );
+  }
+}
+
+/// Fades and slides a card in or out instead of popping
+class AppearSwitcher extends StatelessWidget {
+  const AppearSwitcher({super.key, required this.child});
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: motion(context, kOpenTime),
+        reverseDuration: motion(context, kCloseTime),
+        switchInCurve: kEase,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (c, a) => FadeTransition(
+          opacity: a,
+          child: SizeTransition(sizeFactor: a, alignment: Alignment.topCenter, child: c),
+        ),
+        child: child ?? const SizedBox(width: double.infinity),
+      );
+}
+
+/// Gets a border in high contrast. [onTap] makes the whole card a button.
 class AppCard extends StatelessWidget {
   const AppCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap});
   final Widget child;
@@ -46,12 +151,14 @@ class AppCard extends StatelessWidget {
   }
 }
 
-/// Large screen title with an optional line under it.
 class ScreenTitle extends StatelessWidget {
-  const ScreenTitle(this.title, {super.key, this.subtitle, this.trailing});
+  const ScreenTitle(this.title, {super.key, this.subtitle, this.trailing, this.small = false});
   final String title;
   final String? subtitle;
   final Widget? trailing;
+
+  /// 28 instead of 34, for Home where the area card needs the room
+  final bool small;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +171,7 @@ class ScreenTitle extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Semantics(header: true, child: Text(title, style: context.text.headlineLarge)),
+                Semantics(header: true, child: Text(title, style: small ? context.text.headlineSmall : context.text.headlineLarge)),
                 if (subtitle != null) ...[
                   const SizedBox(height: 4),
                   Text(subtitle!, style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted)),
@@ -79,7 +186,6 @@ class ScreenTitle extends StatelessWidget {
   }
 }
 
-/// Small grey heading above a group card (24 above, 8 below, lined up with card text).
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.text, {super.key});
   final String text;
@@ -91,7 +197,6 @@ class SectionHeader extends StatelessWidget {
       );
 }
 
-/// Small grey label inside a card.
 class CardLabel extends StatelessWidget {
   const CardLabel(this.text, {super.key});
   final String text;
@@ -106,7 +211,7 @@ class Chevron extends StatelessWidget {
       const ExcludeSemantics(child: Icon(Icons.chevron_right, color: AppColors.chevron, size: 28));
 }
 
-/// A row inside a grouped card that opens another page. At least 56 high.
+/// At least 56 high.
 class LinkRow extends StatelessWidget {
   const LinkRow({super.key, required this.label, this.value, this.subtitle, required this.onTap, this.last = false, this.icon});
   final String label;
@@ -154,7 +259,6 @@ class LinkRow extends StatelessWidget {
   }
 }
 
-/// A group of rows in one card (padding 0 16).
 class GroupCard extends StatelessWidget {
   const GroupCard({super.key, required this.children});
   final List<Widget> children;
@@ -163,16 +267,16 @@ class GroupCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: kMargin),
         child: AppCard(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(children: children),
+          // Transparent Material so ripples show inside
+          child: Material(type: MaterialType.transparency, child: Column(children: children)),
         ),
       );
 }
 
-/// True when text is shown 1.3x or more (phone setting and/or the app's Large size):
-/// side-by-side pairs stack instead, so nothing is squeezed off the screen.
+/// 1.3x text or more, where side-by-side pairs stack instead.
 bool largeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(1) >= 1.3;
 
-/// Status badge: icon + word on a tinted background. Never colour alone.
+/// Icon plus word, never colour alone.
 class RiskBadge extends StatelessWidget {
   const RiskBadge(this.level, {super.key, this.label});
   final RiskLevel? level;
@@ -189,7 +293,7 @@ class RiskBadge extends StatelessWidget {
         children: [
           Icon(s.icon, size: 18, color: s.onTint),
           const SizedBox(width: 6),
-          // Flexible: wraps instead of overflowing at large text sizes.
+          // Wraps instead of overflowing at large text
           Flexible(
             child: Text(label ?? context.levelName(level),
                 style: TextStyle(fontSize: 15, height: 1.2, fontWeight: FontWeight.w700, color: s.onTint)),
@@ -200,7 +304,45 @@ class RiskBadge extends StatelessWidget {
   }
 }
 
-/// A plain badge with its own colours (for relief centre status).
+/// Level shown by colour and icon only. [label] is read out instead, so colour is never the only sign.
+class RiskDot extends StatelessWidget {
+  const RiskDot(this.level, {super.key, required this.label, this.size = 40});
+  final RiskLevel? level;
+  final String label;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = RiskStyle.of(level);
+    return Semantics(
+      label: label,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: s.tint, shape: BoxShape.circle),
+        child: Icon(s.icon, size: size * 0.55, color: s.onTint),
+      ),
+    );
+  }
+}
+
+/// Key for [RiskDot]: Danger, Warning, Alert and Normal with their icons
+class RiskLegend extends StatelessWidget {
+  const RiskLegend({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(spacing: 16, runSpacing: 8, children: [
+      for (final l in [RiskLevel.danger, RiskLevel.warning, RiskLevel.alert, RiskLevel.normal])
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          ExcludeSemantics(child: RiskDot(l, label: '', size: 24)),
+          const SizedBox(width: 6),
+          Text(context.levelName(l), style: context.text.bodyMedium!.copyWith(color: RiskStyle.of(l).onTint, fontWeight: FontWeight.w600)),
+        ]),
+    ]);
+  }
+}
+
 class TagBadge extends StatelessWidget {
   const TagBadge({super.key, required this.text, required this.color, required this.tint, required this.icon});
   final String text;
@@ -220,8 +362,7 @@ class TagBadge extends StatelessWidget {
       );
 }
 
-/// Small status pill (12-13 sp) for inside tiles and list cards: optional
-/// icon + word on a tint. Never colour alone.
+/// Icon plus word on a tint, never colour alone.
 class StatusPill extends StatelessWidget {
   const StatusPill({super.key, required this.text, required this.color, required this.tint, this.icon, this.iconColor, this.fontSize = 12});
   final String text;
@@ -231,7 +372,6 @@ class StatusPill extends StatelessWidget {
   final Color? iconColor;
   final double fontSize;
 
-  /// The JPS level pill ("Normal" with a tick on green).
   factory StatusPill.risk(BuildContext context, RiskLevel? level, {double fontSize = 12}) {
     final st = RiskStyle.of(level);
     return StatusPill(text: context.levelName(level), color: st.onTint, tint: st.tint, icon: st.icon, fontSize: fontSize);
@@ -253,7 +393,6 @@ class StatusPill extends StatelessWidget {
       );
 }
 
-/// "3 of 7" shown as 7 segments with 3 filled.
 class ProgressSegments extends StatelessWidget {
   const ProgressSegments({super.key, required this.done, required this.total});
   final int done;
@@ -283,8 +422,6 @@ class ProgressSegments extends StatelessWidget {
   }
 }
 
-/// Pill-shaped segmented control (52 high, 44-high segments), like the
-/// Map/List switch in the designs. [colorFor] lets a segment use its own colour.
 class PillSegments<T> extends StatelessWidget {
   const PillSegments({
     super.key,
@@ -357,7 +494,6 @@ class PillSegments<T> extends StatelessWidget {
   }
 }
 
-/// Grey note text (15), lined up with card text.
 class NoteText extends StatelessWidget {
   const NoteText(this.text, {super.key});
   final String text;
@@ -368,7 +504,6 @@ class NoteText extends StatelessWidget {
       );
 }
 
-/// Standard page for sub-screens: back button, title, scrolling body.
 class SubPage extends StatelessWidget {
   const SubPage({super.key, required this.title, required this.children});
   final String title;
@@ -395,17 +530,63 @@ String formatAge(BuildContext context, Duration? d) {
   return context.tr('${d.inDays} days ago', '${d.inDays} hari lalu', '${d.inDays} 天前');
 }
 
-/// Amber for late / outdated readings (text on white, 5.0:1).
+/// "5 hours", "at least 3 days": under 2 days in hours, then in days.
+String spellLength(BuildContext context, Duration d, {bool atLeast = false}) {
+  final String n;
+  if (d.inHours < 1) {
+    final m = d.inMinutes < 1 ? 1 : d.inMinutes;
+    n = context.tr('$m min', '$m min', '$m 分钟');
+  } else if (d.inHours < 48) {
+    n = context.tr(d.inHours == 1 ? '1 hour' : '${d.inHours} hours', '${d.inHours} jam', '${d.inHours} 小时');
+  } else {
+    n = context.tr('${d.inDays} days', '${d.inDays} hari', '${d.inDays} 天');
+  }
+  return atLeast ? context.tr('at least $n', 'sekurang-kurangnya $n', '至少$n') : n;
+}
+
+/// "Danger for 5 hours", null below Alert or without a time
+String? levelSpellText(BuildContext context, StationStatus s, DateTime now) {
+  final sp = s.levelSpell;
+  if (sp == null) return null;
+  final d = spellLength(context, now.difference(sp.since), atLeast: sp.atLeast);
+  final lv = context.levelName(s.level);
+  return context.tr('$lv for $d', '$lv selama $d', '已处于“$lv”$d');
+}
+
+/// "Raining for 3 hours, about 42 mm" or "No rain for 6 hours", null when not known
+String? rainSpellText(BuildContext context, StationStatus gauge, DateTime now) {
+  if (gauge.rainSpell case final sp?) {
+    final d = spellLength(context, now.difference(sp.since), atLeast: sp.atLeast);
+    final mm = sp.mm == null || sp.mm! < 1 ? null : sp.mm!.round();
+    return mm == null
+        ? context.tr('Raining for $d', 'Hujan selama $d', '已下雨$d')
+        : context.tr('Raining for $d, about $mm mm', 'Hujan selama $d, kira-kira $mm mm', '已下雨$d，约 $mm 毫米');
+  }
+  if (gauge.lastRainAt case final t?) {
+    final d = spellLength(context, now.difference(t));
+    return context.tr('No rain for $d', 'Tiada hujan selama $d', '已$d没有下雨');
+  }
+  return null;
+}
+
+/// 5.0:1 contrast on white.
 const Color kStaleText = Color(0xFFB45309);
 
-/// Local 24-hour clock, "20:21" (pure Dart, no intl).
+/// Pure Dart, no intl.
 String clock24(DateTime t) {
   final l = t.toLocal();
   return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
 }
 
-/// "Updated since 20:21 (11 min ago)", or "Updated since 20 Nov 14:32
-/// (2 days ago)" when not today. "No readings yet" with no reading.
+/// "27 Nov 00:00", in the app's language
+String dayClock(BuildContext context, DateTime t) {
+  final l = t.toLocal();
+  const en = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const ms = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+  final m = l.month - 1;
+  return context.tr('${l.day} ${en[m]} ${clock24(l)}', '${l.day} ${ms[m]} ${clock24(l)}', '${l.month}月${l.day}日 ${clock24(l)}');
+}
+
 String updatedSince(BuildContext context, StationStatus s) {
   final r = s.reading;
   if (r == null) return context.tr('No readings yet', 'Belum ada bacaan', '尚无读数');
@@ -416,7 +597,6 @@ String updatedSince(BuildContext context, StationStatus s) {
   return context.tr('Updated since $when ($ago)', 'Dikemas kini sejak $when ($ago)', '更新于 $when（$ago）');
 }
 
-/// The "Updated since ..." line: muted when fresh, amber when stale.
 class UpdatedLine extends StatelessWidget {
   const UpdatedLine(this.status, {super.key, this.maxLines = 1});
   final StationStatus status;
@@ -439,15 +619,32 @@ class UpdatedLine extends StatelessWidget {
   }
 }
 
-/// Slim amber notice: "Outdated reading (>3h) — paused for alerts" when stale,
-/// "JPS portal has not updated since 20:21 ..." when 2 hours or more late. Null otherwise.
+/// Reading time on the left, data source on the right. Always the last line of a card.
+class SourceLine extends StatelessWidget {
+  const SourceLine(this.status, {super.key, this.maxLines = 2});
+  final StationStatus status;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final source = AppScope.of(context).deps.liveData
+        ? context.tr('JPS data', 'Data JPS', 'JPS数据')
+        : context.tr('Sample data', 'Data contoh', '示例数据');
+    return Row(children: [
+      Expanded(child: UpdatedLine(status, maxLines: maxLines)),
+      const SizedBox(width: 8),
+      Text(source, key: const ValueKey('data-source'), style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+    ]);
+  }
+}
+
 String? freshnessNotice(BuildContext context, StationStatus s) {
   final r = s.reading;
   switch (s.freshness) {
     case Freshness.live:
       return null;
     case Freshness.delayed:
-      // JPS often posts an hour late; the footer already shows the time, so warn only past 2 hours.
+      // JPS often posts an hour late, so warn only past 2 hours
       if (s.age! < const Duration(hours: 2)) return null;
       final t = clock24(r!.time);
       return context.tr('JPS portal has not updated since $t. Showing the latest available reading.',
@@ -458,7 +655,6 @@ String? freshnessNotice(BuildContext context, StationStatus s) {
   }
 }
 
-/// "Leave now": a long rain spell at Danger with more rain on the way.
 class DangerRainCard extends StatelessWidget {
   const DangerRainCard(this.spell, {super.key});
   final RainSpell spell;
@@ -478,29 +674,35 @@ class DangerRainCard extends StatelessWidget {
     return Container(
       key: const ValueKey('danger-rain'),
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
       decoration: BoxDecoration(color: s.tint, borderRadius: BorderRadius.circular(kCardRadius)),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ExcludeSemantics(child: Icon(Icons.directions_run, color: s.onTint, size: 28)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(context.tr('Leave now, do not wait 30 minutes', 'Keluar sekarang, jangan tunggu 30 minit', '立即撤离，不要等30分钟'),
-                style: context.text.titleMedium!.copyWith(color: s.onTint)),
-            const SizedBox(height: 4),
-            Text(
-                context.tr('$why and more rain is forecast. The river is at Danger and the ground cannot take more water.',
-                    '$why dan hujan dijangka berterusan. Sungai di paras Bahaya dan tanah sudah tepu.',
-                    '$why，且预报还会下雨。河水处于危险级别，地面已无法吸收更多雨水。'),
-                style: context.text.bodyLarge!.copyWith(color: s.onTint)),
+      child: Expandable(
+        color: s.onTint,
+        resetKey: spell.kind,
+        header: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ExcludeSemantics(child: Icon(Icons.directions_run, color: s.onTint, size: 28)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(context.tr('Leave now, do not wait 30 minutes', 'Keluar sekarang, jangan tunggu 30 minit', '立即撤离，不要等30分钟'),
+                  style: context.text.titleMedium!.copyWith(color: s.onTint)),
+            ),
           ]),
         ),
-      ]),
+        details: Padding(
+          padding: const EdgeInsets.fromLTRB(40, 0, 12, 8),
+          child: Text(
+              context.tr('$why and more rain is forecast. The river is at Danger and the ground cannot take more water.',
+                  '$why dan hujan dijangka berterusan. Sungai di paras Bahaya dan tanah sudah tepu.',
+                  '$why，且预报还会下雨。河水处于危险级别，地面已无法吸收更多雨水。'),
+              style: context.text.bodyLarge!.copyWith(color: s.onTint)),
+        ),
+      ),
     );
   }
 }
 
-/// Amber banner (#FFFBEB fill, #FDE68A border) with a warning icon.
 class AmberBanner extends StatelessWidget {
   const AmberBanner(this.text, {super.key});
   final String text;
@@ -526,7 +728,6 @@ class AmberBanner extends StatelessWidget {
       );
 }
 
-/// "14:32", or "20 Nov 14:32" when not today (phone's 12/24-hour style).
 String readingTime(BuildContext context, DateTime t) {
   final local = t.toLocal();
   final now = DateTime.now();
@@ -536,8 +737,7 @@ String readingTime(BuildContext context, DateTime t) {
   return today ? clock : '${MaterialLocalizations.of(context).formatShortMonthDay(local)} $clock';
 }
 
-/// Short label for a station without a usable river level ("Not updated"),
-/// or null when the level is fine (show the JPS level name instead).
+/// Null when the level is fine.
 String? dataIssueLabel(BuildContext context, StationStatus s) => switch (s.dataIssue) {
       DataIssue.none || DataIssue.rainOnly => null,
       DataIssue.noReading => context.tr('No data yet', 'Belum ada data', '暂无数据'),
@@ -547,9 +747,7 @@ String? dataIssueLabel(BuildContext context, StationStatus s) => switch (s.dataI
       DataIssue.noThresholds => context.tr('No JPS levels', 'Tiada paras JPS', '无 JPS 警戒线'),
     };
 
-/// One plain sentence saying why there is no usable river level, e.g.
-/// "JPS has not updated since 14:32 (6 h ago)" or "JPS shows the river sensor as
-/// offline. Last good reading: 13:15 (2 h ago)". Null when the level is fine.
+/// Null when the level is fine.
 String? dataIssueText(BuildContext context, StationStatus s) {
   final r = s.reading;
   String since() => r == null ? '' : '${readingTime(context, r.time)} (${formatAge(context, s.age)})';
@@ -589,15 +787,12 @@ String? dataIssueText(BuildContext context, StationStatus s) {
   }
 }
 
-/// Levels below 0 are real (tidal gates and coastal stations are measured
-/// against a datum near sea level) and are shown as they are, e.g. "-0.27 m".
-/// A value that rounds to zero is shown as "0.00 m", never "-0.00 m".
+/// Levels below 0 are real at tidal gates. Never shows "-0.00 m".
 String metres(double v) {
   final r = (v * 100).round() / 100;
   return '${(r == 0 ? 0.0 : r).toStringAsFixed(2)} m';
 }
 
-/// Height of a JPS line ("8.20 m"), for "91% to Warning (8.20 m)".
 String? lineHeight(StationStatus s, RiskLevel? level) {
   final t = s.station.thresholds;
   if (t == null || level == null) return null;
@@ -609,8 +804,6 @@ String? lineHeight(StationStatus s, RiskLevel? level) {
   });
 }
 
-/// "91% to Warning (8.20 m)", or "Above the Danger line (19.95 m)" once
-/// the river is at Danger. Same words on the list and the station page.
 String? towardsText(BuildContext context, StationStatus s) {
   final p = s.percentToTarget, l = s.targetLevel;
   if (s.level == RiskLevel.danger) {

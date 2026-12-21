@@ -1,21 +1,15 @@
 import '../data/supabase_api.dart';
 import '../models/rain_outlook.dart';
 
-/// A long rain spell at a river's rain gauge. At Danger, any of these plus
-/// more rain on the way means "leave now" instead of waiting 30 minutes.
-///
-/// Planning thresholds from the ETCCDI daily rain bands already used by the
-/// app (rain day >= 1 mm, heavy >= 10 mm, very heavy >= 20 mm a day;
-/// docs/references.md [etccdi]). No 2023-2026 study gives exact day or hour
-/// cut-offs for leaving, so these are the agreed planning figures.
+/// Long rain spells that mean "leave now" at Danger. Planning figures based on ETCCDI bands, no study gives exact cut-offs.
 enum RainSpellKind {
-  /// At least 1 mm in each of the last three 24-hour periods.
+  /// >= 1 mm in each of the last three days
   severalDays,
 
-  /// At least 20 mm in the last 12 hours, with rain in at least 9 of them.
+  /// >= 20 mm in 12 h with rain in 9 of them
   heavyHalfDay,
 
-  /// At least 10 mm in the last 24 hours, with rain in at least 18 of them.
+  /// >= 10 mm in 24 h with rain in 18 of them
   steadyDay,
 }
 
@@ -23,15 +17,12 @@ class RainSpell {
   const RainSpell(this.kind, this.mm, this.wetHours);
   final RainSpellKind kind;
 
-  /// Rain in the spell's window (3 days, 12 hours or 24 hours), mm.
   final double mm;
 
-  /// Hours with rain in that window.
   final int wetHours;
 }
 
-/// The worst spell in [hourly] (rain per clock hour, keyed by the hour's
-/// start, UTC) up to [now]; null when none. Hours with no reading count as dry.
+/// Hours with no reading count as dry.
 RainSpell? detectRainSpell(Map<DateTime, double> hourly, DateTime now) {
   ({double mm, int wet}) window(int fromH, int toH) {
     var mm = 0.0, wet = 0;
@@ -56,8 +47,6 @@ RainSpell? detectRainSpell(Map<DateTime, double> hourly, DateTime now) {
   return null;
 }
 
-/// True when more rain is on the way: a MET Malaysia warning, MET rain
-/// tomorrow, at least 1 mm forecast for the next day, or rain in the next 3 hours.
 bool moreRainExpected(RainOutlook? o) {
   if (o == null) return false;
   if (o.warning != MetWarningLevel.none) return true;
@@ -66,14 +55,11 @@ bool moreRainExpected(RainOutlook? o) {
   return next != null && ((next.mm ?? 0) >= rainDayMm || (next.met?.index ?? 0) >= MetRainClass.somePlaces.index);
 }
 
-/// Where the last few days of rain come from.
 abstract class RainHistorySource {
-  /// Rain per clock hour for [stationId] over the last [hours] hours.
   Future<Map<DateTime, double>> hourly(String stationId, {int hours = 72});
 }
 
-/// `jps_rainfall` in Supabase (readable by everyone): one row about every 15
-/// minutes with the rolling 60-minute total; each clock hour takes its latest row.
+/// Each clock hour takes its latest jps_rainfall row.
 class LiveRainHistorySource implements RainHistorySource {
   LiveRainHistorySource(this.api, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
   final SupabaseApi api;
@@ -91,7 +77,6 @@ class LiveRainHistorySource implements RainHistorySource {
     return hourlyFromRows(rows);
   }
 
-  /// Latest reading in each clock hour; rows without a time or amount are skipped.
   static Map<DateTime, double> hourlyFromRows(List<Map<String, dynamic>> rows) {
     final out = <DateTime, double>{};
     for (final r in rows) {

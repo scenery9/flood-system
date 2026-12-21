@@ -82,8 +82,7 @@ class FakeLocation implements LocationProvider {
 class FakeRoutes implements RouteProvider {
   bool fail = false;
 
-  /// Steps with openrouteservice step types (as the live server sends),
-  /// so the app words them itself in each language.
+  /// Typed steps, so the app words them itself
   bool typed = false;
   int calls = 0;
   @override
@@ -133,7 +132,10 @@ class TestApp {
     StationRepository? repository,
     RainOutlookSource? rainOutlook,
     RainHistorySource? rainHistory,
+    ReadingHistorySource? readingHistory,
     FloodEventSource? floodEvents,
+    this.family,
+    this.inviteTapToJoin = false,
   })  : flagsStore = InMemorySettingsStore(flags ??
             {
               if (pushAskedBefore) 'pushAsked': 'true',
@@ -162,6 +164,7 @@ class TestApp {
       forecastSource: forecastSource ?? SampleForecastSource(),
       rainOutlook: rainOutlook,
       rainHistory: rainHistory,
+      readingHistory: readingHistory,
       floodEvents: floodEvents ?? SampleFloodEventSource(),
       liveData: liveData,
       lock: this.lock,
@@ -179,6 +182,8 @@ class TestApp {
       routeStore: routeStore,
       reportsStore: reportsStore,
       contacts: contacts,
+      family: family,
+      inviteTapToJoin: inviteTapToJoin,
       // The real table shipped with the app, read at once (an asset load would not finish in a test).
       floodHistory: () async => File('assets/flood_history.json').readAsStringSync(),
     ));
@@ -206,6 +211,8 @@ class TestApp {
   late final HouseholdLockService lock;
   late final AppController controller;
   final bool liveData;
+  final FamilyService? family;
+  final bool inviteTapToJoin;
 
   /// Starts the app on a phone-sized screen and waits until it has loaded.
   Future<void> start(WidgetTester tester) async {
@@ -218,10 +225,7 @@ class TestApp {
   }
 }
 
-/// Scrolls [f] into view. Long screens are lazy lists that only build what
-/// is on or near the screen, so if [f] is not built yet this scrolls the
-/// page down (then up) until it is. It moves the list directly rather than
-/// dragging, because a drag that starts on the map would pan the map instead.
+/// Scrolls lazy lists until [f] is built. Moves the list directly, because a drag on the map would pan it.
 Future<void> reveal(WidgetTester tester, Finder f) async {
   // `.first` on a finder with no match throws instead of returning nothing.
   bool missing() {
@@ -262,7 +266,16 @@ Future<void> openTab(WidgetTester tester, String label) => tapIt(tester, find.by
 
 /// Lets a SnackBar time out so no timer is left running at the end of a test.
 Future<void> waitForSnackBar(WidgetTester tester) async {
+  await closeResult(tester);
   await tester.pump(const Duration(seconds: 5));
+  await tester.pumpAndSettle();
+}
+
+/// Taps OK on the centre pop-up, if one is open. For held changes this is what sends them.
+Future<void> closeResult(WidgetTester tester) async {
+  final ok = find.byKey(const ValueKey('result-ok'));
+  if (ok.evaluate().isEmpty) return;
+  await tester.tap(ok);
   await tester.pumpAndSettle();
 }
 
@@ -318,3 +331,6 @@ class FakePushServer {
   List<dynamic> get lastRules =>
       calls.lastWhere((c) => c.$1 == 'sync_alert_rules').$2['p_rules'] as List<dynamic>;
 }
+
+/// The Edit icon on the area card shown now, not on the cards peeking in at the edges.
+Finder editAreaButton() => find.byKey(const ValueKey('change-area')).hitTestable();

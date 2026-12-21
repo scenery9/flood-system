@@ -2,10 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 
-/// A small set of options as tappable boxes that wrap onto more lines.
-/// Used instead of typing wherever the answer is one of a few choices.
-/// [selected] holds the chosen value(s); single or multiple choice is up to
-/// the caller's [onTap].
+/// Tappable boxes used instead of typing. The caller's [onTap] decides single or multiple choice.
 class ChoiceBoxes<T> extends StatelessWidget {
   const ChoiceBoxes({
     super.key,
@@ -23,10 +20,9 @@ class ChoiceBoxes<T> extends StatelessWidget {
   final ValueChanged<T> onTap;
   final IconData? Function(T)? icon;
 
-  /// Keys are `$keyPrefix-name` (name = the value's name) for tests.
+  /// Keys are `$keyPrefix-name` for tests
   final String keyPrefix;
 
-  /// Ticks instead of a single choice (for screen readers).
   final bool multiple;
 
   static String _name(Object? v) => v is Enum ? v.name : '$v';
@@ -83,7 +79,6 @@ class ChoiceBoxes<T> extends StatelessWidget {
   }
 }
 
-/// "Babies   −  2  +": a number changed only with buttons (56 x 56).
 class CountStepper extends StatelessWidget {
   const CountStepper({
     super.key,
@@ -143,9 +138,7 @@ class CountStepper extends StatelessWidget {
   }
 }
 
-/// Label with an on/off switch; the whole row toggles (like the rows in
-/// More). Plain InkWell, so it sits on a white card without ListTile's
-/// background warning.
+/// Plain InkWell, so it sits on a white card without ListTile's background warning.
 class SwitchRow extends StatelessWidget {
   const SwitchRow({super.key, required this.label, required this.value, required this.onChanged});
   final String label;

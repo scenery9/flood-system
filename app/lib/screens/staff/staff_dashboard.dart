@@ -1,22 +1,17 @@
 import 'dart:async';
 
 import 'package:flood_core/flood_core.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData, FilteringTextInputFormatter;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData, FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
 // Table also exists in Flutter; this file uses flood_core's.
 import 'package:material_ui/material_ui.dart' hide Table;
 
 import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/pill_nav.dart';
+import '../../widgets/result_dialog.dart';
 
-/// Practice workspace for the admin dashboard until staff sign-in is built.
-///
-/// Relief centres are the same ones the public sees in the Centres tab. In
-/// sample mode the dashboard works on that very list, so opening, closing or
-/// adding a centre shows on the public side too. In live mode the Supabase
-/// list is read-only from a phone, so the dashboard works on a copy.
-/// Stores, stock and most families are practice data; the phone's own
-/// "We're coming" headcount is included as a real family.
+/// Practice workspace until staff sign-in is built. Live centres are read-only, so live mode works on a copy.
 class StaffWorkspace {
   StaffWorkspace._(this.centres, {required this.shared}) {
     evacuation = EvacuationService(points: centres, newId: sequentialIds('pps-new'));
@@ -27,7 +22,7 @@ class StaffWorkspace {
   }
   final Table<EvacuationPoint> centres;
 
-  /// True when [centres] is the public list itself (sample mode).
+  /// True in sample mode, where [centres] is the public list itself
   final bool shared;
   final _points = MemoryTable<ResourcePoint>();
   final _families = MemoryTable<HeadcountEntry>();
@@ -38,14 +33,13 @@ class StaffWorkspace {
   // shortcut: pretend Super Admin; replace with StaffLoginService.login once the sign-in screen exists.
   final session = StaffSession(StaffAccount(id: 'practice', fullName: 'Practice admin', username: 'admin1', role: StaffRole.superAdmin));
 
-  /// Builds the workspace from the app's own relief centres.
   static Future<StaffWorkspace> forApp(AppController app) async {
     final source = app.deps.centres;
     final shared = source is MemoryTable<EvacuationPoint>;
     final w = StaffWorkspace._(shared ? source : MemoryTable<EvacuationPoint>(), shared: shared);
     final list = await source.all();
 
-    // One practice store per district (centres without a district share one).
+    // One practice store per district
     final stores = <String?, ResourcePoint>{};
     for (final c in list) {
       final store = stores.putIfAbsent(c.resourcePointId ?? c.district, () {
@@ -53,26 +47,38 @@ class StaffWorkspace {
         return ResourcePoint(id: 'store-${stores.length + 1}', name: name, location: c.location, district: c.district);
       });
       await w._points.put(store.id, store);
-      await w.centres.put(c.id, c.resourcePointId == store.id ? c : _withStore(c, store.id));
+      // Held places come from the families below, not the public list
+      await w.centres.put(c.id, c.resourcePointId == store.id ? c.copyWith(expected: 0) : _withStore(c, store.id));
     }
 
-    // Practice families at busy open centres, plus this phone's own headcount.
+    // Practice families plus this phone's own headcount
+    final now = DateTime.now();
     var n = 0;
     for (final c in list.where((c) => c.isOpen && c.occupancy >= 8)) {
       n++;
       await w._families.put('practice-$n', HeadcountEntry(
           id: 'practice-$n', householdId: 'practice-$n', evacuationPointId: c.id, total: 5, babies: 1, elderly: 1,
-          reducedMobility: n.isOdd ? 1 : 0, submittedAt: DateTime.now(), padUsers: 2, paracetamol: n.isEven));
+          reducedMobility: n.isOdd ? 1 : 0, submittedAt: now.subtract(const Duration(days: 1)), padUsers: 2,
+          paracetamol: n.isEven, status: HeadcountStatus.arrived, arrivedPeople: 5, label: 'Practice family $n'));
+    }
+    final roomy = list.where((c) => c.isOpen && c.capacity - c.occupancy >= 10).firstOrNull;
+    if (roomy != null) {
+      await w._families.put('practice-coming', HeadcountEntry(
+          id: 'practice-coming', householdId: 'practice-coming', evacuationPointId: roomy.id, total: 3, babies: 0,
+          elderly: 1, reducedMobility: 0, submittedAt: now.subtract(const Duration(hours: 1)), label: 'Practice family (on the way)'));
+      await w._families.put('practice-late', HeadcountEntry(
+          id: 'practice-late', householdId: 'practice-late', evacuationPointId: roomy.id, total: 2, babies: 0,
+          elderly: 0, reducedMobility: 0, submittedAt: now.subtract(const Duration(hours: 7)), label: 'Practice family (late)'));
     }
     final mine = app.headcount;
-    if (mine != null && mine.isCurrent(DateTime.now()) && list.any((c) => c.id == mine.centreId)) {
-      await w._families.put('this-phone', HeadcountEntry(
-          id: 'this-phone', householdId: 'this-phone', evacuationPointId: mine.centreId, total: mine.total,
+    if (mine != null && mine.isCurrent(now) && list.any((c) => c.id == mine.centreId)) {
+      await w._families.put(thisPhone, HeadcountEntry(
+          id: thisPhone, householdId: thisPhone, evacuationPointId: mine.centreId, total: mine.total,
           babies: mine.babies, elderly: mine.elderly, reducedMobility: mine.reducedMobility,
-          submittedAt: mine.updatedAt, padUsers: mine.padUsers, paracetamol: mine.needs.contains(SpecialNeed.paracetamol)));
+          submittedAt: mine.updatedAt, padUsers: mine.padUsers, paracetamol: mine.needs.contains(SpecialNeed.paracetamol),
+          status: mine.status, arrivedPeople: mine.status == HeadcountStatus.arrived ? mine.total : 0, label: 'This phone'));
     }
 
-    // Practice stock: some supplies enough, some short, one line expiring soon.
     const share = [1.3, 0.6, 1.0, 0.4, 1.6, 0.8];
     for (final store in stores.values) {
       final lines = await w.resources.supplyCheck(w.session, store.id);
@@ -88,6 +94,8 @@ class StaffWorkspace {
     return w;
   }
 
+  static const thisPhone = 'this-phone';
+
   static String _title(String d) => d.split(' ').map((x) => x[0] + x.substring(1).toLowerCase()).join(' ');
 
   static EvacuationPoint _withStore(EvacuationPoint c, String store) => EvacuationPoint(
@@ -98,8 +106,7 @@ class StaffWorkspace {
 
 enum _CentreFilter { all, open, full, closed }
 
-/// The relief centre admin dashboard (opened by tapping "Relief centre
-/// staff" in More five times). Three tabs: Overview, Centres, Supplies.
+/// Opened by tapping "Relief centre staff" in More five times.
 class StaffDashboard extends StatefulWidget {
   const StaffDashboard({super.key});
 
@@ -119,6 +126,9 @@ class _StaffDashboardState extends State<StaffDashboard> {
   List<EvacuationPoint> _centres = [];
   List<ResourcePoint> _points = [];
   Map<String, HeadcountRow> _families = {};
+  Map<String, int> _notYetIn = {};
+
+  Map<String, List<HeadcountEntry>> _arrivals = {};
   Map<String, List<SupplyLine>> _linesByPoint = {};
   List<InventoryItem> _items = [];
 
@@ -137,24 +147,31 @@ class _StaffDashboardState extends State<StaffDashboard> {
 
   @override
   void dispose() {
-    // Sample mode: the public Centres tab shows the changes made here.
+    // Sample mode shows changes on the public Centres tab
     if (_w?.shared ?? false) _app.refresh();
     super.dispose();
   }
 
   Future<void> _reload() async {
     final w = _w!, s = w.session;
-    final centres = (await w.evacuation.listForStaff(s))..sort((a, b) => a.name.compareTo(b.name));
+    final held = await w.headcount.expectedByCentre();
+    final centres = [
+      for (final c in await w.evacuation.listForStaff(s)) c.copyWith(expected: held[c.id] ?? 0),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+    final arrivals = {for (final c in centres) c.id: await w.headcount.forCentre(s, c.id)};
     final points = await w.resources.listPoints(s);
     final rows = (await w.headcount.summary(s)).rows;
     final byPoint = <String, List<SupplyLine>>{};
+    final notYetIn = <String, int>{};
     for (final p in points) {
       final mine = {for (final c in centres) if (c.resourcePointId == p.id) c.id};
       final fam = rows.where((r) => mine.contains(r.evacuationPointId));
       int sum(int Function(HeadcountRow) f) => fam.fold(0, (a, r) => a + f(r));
+      // Registered but not checked in are planned for too
+      notYetIn[p.id] = sum((r) => r.total - r.checkedIn);
       byPoint[p.id] = await w.resources.supplyCheck(s, p.id,
           days: _days, plan: _plan, babies: sum((r) => r.babies), elderly: sum((r) => r.elderly),
-          reducedMobility: sum((r) => r.reducedMobility), padUsers: sum((r) => r.padUsers), registered: sum((r) => r.total), paracetamolFamilies: sum((r) => r.paracetamol));
+          reducedMobility: sum((r) => r.reducedMobility), padUsers: sum((r) => r.padUsers), registered: sum((r) => r.total), notYetIn: notYetIn[p.id]!, paracetamolFamilies: sum((r) => r.paracetamol));
     }
     final items = await w.resources.listItems(s);
     if (!mounted) return;
@@ -164,29 +181,26 @@ class _StaffDashboardState extends State<StaffDashboard> {
       _pointId = _pointId ?? (points.isEmpty ? null : points.first.id);
       _families = {for (final r in rows) if (r.evacuationPointId != null) r.evacuationPointId!: r};
       _linesByPoint = byPoint;
+      _notYetIn = notYetIn;
       _items = items;
+      _arrivals = arrivals;
     });
   }
 
-  /// Runs a change; shows the backend's reason when it is refused.
-  Future<bool> _run(Future<void> Function() change) async {
-    try {
-      await change();
-      await _reload();
-      return true;
-    } on ValidationException catch (e) {
-      _say(e.message);
-    } on ConflictException catch (e) {
-      _say(e.message);
-    } on PermissionDeniedException {
-      if (mounted) _say(context.tr('Not allowed for your role or area', 'Tidak dibenarkan untuk peranan atau kawasan anda'));
-    }
-    return false;
-  }
-
-  void _say(String text) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
+  /// Saves, reloads and shows the centre pop-up (with Undo when given). No [done] text: the screen itself shows the change.
+  Future<bool> _run(Future<void> Function() change, {String? done, String? detail, Future<void> Function()? undo}) => saveAndShow(context,
+      action: () async {
+        await change();
+        await _reload();
+      },
+      done: done,
+      detail: detail,
+      undo: undo == null
+          ? null
+          : () async {
+              await undo();
+              await _reload();
+            });
 
   void _go(int tab, {_CentreFilter? filter, bool shortOnly = false}) => setState(() {
         _tab = tab;
@@ -197,14 +211,18 @@ class _StaffDashboardState extends State<StaffDashboard> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // Content scrolls behind the glass nav bar
+      extendBody: true,
       appBar: AppBar(title: Text(context.tr('Relief centre admin', 'Admin pusat pemindahan'))),
       body: SafeArea(
         top: false,
+        bottom: false,
         child: _w == null
             ? const Center(child: CircularProgressIndicator())
             : RefreshIndicator(
                 onRefresh: _reload,
-                child: ListView(padding: const EdgeInsets.only(bottom: 96), children: [
+                // Extra room so the last card clears the add button
+                child: ListView(padding: EdgeInsets.only(bottom: 88 + MediaQuery.paddingOf(context).bottom), children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(kMargin, 4, kMargin, 0),
                     child: AmberBanner(_w!.shared
@@ -228,29 +246,37 @@ class _StaffDashboardState extends State<StaffDashboard> {
               icon: const Icon(Icons.add),
               label: Text(_tab == 1 ? context.tr('Add centre', 'Tambah pusat') : context.tr('Add stock', 'Tambah stok')),
             ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => _go(i),
-        destinations: [
-          NavigationDestination(
-              icon: const Icon(Icons.dashboard_outlined), selectedIcon: const Icon(Icons.dashboard), label: context.tr('Overview', 'Ringkasan')),
-          NavigationDestination(
-              icon: const Icon(Icons.night_shelter_outlined), selectedIcon: const Icon(Icons.night_shelter), label: context.tr('Centres', 'Pusat')),
-          NavigationDestination(
-              icon: const Icon(Icons.inventory_2_outlined), selectedIcon: const Icon(Icons.inventory_2), label: context.tr('Supplies', 'Bekalan')),
-        ],
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: PillNav(
+            index: _tab,
+            onTap: _go,
+            glass: AppScope.of(context).settings.glassNav && !AppScope.of(context).settings.highContrast,
+            items: [
+              PillNavItem(context.tr('Overview', 'Ringkasan'), Icons.dashboard_outlined, Icons.dashboard),
+              PillNavItem(context.tr('Centres', 'Pusat'), Icons.night_shelter_outlined, Icons.night_shelter),
+              PillNavItem(context.tr('Supplies', 'Bekalan'), Icons.inventory_2_outlined, Icons.inventory_2),
+            ],
+          ),
+        ),
       ),
     );
   }
-
-  // ---------- Overview ----------
 
   List<Widget> _overview(BuildContext context) {
     final open = _centres.where((c) => c.isOpen).toList();
     final people = open.fold(0, (a, c) => a + c.occupancy);
     final places = open.fold(0, (a, c) => a + c.capacity);
     final full = open.where((c) => c.isFull).toList();
-    final nearlyFull = open.where((c) => !c.isFull && c.occupancy >= 0.9 * c.capacity).toList();
+    final nearlyFull = open.where((c) => !c.isFull && c.taken >= 0.9 * c.capacity).toList();
+    final now = DateTime.now();
+    final waiting = [
+      for (final c in _centres)
+        if (_arrivals[c.id] case final list? when list.any((e) => e.status == HeadcountStatus.onTheWay))
+          (c, list.where((e) => e.isHeld(now)).length, list.where((e) => e.isLapsed(now)).length),
+    ];
     final noPin = open.where((c) => !c.locationChecked).toList();
     final short = [
       for (final p in _points)
@@ -296,10 +322,21 @@ class _StaffDashboardState extends State<StaffDashboard> {
               subtitle: context.tr('Send new families to another centre', 'Hantar keluarga baharu ke pusat lain'), onTap: () => _openCentre(c)),
         for (final c in nearlyFull)
           LinkRow(icon: Icons.warning_amber, label: context.tr('${c.name} is nearly full', '${c.name} hampir penuh'),
-              subtitle: context.tr('${c.capacity - c.occupancy} places left', '${c.capacity - c.occupancy} tempat lagi'), onTap: () => _openCentre(c)),
+              subtitle: context.tr('${c.spacesLeft} places left', '${c.spacesLeft} tempat lagi'), onTap: () => _openCentre(c)),
         for (final c in noPin)
           LinkRow(icon: Icons.wrong_location_outlined, label: context.tr('${c.name}: map pin not checked', '${c.name}: pin peta belum disemak'),
               subtitle: context.tr('The public sees it but gets no route', 'Orang awam melihatnya tetapi tiada laluan'), onTap: () => _openCentre(c)),
+      ]),
+      group(context.tr('Families to check in', 'Keluarga untuk didaftar masuk'), [
+        for (final (c, coming, late) in waiting)
+          LinkRow(
+              icon: Icons.how_to_reg_outlined,
+              label: c.name,
+              subtitle: [
+                if (coming > 0) context.tr('$coming on the way', '$coming dalam perjalanan'),
+                if (late > 0) context.tr('$late late (places given back)', '$late lewat (tempat dilepaskan)'),
+              ].join(' · '),
+              onTap: () => _openCentre(c, arrivals: true)),
       ]),
       group(context.tr('Supplies short (next $_days days)', 'Bekalan tidak cukup ($_days hari)'), [
         for (final (p, l) in short)
@@ -354,7 +391,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
           for (var i = 0; i < t.length; i += 2)
             Padding(
               padding: const EdgeInsets.only(bottom: kGap),
-              // Large text: one tile per line so nothing is squeezed.
+              // Large text gets one tile per line
               child: largeText(context)
                   ? Column(children: [t[i], const SizedBox(height: kGap), t[i + 1]])
                   : IntrinsicHeight(
@@ -367,8 +404,6 @@ class _StaffDashboardState extends State<StaffDashboard> {
             ),
         ]),
       );
-
-  // ---------- Centres ----------
 
   List<Widget> _centreList(BuildContext context) {
     final shown = _centres.where((c) => switch (_filter) {
@@ -418,8 +453,8 @@ class _StaffDashboardState extends State<StaffDashboard> {
     ];
   }
 
-  void _openCentre(EvacuationPoint c) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _CentreScreen(id: c.id, dashboard: this)));
+  void _openCentre(EvacuationPoint c, {bool arrivals = false}) => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => _CentreScreen(id: c.id, dashboard: this, showArrivals: arrivals)));
 
   Future<void> _addCentre() async {
     final name = TextEditingController(), cap = TextEditingController();
@@ -432,12 +467,12 @@ class _StaffDashboardState extends State<StaffDashboard> {
           title: context.tr('Add relief centre', 'Tambah pusat pemindahan'),
           action: context.tr('Add centre', 'Tambah pusat'),
           children: [
-            TextField(controller: name, decoration: InputDecoration(labelText: context.tr('Name', 'Nama'))),
+            TextField(controller: name, inputFormatters: safeText(80), decoration: InputDecoration(labelText: context.tr('Name', 'Nama'))),
             const SizedBox(height: 12),
             TextField(
                 controller: cap,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
                 decoration: InputDecoration(labelText: context.tr('Capacity (people)', 'Kapasiti (orang)'))),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
@@ -460,27 +495,33 @@ class _StaffDashboardState extends State<StaffDashboard> {
     final p = _points.where((p) => p.id == store).firstOrNull;
     final loc = p?.location ?? GeoPoint(3.0, 101.78);
     final capacity = int.tryParse(cap.text) ?? 0;
+    if (!mounted) return;
+    String? added;
     await _run(() async {
       if (p?.district != null) {
-        await _w!.evacuation.add(_w!.session, name: name.text, capacity: capacity, resourcePointId: store, location: loc, district: p!.district);
+        added = (await _w!.evacuation.add(_w!.session, name: name.text, capacity: capacity, resourcePointId: store, location: loc, district: p!.district)).id;
         return;
       }
       // shortcut: sample centres (Johor) have no Selangor/Melaka district, so the service's district rule is skipped here; same name and capacity checks.
       final n = name.text.trim();
-      if (n.isEmpty) throw ValidationException('Name is required');
-      if (capacity <= 0) throw ValidationException('Capacity must be more than 0');
+      if (n.isEmpty) throw ValidationException('Please type a name.');
+      if (capacity <= 0) throw ValidationException('Please type how many people fit.');
       if (_centres.any((c) => c.name.toLowerCase() == n.toLowerCase())) {
-        throw ConflictException('An evacuation point with this name already exists');
+        throw ConflictException('A centre with this name is already here.');
       }
       final id = 'pps-new-${DateTime.now().microsecondsSinceEpoch}';
       await _w!.centres.put(id, EvacuationPoint(id: id, name: n, location: loc, capacity: capacity, resourcePointId: store, locationChecked: false));
-    });
+      added = id;
+    },
+        done: context.tr('Centre added: ${name.text.trim()}', 'Pusat ditambah: ${name.text.trim()}'),
+        detail: context.tr('Room for $capacity people.', 'Muat $capacity orang.'),
+        undo: () => p?.district != null ? _w!.evacuation.remove(_w!.session, added!) : _w!.centres.remove(added!));
   }
 
-  // ---------- Supplies ----------
-
   List<Widget> _supplies(BuildContext context) {
-    final people = _centres.where((c) => c.isOpen && c.resourcePointId == _pointId).fold(0, (a, c) => a + c.occupancy);
+    final here = _centres.where((c) => c.isOpen && c.resourcePointId == _pointId).fold(0, (a, c) => a + c.occupancy);
+    final coming = _notYetIn[_pointId] ?? 0;
+    final people = here + coming;
     final lines = _lines.where((l) => !_shortOnly || l.short > 0).toList();
     return [
       if (_points.length > 1)
@@ -521,8 +562,12 @@ class _StaffDashboardState extends State<StaffDashboard> {
           },
         ),
       ),
-      NoteText(context.tr('Needed for $people people at the open centres this store supplies, for $_days ${_days == 1 ? 'day' : 'days'}.',
-          'Keperluan untuk $people orang di pusat dibuka yang dibekalkan stor ini, untuk $_days hari.')),
+      NoteText(
+          context.tr('Needed for $people people at the open centres this store supplies, for $_days ${_days == 1 ? 'day' : 'days'}: '
+              '$here checked in now, $coming registered and not here yet.',
+              'Keperluan untuk $people orang di pusat dibuka yang dibekalkan stor ini, untuk $_days hari: '
+              '$here sudah daftar masuk, $coming berdaftar tetapi belum tiba.'),
+          key: const ValueKey('supply-people')),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: kMargin),
         child: SwitchListTile(
@@ -556,7 +601,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
         builder: (_) => _SupplySheet(supply: s, dashboard: this),
       );
 
-  /// [supply] null: the supply type is chosen in the sheet.
+  /// Null [supply] lets the user choose the type in the sheet
   Future<void> _addStock(ReliefSupply? supply) async {
     final r = await showModalBottomSheet<({String? supplyId, String name, double quantity})>(
       context: context,
@@ -564,10 +609,13 @@ class _StaffDashboardState extends State<StaffDashboard> {
       builder: (_) => _AddStockSheet(store: _pointName(_pointId), supply: supply, nameOf: _supplyName),
     );
     if (r == null || _pointId == null) return;
-    await _run(() => _w!.resources.addItem(_w!.session, resourcePointId: _pointId!, name: r.name, quantity: r.quantity, supplyId: r.supplyId));
+    if (!mounted) return;
+    InventoryItem? added;
+    await _run(() async => added = await _w!.resources.addItem(_w!.session, resourcePointId: _pointId!, name: r.name, quantity: r.quantity, supplyId: r.supplyId),
+        done: context.tr('Stock added: ${r.name}', 'Stok ditambah: ${r.name}'),
+        detail: context.tr('Amount: ${_qty(r.quantity)}', 'Jumlah: ${_qty(r.quantity)}'),
+        undo: () => _w!.resources.removeItem(_w!.session, added!.id));
   }
-
-  // ---------- text helpers ----------
 
   String _pointName(String? id) => _points.where((p) => p.id == id).firstOrNull?.name ?? context.tr('No store', 'Tiada stor');
   String _supplyName(ReliefSupply s) => AppScope.of(context).language == AppLanguage.ms ? s.nameMs : s.name;
@@ -576,7 +624,6 @@ class _StaffDashboardState extends State<StaffDashboard> {
 
 String _qty(double q) => q == q.roundToDouble() ? q.toStringAsFixed(0) : q.toStringAsFixed(q < 1 ? 2 : 1);
 
-/// "42 kg (5 × 10 kg bag)": the amount, and in the supply's first pack size.
 String _amount(BuildContext context, ReliefSupply s, double q) {
   final base = '${_qty(q)} ${s.unit}';
   if (s.packs.isEmpty || q <= 0) return base;
@@ -598,7 +645,7 @@ String _groupName(BuildContext context, SupplyGroup g) => switch (g) {
       SupplyGroup.mobility => context.tr('Mobility', 'Mobiliti'),
     };
 
-/// Open / Full / Closed: icon and word, never colour alone.
+/// Icon and word, never colour alone.
 Widget _centreBadge(BuildContext context, EvacuationPoint c) {
   final (text, level, icon) = !c.isOpen
       ? (context.tr('Closed', 'Ditutup'), null, Icons.do_not_disturb_on)
@@ -609,7 +656,6 @@ Widget _centreBadge(BuildContext context, EvacuationPoint c) {
   return TagBadge(text: text, color: s.onTint, tint: s.tint, icon: icon);
 }
 
-/// A "Today" tile; tapping it opens the details behind the number.
 class _Stat extends StatelessWidget {
   const _Stat(this.label, this.value, this.icon, {super.key, required this.onTap, this.alert = false});
   final String label;
@@ -638,23 +684,29 @@ class _Stat extends StatelessWidget {
   }
 }
 
-/// "182 of 300 people" with a bar.
 class _Fill extends StatelessWidget {
   const _Fill(this.c);
   final EvacuationPoint c;
 
   @override
   Widget build(BuildContext context) {
-    final f = (c.occupancy / c.capacity).clamp(0.0, 1.0);
+    final here = (c.occupancy / c.capacity).clamp(0.0, 1.0), f = (c.taken / c.capacity).clamp(0.0, 1.0);
     final color = f >= 1 ? RiskStyle.of(RiskLevel.danger).color : (f >= 0.9 ? RiskStyle.of(RiskLevel.warning).color : context.colors.primary);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(context.tr('${c.occupancy} of ${c.capacity} people', '${c.occupancy} daripada ${c.capacity} orang'),
+      Text(context.tr('${c.taken} of ${c.capacity} places taken', '${c.taken} daripada ${c.capacity} tempat diisi'),
           style: context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular)),
+      if (c.expected > 0)
+        Text(context.tr('${c.occupancy} checked in · ${c.expected} on the way', '${c.occupancy} didaftar masuk · ${c.expected} dalam perjalanan'),
+            style: context.text.bodyMedium!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
       const SizedBox(height: 6),
+        // Solid is checked in, lighter is held for families on the way
       ExcludeSemantics(
         child: ClipRRect(
           borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(value: f, minHeight: 8, color: color, backgroundColor: context.colors.divider),
+          child: Stack(children: [
+            LinearProgressIndicator(value: f, minHeight: 8, color: color.withValues(alpha: 0.35), backgroundColor: context.colors.divider),
+            LinearProgressIndicator(value: here, minHeight: 8, color: color, backgroundColor: Colors.transparent),
+          ]),
         ),
       ),
     ]);
@@ -708,7 +760,6 @@ class _SupplyRow extends StatelessWidget {
   }
 }
 
-/// Bottom sheet with a title, fields and one main button (pops true).
 class _Sheet extends StatelessWidget {
   const _Sheet({required this.title, required this.action, required this.children});
   final String title;
@@ -730,8 +781,6 @@ class _Sheet extends StatelessWidget {
       );
 }
 
-/// "Add stock": supply type (fills in the item name), size (bag, bottle,
-/// pack or loose), how many, and an optional item name.
 class _AddStockSheet extends StatefulWidget {
   const _AddStockSheet({required this.store, required this.supply, required this.nameOf});
   final String store;
@@ -744,11 +793,10 @@ class _AddStockSheet extends StatefulWidget {
 
 class _AddStockSheetState extends State<_AddStockSheet> {
   ReliefSupply? _s;
-  PackSize? _pack; // null: loose, counted in the supply's unit
+  PackSize? _pack; // null means loose
   final _name = TextEditingController();
   final _count = TextEditingController(text: '1');
 
-  /// The name the sheet filled in last; the user's own typing is kept.
   String _auto = '';
   bool _started = false;
 
@@ -775,7 +823,7 @@ class _AddStockSheetState extends State<_AddStockSheet> {
     return _pack == null ? widget.nameOf(s) : '${widget.nameOf(s)} (${_packName(_pack!)})';
   }
 
-  /// Refills the name each time the type or size changes, unless the user typed their own.
+  /// Keeps the user's own typed name
   void _refillName() {
     if (_name.text.trim().isEmpty || _name.text == _auto) _name.text = _auto = _autoName();
   }
@@ -839,6 +887,7 @@ class _AddStockSheetState extends State<_AddStockSheet> {
           TextField(
             key: const ValueKey('stock-name'),
             controller: _name,
+            inputFormatters: safeText(80),
             decoration: InputDecoration(
                 labelText: context.tr('Item name (optional)', 'Nama barang (pilihan)'),
                 helperText: context.tr('Filled in from the supply type; add a brand if you like', 'Diisi daripada jenis bekalan; tambah jenama jika mahu')),
@@ -859,8 +908,7 @@ class _AddStockSheetState extends State<_AddStockSheet> {
   }
 }
 
-/// − [number] +. A tap changes it by 1; holding keeps going and speeds up
-/// (steps of 1, then 5, 10 and 50 the longer it is held).
+/// Holding speeds up through steps of 1, 5, 10 and 50.
 class _HoldStepper extends StatefulWidget {
   const _HoldStepper({required this.controller, required this.onChanged});
   final TextEditingController controller;
@@ -924,6 +972,7 @@ class _HoldStepperState extends State<_HoldStepper> {
           child: TextField(
             key: const ValueKey('qty-field'),
             controller: widget.controller,
+            inputFormatters: amountText,
             textAlign: TextAlign.center,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             style: context.text.titleLarge!.copyWith(fontFeatures: AppText.tabular),
@@ -935,23 +984,31 @@ class _HoldStepperState extends State<_HoldStepper> {
       ]);
 }
 
-/// Asks for one number. Null when cancelled or not a number.
 Future<double?> _askNumber(BuildContext context, String title, {String? unit, String? initial}) async {
   final t = TextEditingController(text: initial);
+  final hint = context.tr('Type a number, like 12.', 'Taip nombor, contoh 12.');
+  // Save stays off until the box holds a real number, and the box says why
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: t,
-        autofocus: true,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(suffixText: unit),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(context.tr('Cancel', 'Batal'))),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(context.tr('Save', 'Simpan'))),
-      ],
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, redraw) {
+        final good = double.tryParse(t.text.trim()) != null;
+        return AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: t,
+            autofocus: true,
+            inputFormatters: amountText,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => redraw(() {}),
+            decoration: InputDecoration(suffixText: unit, errorText: good || t.text.isEmpty ? null : hint),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(context.tr('Cancel', 'Batal'))),
+            FilledButton(onPressed: good ? () => Navigator.pop(ctx, true) : null, child: Text(context.tr('Save', 'Simpan'))),
+          ],
+        );
+      },
     ),
   );
   return ok == true ? double.tryParse(t.text.trim()) : null;
@@ -971,13 +1028,13 @@ Future<bool> _confirm(BuildContext context, String title, String body, String ac
     ) ==
     true;
 
-/// Family totals as "Label: n" chips.
 Widget _familyFacts(BuildContext context, Iterable<HeadcountRow> rows) {
   int sum(int Function(HeadcountRow) f) => rows.fold(0, (a, r) => a + f(r));
   return Wrap(spacing: 16, runSpacing: 8, children: [
     for (final (label, n) in [
       (context.tr('Families', 'Keluarga'), sum((r) => r.households)),
-      (context.tr('People', 'Orang'), sum((r) => r.total)),
+      (context.tr('People to plan for', 'Orang untuk dirancang'), sum((r) => r.total)),
+      (context.tr('Checked in now', 'Sudah daftar masuk'), sum((r) => r.checkedIn)),
       (context.tr('Need sanitary pads', 'Perlu tuala wanita'), sum((r) => r.padUsers)),
       (context.tr('Families asking for paracetamol', 'Keluarga meminta parasetamol'), sum((r) => r.paracetamol)),
       (context.tr('Babies', 'Bayi'), sum((r) => r.babies)),
@@ -987,8 +1044,6 @@ Widget _familyFacts(BuildContext context, Iterable<HeadcountRow> rows) {
       Text('$label: $n', style: context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular)),
   ]);
 }
-
-// ---------- people per centre (from the "People sheltered" tile) ----------
 
 class _PeopleScreen extends StatelessWidget {
   const _PeopleScreen({required this.dashboard});
@@ -1020,12 +1075,12 @@ class _PeopleScreen extends StatelessWidget {
   }
 }
 
-// ---------- one centre ----------
-
 class _CentreScreen extends StatefulWidget {
-  const _CentreScreen({required this.id, required this.dashboard});
+  const _CentreScreen({required this.id, required this.dashboard, this.showArrivals = false});
   final String id;
   final _StaffDashboardState dashboard;
+
+  final bool showArrivals;
 
   @override
   State<_CentreScreen> createState() => _CentreScreenState();
@@ -1037,9 +1092,126 @@ class _CentreScreenState extends State<_CentreScreen> {
 
   _StaffDashboardState get d => widget.dashboard;
   StaffWorkspace get w => d._w!;
+  final _arrivalsKey = GlobalKey();
 
-  Future<void> _change(Future<void> Function() f) async {
-    if (await d._run(f) && mounted) setState(() => _options = null);
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showArrivals) WidgetsBinding.instance.addPostFrameCallback((_) => _toArrivals());
+  }
+
+  void _toArrivals() {
+    final at = _arrivalsKey.currentContext;
+    if (at != null) Scrollable.ensureVisible(at, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  }
+
+  /// Keeps this phone's own practice headcount in step
+  Future<void> _family(HeadcountEntry e, Future<HeadcountEntry> Function() change, String done) async {
+    final mine = e.id == StaffWorkspace.thisPhone && !d._app.reports.reachesStaff;
+    await d._run(() async {
+      final after = await change();
+      if (mine && after.status != e.status) await d._app.setHeadcountStatus(after.status);
+    }, done: done, undo: () async {
+      await w.headcount.undoConfirm(w.session, e);
+      if (mine) await d._app.setHeadcountStatus(e.status);
+    });
+    if (mounted) setState(() {});
+  }
+
+  Future<int?> _askPeople(String title, int initial) async {
+    final n = await _askNumber(context, title, initial: '$initial');
+    return n == null || n != n.roundToDouble() ? null : n.round();
+  }
+
+  Widget _arrival(BuildContext context, HeadcountEntry e, bool last) {
+    final now = DateTime.now();
+    final name = e.label ?? context.tr('Family', 'Keluarga');
+    final people = context.tr('${e.total} ${e.total == 1 ? 'person' : 'people'} said they are coming', '${e.total} orang akan datang');
+    final left = e.submittedAt.add(holdPlacesFor).difference(now);
+    final hours = (left.inMinutes / 60).ceil();
+    final (icon, status) = switch (e.status) {
+      HeadcountStatus.arrived => (Icons.how_to_reg, context.tr('Checked in: ${e.arrivedPeople} here', 'Didaftar masuk: ${e.arrivedPeople} di sini')),
+      _ when e.isLapsed(now) => (Icons.schedule, context.tr('Late: hold ended, places given back', 'Lewat: tempat sudah dilepaskan')),
+      _ => (Icons.directions_walk, context.tr('On the way: places held $hours h more', 'Dalam perjalanan: tempat ditahan $hours jam lagi')),
+    };
+    final checkedIn = e.status == HeadcountStatus.arrived;
+    return Padding(
+      key: ValueKey('arrival-${e.id}'),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(name, style: context.text.titleMedium),
+        Text(people, style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
+        const SizedBox(height: 4),
+        Row(children: [
+          Icon(icon, size: 18, color: checkedIn ? context.colors.primary : context.colors.textMuted),
+          const SizedBox(width: 6),
+          Expanded(child: Text(status, style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular))),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          if (!checkedIn) ...[
+            Expanded(
+              child: FilledButton.icon(
+                key: ValueKey('arrival-in-${e.id}'),
+                onPressed: () => _family(e, () => w.headcount.confirmArrived(w.session, e.id),
+                    context.tr('$name checked in: ${e.total} people', '$name didaftar masuk: ${e.total} orang')),
+                icon: const Icon(Icons.check),
+                label: Text(context.tr('Arrived', 'Tiba')),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                key: ValueKey('arrival-none-${e.id}'),
+                onPressed: () => _family(e, () => w.headcount.confirmLeft(w.session, e.id),
+                    context.tr('$name: places given back', '$name: tempat dilepaskan')),
+                child: Text(context.tr('Not coming', 'Tidak datang')),
+              ),
+            ),
+            IconButton(
+              key: ValueKey('arrival-some-in-${e.id}'),
+              tooltip: context.tr('How many came?', 'Berapa orang yang tiba?'),
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () async {
+                final n = await _askPeople(context.tr('How many came?', 'Berapa orang yang tiba?'), e.total);
+                if (n != null && context.mounted) {
+                  await _family(e, () => w.headcount.confirmArrived(w.session, e.id, people: n),
+                      context.tr('$name checked in: $n people', '$name didaftar masuk: $n orang'));
+                }
+              },
+            ),
+          ] else ...[
+            Expanded(
+              child: OutlinedButton.icon(
+                key: ValueKey('arrival-out-${e.id}'),
+                onPressed: () => _family(e, () => w.headcount.confirmLeft(w.session, e.id),
+                    context.tr('$name checked out', '$name didaftar keluar')),
+                icon: const Icon(Icons.logout),
+                label: Text(context.tr('All left', 'Semua keluar')),
+              ),
+            ),
+            IconButton(
+              key: ValueKey('arrival-some-out-${e.id}'),
+              tooltip: context.tr('How many left?', 'Berapa orang yang keluar?'),
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () async {
+                final n = await _askPeople(context.tr('How many left?', 'Berapa orang yang keluar?'), e.arrivedPeople);
+                if (n != null && context.mounted) {
+                  await _family(e, () => w.headcount.confirmLeft(w.session, e.id, people: n),
+                      context.tr('$name: $n checked out', '$name: $n didaftar keluar'));
+                }
+              },
+            ),
+          ],
+        ]),
+        if (!last) ...[const SizedBox(height: 12), Divider(height: 1, color: context.colors.divider)],
+      ]),
+    );
+  }
+
+  Future<void> _change(Future<void> Function() f, {String? done, Future<void> Function()? undo}) async {
+    await d._run(f, done: done, undo: undo);
+    if (mounted) setState(() => _options = null);
   }
 
   @override
@@ -1047,6 +1219,8 @@ class _CentreScreenState extends State<_CentreScreen> {
     final c = d._centres.where((x) => x.id == widget.id).firstOrNull;
     if (c == null) return const SizedBox.shrink();
     final fam = d._families[c.id];
+    final arrivals = d._arrivals[c.id] ?? const <HeadcountEntry>[];
+    final waiting = arrivals.where((e) => e.status == HeadcountStatus.onTheWay).length;
     return SubPage(title: c.name, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(kMargin, 8, kMargin, 0),
@@ -1067,7 +1241,9 @@ class _CentreScreenState extends State<_CentreScreen> {
               const SizedBox(width: kGap),
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: c.isFull || !c.isOpen ? null : () => _change(() => w.evacuation.setOccupancy(w.session, c.id, c.occupancy + 1)),
+                  onPressed: c.occupancy >= c.capacity || !c.isOpen
+                      ? null
+                      : () => _change(() => w.evacuation.setOccupancy(w.session, c.id, c.occupancy + 1)),
                   icon: const Icon(Icons.add),
                   label: Text(context.tr('Arrived', 'Tiba')),
                 ),
@@ -1076,16 +1252,39 @@ class _CentreScreenState extends State<_CentreScreen> {
             TextButton(
               onPressed: () async {
                 final n = await _askNumber(context, context.tr('People here now', 'Orang di sini sekarang'), initial: '${c.occupancy}');
-                if (n != null) await _change(() => w.evacuation.setOccupancy(w.session, c.id, n.round()));
+                if (n != null && context.mounted) {
+                  final before = c.occupancy;
+                  await _change(() => w.evacuation.setOccupancy(w.session, c.id, n.round()),
+                      done: context.tr('Count saved. ${n.round()} people here now.', 'Bilangan disimpan. ${n.round()} orang di sini sekarang.'),
+                      undo: () => w.evacuation.setOccupancy(w.session, c.id, before));
+                }
               },
               child: Text(context.tr('Set the count', 'Tetapkan bilangan')),
             ),
+            if (arrivals.isNotEmpty)
+              TextButton.icon(
+                key: const ValueKey('go-arrivals'),
+                onPressed: _toArrivals,
+                icon: const Icon(Icons.how_to_reg_outlined),
+                label: Text(waiting > 0
+                    ? context.tr('Check families in or out ($waiting on the way)', 'Daftar masuk atau keluar keluarga ($waiting dalam perjalanan)')
+                    : context.tr('Check families in or out', 'Daftar masuk atau keluar keluarga')),
+              ),
           ]),
         ),
       ),
+      SectionHeader(key: _arrivalsKey, context.tr('Families coming and checked in', 'Keluarga yang datang dan didaftar masuk')),
+      GroupCard(children: [
+        if (arrivals.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Text(context.tr('No families have said they are coming.', 'Tiada keluarga memaklumkan kedatangan.'), style: context.text.bodyLarge),
+          ),
+        for (final (i, e) in arrivals.indexed) _arrival(context, e, i == arrivals.length - 1),
+      ]),
       SectionHeader(context.tr('Status', 'Status')),
       GroupCard(children: [
-        // Own Material so the switch row's ripple shows on the white card.
+        // Own Material so the ripple shows on the white card
         Material(
           type: MaterialType.transparency,
           child: SwitchListTile(
@@ -1106,7 +1305,10 @@ class _CentreScreenState extends State<_CentreScreen> {
                       context.tr('Close centre', 'Tutup pusat'))) {
                 return;
               }
-              await _change(() => w.evacuation.setOpen(w.session, c.id, open));
+              if (!context.mounted) return;
+              await _change(() => w.evacuation.setOpen(w.session, c.id, open),
+                  done: open ? context.tr('${c.name} is open now.', '${c.name} dibuka sekarang.') : context.tr('${c.name} is closed now.', '${c.name} ditutup sekarang.'),
+                  undo: () => w.evacuation.setOpen(w.session, c.id, !open));
             },
           ),
         ),
@@ -1136,8 +1338,13 @@ class _CentreScreenState extends State<_CentreScreen> {
         const SizedBox(height: 8),
         OutlinedButton(
           onPressed: () async {
-            final list = (await w.evacuation.nearest(c.location, space: _familySize, limit: 4)).where((n) => n.point.id != c.id).take(3).toList();
-            setState(() => _options = list);
+            final fail = context.tr('Could not look for centres. Check your internet.', 'Tidak dapat mencari pusat. Semak internet.');
+            try {
+              final list = (await w.evacuation.nearest(c.location, space: _familySize, limit: 4)).where((n) => n.point.id != c.id).take(3).toList();
+              if (mounted) setState(() => _options = list);
+            } catch (_) {
+              if (context.mounted) await showProblem(context, fail);
+            }
           },
           child: Text(context.tr('Find centres with space', 'Cari pusat yang ada ruang')),
         ),
@@ -1153,8 +1360,8 @@ class _CentreScreenState extends State<_CentreScreen> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(n.point.name),
-            subtitle: Text(context.tr('${n.distanceKm.toStringAsFixed(1)} km away · ${n.point.capacity - n.point.occupancy} spaces left',
-                '${n.distanceKm.toStringAsFixed(1)} km · ${n.point.capacity - n.point.occupancy} tempat kosong')),
+            subtitle: Text(context.tr('${n.distanceKm.toStringAsFixed(1)} km away · ${n.point.spacesLeft} spaces left',
+                '${n.distanceKm.toStringAsFixed(1)} km · ${n.point.spacesLeft} tempat kosong')),
             leading: CircleAvatar(child: Text('${i + 1}')),
           ),
         const SizedBox(height: 12),
@@ -1183,7 +1390,16 @@ class _CentreScreenState extends State<_CentreScreen> {
                 context.tr('Delete', 'Padam'))) {
               return;
             }
-            if (await d._run(() => w.evacuation.remove(w.session, c.id)) && context.mounted) Navigator.pop(context);
+            if (!context.mounted) return;
+            final nav = Navigator.of(context);
+            final sent = await holdAndShow(context,
+                done: context.tr('${c.name} will be deleted.', '${c.name} akan dipadam.'),
+                detail: context.tr('Tap Undo to keep it.', 'Ketik Batal semula untuk menyimpannya.'),
+                send: () async {
+                  await w.evacuation.remove(w.session, c.id);
+                  await d._reload();
+                });
+            if (sent && nav.mounted) nav.pop();
           },
           icon: const Icon(Icons.delete_outline),
           label: Text(context.tr('Delete centre', 'Padam pusat')),
@@ -1192,8 +1408,6 @@ class _CentreScreenState extends State<_CentreScreen> {
     ]);
   }
 }
-
-// ---------- one supply ----------
 
 class _SupplySheet extends StatefulWidget {
   const _SupplySheet({required this.supply, required this.dashboard});
@@ -1208,8 +1422,9 @@ class _SupplySheetState extends State<_SupplySheet> {
   _StaffDashboardState get d => widget.dashboard;
   StaffWorkspace get w => d._w!;
 
-  Future<void> _change(Future<void> Function() f) async {
-    if (await d._run(f) && mounted) setState(() {});
+  Future<void> _change(Future<void> Function() f, String done, Future<void> Function() undo) async {
+    await d._run(f, done: done, undo: undo);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -1271,14 +1486,18 @@ class _SupplySheetState extends State<_SupplySheet> {
                   OutlinedButton(
                     onPressed: () async {
                       final n = await _askNumber(context, context.tr('Received', 'Diterima'), unit: s.unit);
-                      if (n != null) await _change(() => w.resources.changeQuantity(w.session, i.id, n));
+                      if (n == null || !context.mounted) return;
+                      await _change(() => w.resources.changeQuantity(w.session, i.id, n), context.tr('Added ${amount(n)} of ${i.name}.', 'Ditambah ${amount(n)} ${i.name}.'),
+                          () => w.resources.changeQuantity(w.session, i.id, -n));
                     },
                     child: Text(context.tr('Received', 'Diterima')),
                   ),
                   OutlinedButton(
                     onPressed: () async {
                       final n = await _askNumber(context, context.tr('Given out', 'Diagihkan'), unit: s.unit);
-                      if (n != null) await _change(() => w.resources.changeQuantity(w.session, i.id, -n));
+                      if (n == null || !context.mounted) return;
+                      await _change(() => w.resources.changeQuantity(w.session, i.id, -n), context.tr('Gave out ${amount(n)} of ${i.name}.', 'Diagihkan ${amount(n)} ${i.name}.'),
+                          () => w.resources.changeQuantity(w.session, i.id, n));
                     },
                     child: Text(context.tr('Given out', 'Diagihkan')),
                   ),
@@ -1295,7 +1514,11 @@ class _SupplySheetState extends State<_SupplySheet> {
                               );
                         if (to == null || !context.mounted) return;
                         final n = await _askNumber(context, context.tr('Move to ${to.name}', 'Pindah ke ${to.name}'), unit: s.unit);
-                        if (n != null) await _change(() => w.resources.transfer(w.session, i.id, to.id, n));
+                        if (n == null || !context.mounted) return;
+                        InventoryItem? landed;
+                        await _change(() async => landed = await w.resources.transfer(w.session, i.id, to.id, n),
+                            context.tr('Moved ${amount(n)} to ${to.name}.', 'Dipindah ${amount(n)} ke ${to.name}.'),
+                            () => w.resources.transfer(w.session, landed!.id, i.resourcePointId, n));
                       },
                       child: Text(context.tr('Move to another store', 'Pindah ke stor lain')),
                     ),
@@ -1340,9 +1563,32 @@ class _SupplySheetState extends State<_SupplySheet> {
   }
 }
 
-/// The studies behind the supply list, with DOIs (tap to copy).
-class SupplySourcesScreen extends StatelessWidget {
+class SupplySourcesScreen extends StatefulWidget {
   const SupplySourcesScreen({super.key});
+
+  @override
+  State<SupplySourcesScreen> createState() => _SupplySourcesScreenState();
+}
+
+class _SupplySourcesScreenState extends State<SupplySourcesScreen> {
+  String? _copied;
+  Timer? _timer;
+
+  /// The card itself says "Copied" for 2 seconds, no pop-up
+  void _copy(String doi) {
+    Clipboard.setData(ClipboardData(text: 'https://doi.org/$doi'));
+    _timer?.cancel();
+    setState(() => _copied = doi);
+    _timer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => SubPage(
@@ -1354,16 +1600,22 @@ class SupplySourcesScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(kMargin, kGap, kMargin, 0),
               child: AppCard(
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: 'https://doi.org/${e.doi}'));
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.tr('DOI copied', 'DOI disalin'))));
-                },
+                onTap: () => _copy(e.doi),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(e.cite, style: context.text.titleMedium),
                   const SizedBox(height: 6),
                   Text(e.finding, style: context.text.bodyLarge),
                   const SizedBox(height: 6),
-                  Text('DOI ${e.doi}', style: context.text.bodyMedium!.copyWith(color: context.colors.primary)),
+                  AnimatedSwitcher(
+                    duration: motion(context, kOpenTime),
+                    child: _copied == e.doi
+                        ? Row(key: const ValueKey('copied'), children: [
+                            Icon(Icons.check_circle, size: 18, color: context.colors.primary),
+                            const SizedBox(width: 6),
+                            Text(context.tr('Link copied', 'Pautan disalin'), style: context.text.labelLarge!.copyWith(color: context.colors.primary)),
+                          ])
+                        : Text('DOI ${e.doi}', key: const ValueKey('doi'), style: context.text.bodyMedium!.copyWith(color: context.colors.primary)),
+                  ),
                 ]),
               ),
             ),

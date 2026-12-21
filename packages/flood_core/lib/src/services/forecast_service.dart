@@ -8,13 +8,10 @@ import '../models/risk_level.dart';
 import '../models/station.dart';
 import '../models/station_status.dart';
 
-/// Where forecast.json comes from.
 abstract class ForecastSource {
   Future<String> fetch();
 }
 
-/// Downloads forecast.json from a URL (the public `forecasts` bucket in
-/// Supabase Storage). Anything but a 2xx reply is an error.
 class RemoteForecastSource implements ForecastSource {
   RemoteForecastSource(this.uri, this.send);
   final Uri uri;
@@ -28,9 +25,7 @@ class RemoteForecastSource implements ForecastSource {
   }
 }
 
-/// Keeps the last file [inner] gave and reuses it while it is younger than [reuseFor]:
-/// a new forecast is published once an hour, so the app's 15-minute refresh does not
-/// download the same file again (saves Supabase egress, which the free plan limits).
+/// Reuses the last file for [reuseFor], because forecasts are published hourly and egress is limited.
 class RecentForecastSource implements ForecastSource {
   RecentForecastSource(this.inner, {DateTime Function()? clock, this.reuseFor = const Duration(minutes: 60)})
       : _clock = clock ?? DateTime.now;
@@ -51,10 +46,7 @@ class RecentForecastSource implements ForecastSource {
   }
 }
 
-/// Uses [primary] (the real model's file) when it is there, readable and
-/// recent; otherwise [fallback] (the practice forecast). Chosen per file, so
-/// real and practice forecasts are never mixed. Once the model job starts
-/// uploading, the app switches over on its next refresh with no new release.
+/// Real file when present and recent, else the practice one. Never mixed.
 class FallbackForecastSource implements ForecastSource {
   FallbackForecastSource(this.primary, this.fallback,
       {DateTime Function()? clock, this.maxAge = const Duration(hours: 2)})
@@ -63,7 +55,6 @@ class FallbackForecastSource implements ForecastSource {
   final ForecastSource fallback;
   final DateTime Function() _clock;
 
-  /// Same limit as [ForecastService.maxAge]: an older real file is not used.
   final Duration maxAge;
 
   @override
@@ -74,14 +65,12 @@ class FallbackForecastSource implements ForecastSource {
       final age = _clock().difference(file.generatedAt);
       if (age <= maxAge && age >= const Duration(minutes: -10)) return body;
     } catch (_) {
-      // Not there yet, unreadable or offline: use the fallback.
     }
     return fallback.fetch();
   }
 }
 
-/// Reads forecast.json (schema 1, or 2 = 1 plus each station's `rain_outlook` and the
-/// file's `inputs`). Throws [ForecastFormatException] if it is wrong.
+/// Reads forecast.json schema 1 or 2. Throws [ForecastFormatException].
 ForecastFile parseForecast(String body) {
   try {
     final j = jsonDecode(body);
@@ -122,13 +111,14 @@ ForecastFile parseForecast(String body) {
           rainOutlook: m['rain_outlook'] is Map ? RainOutlook.fromJson(id, m['rain_outlook'] as Map) : null,
           floodChance: m['flood_chance'] is Map ? _chance(m['flood_chance'] as Map) : null,
           floodChance3h: m['flood_chance_3h'] is Map ? _chance(m['flood_chance_3h'] as Map) : null,
-          nextHour: _nextHour(m['next_1h'], basedOn));
+          nextHour: _nextHour(m['next_1h'], basedOn),
+          rangeCoverage: _coverage(m['range_coverage']));
     }
     return ForecastFile(
         generatedAt: DateTime.parse(j['generated_at'] as String).toUtc(),
         horizonHours: horizon,
         modelName: '${(j['model'] as Map?)?['name'] ?? 'unknown'}',
-        isPracticeData: j['is_practice_data'] != false, // anything but an explicit false counts as practice
+        isPracticeData: j['is_practice_data'] != false,
         stations: stations,
         weatherForecastUsed: (j['inputs'] as Map?)?['weather_forecast_used'] == true,
         chanceCheck: _check((j['chance_model'] as Map?)?['calibration']),
@@ -140,8 +130,7 @@ ForecastFile parseForecast(String body) {
   }
 }
 
-/// The optional `next_1h` block. A broken one is dropped, not the whole file: the
-/// 3-hour forecast is still good.
+/// A broken next_1h block is dropped without rejecting the file
 NextHourForecast? _nextHour(Object? n, DateTime basedOn) {
   if (n is! Map) return null;
   final p = n['predicted_level_m'], lo = n['low_m'], hi = n['high_m'];
@@ -151,8 +140,11 @@ NextHourForecast? _nextHour(Object? n, DateTime basedOn) {
       validAt: basedOn.add(const Duration(hours: 1)),
       predictedLevelM: p.toDouble(),
       lowM: lo.toDouble(),
-      highM: hi.toDouble());
+      highM: hi.toDouble(),
+      rangeCoverage: _coverage(n['range_coverage']));
 }
+
+double? _coverage(Object? c) => c is num && c > 0 && c < 1 ? c.toDouble() : null;
 
 double? _prob(Object? c) {
   if (c == null) return null;
@@ -173,7 +165,7 @@ FloodChance _chance(Map m) {
       levels[lv] = LevelChance(already: v['already'] == true, chance: _prob(v['chance']));
     }
   }
-  // schema-2 files before the three levels: one Alert chance with already_at_alert
+    // Older schema-2 files had one Alert chance
   final old = !m.containsKey('headline_level');
   final head = old ? RiskLevel.alert : (_levelNames[m['headline_level']] ?? RiskLevel.warning);
   final already = old ? m['already_at_alert'] == true : m['already'] == true;
@@ -214,7 +206,6 @@ ChanceCheck? _check(Object? c) {
       brierClimatology: d(c['brier_climatology']));
 }
 
-/// Result of loading forecasts. When [forecasts] is empty, [unavailableReason] says why.
 class ForecastResult {
   ForecastResult(this.forecasts, {this.unavailableReason, this.generatedAt});
   final Map<String, StationForecast> forecasts;
@@ -222,8 +213,7 @@ class ForecastResult {
   final DateTime? generatedAt;
 }
 
-/// Turns the model's forecast file into what the app shows. It never
-/// throws: if the forecast cannot be trusted, the app simply shows none.
+/// Never throws. An untrusted forecast simply shows nothing.
 class ForecastService {
   ForecastService({
     required this.source,
@@ -235,10 +225,9 @@ class ForecastService {
   final ForecastSource source;
   final DateTime Function() _clock;
 
-  /// A forecast older than this is not shown.
   final Duration maxAge;
 
-  /// Changes smaller than this (metres) are called "steady".
+  /// Changes smaller than this in metres are "steady"
   final double steadyBandM;
   final int maxReasons;
 
@@ -270,7 +259,7 @@ class ForecastService {
         unavailableReason: out.isEmpty ? 'No forecast for these stations' : null);
   }
 
-  /// Rejects absurd values (a broken model must not scare or reassure anyone).
+  /// Rejects absurd values, so a broken model cannot scare or reassure anyone
   bool _plausible(RawStationForecast r, Thresholds? t) {
     if ((r.predictedLevelM - r.currentLevelM).abs() > 5) return false;
     if (t == null) return true;
@@ -301,11 +290,12 @@ class ForecastService {
     } else {
       summary = 'Expected to stay at ${risk.labelEn} level for the next $h hours';
     }
-    // A station without upstream readings gets no "upstream" reason: there is nothing to explain.
     final factors = [
-      ...raw.factors.where((f) => f.impactM.abs() >= 0.01 && !(f.value == null && (isUpstreamInput(f.feature) || isWeatherForecastInput(f.feature))))
+      ...mergeTide(raw.factors)
+          .where((f) => f.impactM.abs() >= 0.01 && !(f.value == null && (isUpstreamInput(f.feature) || isWeatherForecastInput(f.feature))))
     ]
       ..sort((a, b) => b.impactM.abs().compareTo(a.impactM.abs()));
+    final shown = factors.take(maxReasons).toList();
     return StationForecast(
         stationId: raw.stationId,
         horizonHours: h,
@@ -318,16 +308,17 @@ class ForecastService {
         predictedRisk: risk,
         worstCaseRisk: t == null ? null : _risk(raw.highM, t),
         summary: summary,
-        reasons: [for (final f in factors.take(maxReasons)) describeFactor(f)],
+        reasons: [for (final f in shown) describeFactor(f)],
         isPracticeData: file.isPracticeData,
         currentRisk: currentRisk,
-        factors: factors.take(maxReasons).toList(),
+        factors: shown,
+        otherImpactM: change - shown.fold(0.0, (a, f) => a + f.impactM),
         rainOutlook: raw.rainOutlook,
         floodChance: raw.floodChance,
         chanceCheck: file.chanceCheck,
         floodChance3h: raw.floodChance3h,
         chanceCheck3h: file.chanceCheck3h,
-        // same sanity limit as the 3-hour forecast
+        rangeCoverage: raw.rangeCoverage,
         nextHour: switch (raw.nextHour) {
           final n? when (n.predictedLevelM - raw.currentLevelM).abs() <= 5 => n,
           _ => null,
@@ -349,7 +340,6 @@ class ForecastService {
     'rain_sum_72h': 'the last 3 days',
   };
 
-  /// Weather-forecast inputs (Open-Meteo, MET Malaysia): the window they are about.
   static const Map<String, String> _forecastWindows = {
     'fc_rain_next_3h': 'the next 3 hours',
     'fc_rain_prob_next_3h': 'the next 3 hours',
@@ -364,11 +354,9 @@ class ForecastService {
     'met_rain_class_day3': '48-72 hours from now',
   };
 
-  /// True for the inputs that come from a weather forecast rather than a reading.
   static bool isWeatherForecastInput(String feature) =>
       feature.startsWith('fc_') || feature.startsWith('met_') || feature == 'sources_agree_days_3d';
 
-  /// Rain-history inputs (observed at the station): how long and how much it has been raining.
   static String? describeRainHistory(String feature, double? v) {
     if (v == null) return null;
     final n = v.round();
@@ -378,6 +366,11 @@ class ForecastService {
       'wet_days_3d' => '$n of the last 3 days were rain days (1 mm or more)',
       'api_7d' => 'Ground wetness from the last 7 days of rain: $n mm (older rain counts less)',
       'fc_rain_day1_x_fill' => 'Forecast rain for the next 24 hours, weighted by how close the river is to Alert',
+      'rain_response' => 'After heavy rain, this river usually rises ${(v * 100).round()}% of the way to Danger in 3 hours',
+      'flashiness' => 'This river usually moves ${(v * 100).round()}% of the way to Danger in an hour',
+      'near_rain_mean_3h' => 'Rain gauges within 15 km averaged $n mm in the last 3 hours',
+      'near_rain_max_1h' => 'The wettest gauge within 15 km had $n mm in the last hour',
+      'near_rain_max_3h' => 'The wettest gauge within 15 km had $n mm in the last 3 hours',
       _ => null,
     };
   }
@@ -405,7 +398,7 @@ class ForecastService {
       _ => null,
     };
   }
-  /// Hours back of a `level_change_<n>h` input (1, 2, 3, then 6-36 every 3 hours); null otherwise.
+  /// Hours back of a level_change_<n>h input, else null
   static int? levelChangeHours(String feature) =>
       int.tryParse(RegExp(r'^level_change_(\d+)h$').firstMatch(feature)?.group(1) ?? '');
 
@@ -415,7 +408,6 @@ class ForecastService {
         final n => 'the last $n hours',
       };
 
-  /// Inputs taken from the stations upstream of this one (averaged).
   static const Map<String, String> _upRainWindows = {
     'up_rain_sum_3h': 'the last 3 hours',
     'up_rain_sum_6h': 'the last 6 hours',
@@ -425,17 +417,28 @@ class ForecastService {
     'up_level_change_3h': 'the last 3 hours',
   };
 
-  /// What the river did in the 3 hours after the same moment one cycle ago
-  /// (12 h: about one tide; 25 h: about one day).
+  /// 12 h is about one tide, 25 h about one day
   static const Map<String, int> _cycleHours = {
     'same_time_12h_ago': 12,
     'same_time_25h_ago': 25,
   };
 
+  static const tideFeature = 'tide_pattern';
+
+  /// The 12 h and 25 h inputs both carry the usual rise and fall at this hour, so they show as one reason
+  static List<ForecastFactor> mergeTide(List<ForecastFactor> fs) {
+    final tide = fs.where((f) => _cycleHours.containsKey(f.feature)).toList();
+    if (tide.isEmpty) return fs;
+    return [
+      for (final f in fs)
+        if (!_cycleHours.containsKey(f.feature)) f,
+      ForecastFactor(feature: tideFeature, value: null, impactM: tide.fold(0.0, (a, f) => a + f.impactM)),
+    ];
+  }
+
   static bool isUpstreamInput(String feature) =>
       _upRainWindows.containsKey(feature) || _upChangeWindows.containsKey(feature);
 
-  /// One plain sentence: what was measured, and which way it moved the forecast.
   static String describeFactor(ForecastFactor f) {
     final effect = f.impactM > 0 ? 'raises the forecast' : 'lowers the forecast';
     final v = f.value;
@@ -468,6 +471,8 @@ class ForecastService {
           : '$h hours ago, the river ${v > 0 ? 'rose' : 'fell'} ${v.abs().toStringAsFixed(2)} m over the next 3 hours';
     } else if (f.feature == 'level_above_normal' && v != null) {
       what = 'River is ${v.abs().toStringAsFixed(2)} m ${v >= 0 ? 'above' : 'below'} its normal level';
+    } else if (f.feature == tideFeature) {
+      what = "This river's usual rise and fall at this time of day";
     } else {
       what = 'Other readings';
     }

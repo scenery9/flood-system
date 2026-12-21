@@ -1,24 +1,22 @@
-/// What JPS showed instead of a usable river level (supabase/reading_problems.sql).
+/// Same values as supabase/reading_problems.sql.
 enum ReadingProblem {
-  /// -9999: the sensor is offline.
+  /// -9999
   offline,
 
-  /// -8888: an estimated value, not a measurement.
+  /// -8888
   estimated,
 
-  /// No level at all.
   noValue,
 
-  /// JPS still shows a reading over a day old.
+  /// Over a day old
   oldTime,
 
-  /// The reading's time is in the future.
+  /// Time in the future
   badTime,
 
-  /// 0.00 m, far from the reading before it.
+  /// 0.00 m far from the reading before
   glitch;
 
-  /// The value stored by the logger ("offline", "no_value", ...), or null.
   static ReadingProblem? parse(Object? v) => switch ('${v ?? ''}'.trim()) {
         'offline' => offline,
         'estimated' => estimated,
@@ -30,7 +28,18 @@ enum ReadingProblem {
       };
 }
 
-/// One reading from a station. A null value means "no usable data".
+/// How long a river has been at its level, or how long it has been raining (supabase/durations.sql).
+class Spell {
+  const Spell({required this.since, this.atLeast = false, this.mm});
+  final DateTime since;
+
+  /// Readings are missing inside the spell, or it started before the stored data
+  final bool atLeast;
+
+  /// Rain so far, for a rain spell
+  final double? mm;
+}
+
 class StationReading {
   StationReading({
     required this.stationId,
@@ -40,13 +49,12 @@ class StationReading {
     DateTime? rainfallTime,
     this.problem,
     this.problemAt,
+    this.levelSpell,
+    this.rainSpell,
+    this.lastRainAt,
   }) : rainfallTime = rainfallTime ?? time;
 
-  /// Builds a reading from raw feed values and removes sensor fault codes.
-  /// JPS feeds use -9999 (sensor offline) and -8888 (estimated value);
-  /// both are treated as missing, and remembered as [problem] so the app can
-  /// say why. Negative rainfall is also invalid. River levels below 0 are real
-  /// (tide gates and river mouths) and are kept.
+  /// Fault codes become null and are kept as [problem]. Levels below 0 are real at tide gates.
   factory StationReading.fromRaw({
     required String stationId,
     required DateTime time,
@@ -55,6 +63,9 @@ class StationReading {
     DateTime? rainfallTime,
     ReadingProblem? problem,
     DateTime? problemAt,
+    Spell? levelSpell,
+    Spell? rainSpell,
+    DateTime? lastRainAt,
   }) {
     bool bad(double? v) => v == null || v.isNaN || v.isInfinite || v <= -8888;
     final fault = riverLevel == null || riverLevel.isNaN || riverLevel.isInfinite
@@ -72,24 +83,33 @@ class StationReading {
       rainfallTime: rainfallTime,
       problem: problem ?? fault,
       problemAt: problem != null ? problemAt : (fault != null ? time : null),
+      levelSpell: levelSpell,
+      rainSpell: rainSpell,
+      lastRainAt: lastRainAt,
     );
   }
 
   final String stationId;
 
-  /// When the river level was read (or the rain, for a rain-only station).
+  /// River time, or rain time for a rain-only station
   final DateTime time;
 
-  /// When the rain was read. JPS logs river and rain separately, so this can
-  /// differ from [time]; it is the same as [time] when not given.
+  /// JPS logs rain separately, so this can differ from [time]
   final DateTime rainfallTime;
   final double? rainfallMmPerHr;
   final double? riverLevelM;
 
-  /// What JPS shows now instead of a usable river level, when that is newer
-  /// than [riverLevelM] (null when the latest JPS value was fine).
+  /// Only when newer than [riverLevelM]
   final ReadingProblem? problem;
 
-  /// When [problem] was seen.
   final DateTime? problemAt;
+
+  /// Only at Alert or above
+  final Spell? levelSpell;
+
+  /// Only while raining
+  final Spell? rainSpell;
+
+  /// Only when dry now and it rained in the last 24 hours
+  final DateTime? lastRainAt;
 }

@@ -1,48 +1,29 @@
-"""Weather forecast inputs for the model: Open-Meteo rain (mm, % chance) for the
-next 3 hours and each of the next 3 days, MET Malaysia's official forecast class
-and warnings, and whether the two sources agree.
-
-Files (written by logger/jps_logger/weather.py, one per day under data/forecast/):
-  openmeteo/    station_code, issued_at, valid_at, precip_mm, prob_pct, n_models, om_prob_pct
-  met/          station_code, issued_at, valid_date, ..., rain_class, thunder
-  met_warning/  station_code, issued_at, valid_from, valid_to, kind, level, title
-
-No data leakage: an input at hour t only uses forecasts with issued_at <= t (the
-latest such forecast for each future hour). Backfilled Open-Meteo rows are dated
-1-3 days before the hour they are for (see logger/jps_logger/openmeteo.py), so
-older hours in the archive get forecasts as they really were 1-3 days ahead.
-
-Windows are counted from t (same as logger/jps_logger/outlook.py, which the app reads):
-next 3 h = (t, t+3h], day 1 = (t, t+24h], day 2 = (t+24h, t+48h], day 3 = (t+48h, t+72h].
-"""
+"""Weather forecast inputs. An input at hour t only uses forecasts issued at or before t."""
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-RAIN_DAY_MM = 1.0           # ETCCDI wet day (docs/references.md)
-MIN_HOURS_PER_DAY = 18      # a day window with fewer forecast hours is left empty
+RAIN_DAY_MM = 1.0           # ETCCDI wet day
+MIN_HOURS_PER_DAY = 18
 DAYS = (1, 2, 3)
 
 FORECAST_FEATURES = [
-    "fc_rain_next_3h",        # Open-Meteo, mm in the next 3 hours (8-model mean)
-    "fc_rain_prob_next_3h",   # % of models forecasting a wet hour, highest hour in the next 3 h
+    "fc_rain_next_3h",
+    "fc_rain_prob_next_3h",
     "fc_rain_day1_mm", "fc_rain_day2_mm", "fc_rain_day3_mm",
     "fc_rain_prob_day1", "fc_rain_prob_day2", "fc_rain_prob_day3",
-    "fc_rain_days_3d",        # how many of the next 3 days are forecast rain days (>= 1 mm)
-    "fc_rain_total_3d",       # mm over the next 72 hours
-    "met_rain_class_day1", "met_rain_class_day2", "met_rain_class_day3",  # MET Malaysia 0-4
-    "met_thunder_days_3d",    # days with ribut petir in the MET forecast
-    "met_warning_level",      # MET warning in force in the next 24 h: 0 none, 1 Waspada, 2 Buruk, 3 Bahaya
-    "sources_agree_days_3d",  # days on which Open-Meteo and MET agree on rain / no rain
+    "fc_rain_days_3d",
+    "fc_rain_total_3d",
+    "met_rain_class_day1", "met_rain_class_day2", "met_rain_class_day3",
+    "met_thunder_days_3d",
+    "met_warning_level",      # 0 none, 1 Waspada, 2 Buruk, 3 Bahaya
+    "sources_agree_days_3d",
 ]
 
-# More forecast rain, a higher chance, a wetter MET class or a higher warning may only
-# RAISE the river forecast (enforced by ensemble.py). "Sources agree" has no direction.
-FILL_INTERACTION = "fc_rain_day1_x_fill"  # built in features.py (needs the river level)
+FILL_INTERACTION = "fc_rain_day1_x_fill"
 RAISES_ONLY = frozenset([f for f in FORECAST_FEATURES if f != "sources_agree_days_3d"] + [FILL_INTERACTION])
 
-# The forecast inputs that only look one day ahead (the rest add days 2 and 3).
 NEXT_DAY_FEATURES = ["fc_rain_next_3h", "fc_rain_prob_next_3h", "fc_rain_day1_mm", "fc_rain_prob_day1",
                      "met_rain_class_day1", "met_warning_level"]
 
@@ -56,7 +37,6 @@ def _read(root, kind):
 
 
 def load_weather(root):
-    """{"openmeteo", "met", "met_warning"} DataFrames from a data/forecast folder (empty if missing)."""
     out = {}
     for kind in ("openmeteo", "met", "met_warning"):
         df = _read(root, kind)
@@ -68,7 +48,6 @@ def load_weather(root):
 
 
 def _open_meteo(q, om):
-    """Open-Meteo inputs for query rows q (station_id, time)."""
     out = pd.DataFrame(index=q.index, columns=FORECAST_FEATURES[:10], dtype=float)
     if om is None or om.empty:
         return out
@@ -87,7 +66,7 @@ def _open_meteo(q, om):
     big["valid_at"] = big["time"] + pd.to_timedelta(big["k"], unit="h")
     big = big.sort_values("time")
     right = om[["station_id", "valid_at", "issued_at", "precip_mm", "prob_pct"]].sort_values("issued_at")
-    # Latest forecast for that hour issued at or before t: never a forecast made after t.
+    # Latest forecast issued at or before t, never one made after t
     m = pd.merge_asof(big, right, left_on="time", right_on="issued_at", by=["station_id", "valid_at"],
                       direction="backward")
     m["win"] = np.where(m["k"] <= 24, 1, np.where(m["k"] <= 48, 2, 3))
@@ -107,7 +86,6 @@ def _open_meteo(q, om):
 
 
 def _window_dates(times, d):
-    """Malaysia date of the middle of window d for each time."""
     mid = pd.to_datetime(times, utc=True) + pd.Timedelta(hours=24 * (d - 1) + 12)
     return mid.dt.tz_convert("Asia/Kuala_Lumpur").dt.strftime("%Y-%m-%d")
 
@@ -145,9 +123,9 @@ def _warnings(q, warn):
     if warn is None or warn.empty:
         return level
     times = pd.to_datetime(q["time"], utc=True)
-    level[:] = 0.0  # warnings were being logged: "no warning" is a real 0
+    level[:] = 0.0  # warnings were being logged, so no warning is a real 0
     first_issue = warn["issued_at"].min()
-    level[times < first_issue] = np.nan  # before the first logged warning: unknown
+    level[times < first_issue] = np.nan
     for _, w in warn.iterrows():
         mask = ((q["station_id"] == w["station_code"]) & (times >= w["issued_at"])
                 & (pd.isna(w["valid_to"]) | (times <= w["valid_to"]))
@@ -157,8 +135,6 @@ def _warnings(q, warn):
 
 
 def weather_features(q, weather):
-    """FORECAST_FEATURES for rows q (columns station_id, time), same index as q.
-    weather: load_weather() result, or None (every input then empty)."""
     weather = weather or {}
     if q.empty:
         return pd.DataFrame(index=q.index, columns=FORECAST_FEATURES, dtype=float)

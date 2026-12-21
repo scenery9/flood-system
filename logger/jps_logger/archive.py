@@ -1,15 +1,6 @@
-"""Daily archive: keeps Supabase small enough for the free plan for as long as needed.
+"""Daily archive to data/ so Supabase stays within the free plan. A day is deleted only after its file exists.
 
-    python -m jps_logger.archive archive      # write finished days to data/YYYY/MM/YYYY-MM-DD.csv.gz
-    python -m jps_logger.archive cleanup      # delete archived days older than 30 days from Supabase
-    python -m jps_logger.archive check-size   # warn at 300 MB, fail at 400 MB (free limit 500 MB)
-
-Days are Malaysia days (00:00-24:00, UTC+8). A day is archived the day after (as
-soon as it has ended). The logger stores readings up to 24 hours old, so a late
-reading for a day can still arrive the next day: the last two days are written
-again on every run, so they are complete once they are two days old. A day is only deleted from Supabase if its archive file
-exists, so a failed archive never loses data. Run in this order, committing the
-files in between (the GitHub workflow does this).
+    python -m jps_logger.archive archive | cleanup | check-size
 """
 import argparse
 import gzip
@@ -24,10 +15,7 @@ from .jps import MYT
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 KEEP_DAYS = 30
-# Yesterday is archived as soon as it has ended. The logger still accepts readings
-# up to 24 hours old, so late ones for yesterday can arrive until the end of today:
-# the last OPEN_DAYS days are therefore written again on every run (the file is
-# written the same way each time, so git only sees a change when a reading came in).
+# The last OPEN_DAYS days are rewritten each run, because readings up to 24 h old can still arrive
 ARCHIVE_FROM_DAYS_AGO = 1
 OPEN_DAYS = 2
 WARN_MB, FAIL_MB = 300.0, 400.0
@@ -41,7 +29,6 @@ def today_myt(now=None):
 
 
 def day_bounds(d):
-    """UTC start and end (ISO) of a Malaysia day."""
     start = datetime.combine(d, time(0), tzinfo=MYT).astimezone(timezone.utc)
     fmt = "%Y-%m-%dT%H:%M:%SZ"
     return start.strftime(fmt), (start + timedelta(days=1)).strftime(fmt)
@@ -56,8 +43,7 @@ def archive_path(root, d):
 
 
 def write_day(path, levels, rain):
-    """One file per day with both kinds of reading. Written the same way every time
-    (sorted, no timestamp inside the gzip), so re-running never changes the file."""
+    """Written the same way every time, so re-running never changes the file."""
     rows = [{"kind": "level", **r} for r in levels] + [{"kind": "rain", **r} for r in rain]
     df = pd.DataFrame(rows, columns=COLUMNS)
     if len(df):
@@ -77,7 +63,6 @@ def read_day(path):
 
 
 def read_archive(root, since_day):
-    """(levels, rain) row lists from every archive file on or after since_day."""
     frames = [read_day(p) for p in sorted(Path(root).glob("*/*/*.csv.gz"))
               if date.fromisoformat(p.name[:10]) >= since_day]
     if not frames:
@@ -94,8 +79,6 @@ def _first_day(store):
 
 
 def days_to_archive(first_day, today, root):
-    """Days up to yesterday that have no file yet, plus the last OPEN_DAYS days
-    (still open for late readings), which are written again."""
     if first_day is None:
         return []
     last = today - timedelta(days=ARCHIVE_FROM_DAYS_AGO)

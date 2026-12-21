@@ -1,8 +1,4 @@
-// The 15-minute push alert job. Called by pg_cron (supabase/alerts_schedule.sql).
-//  1. alerts_tick()      -> which notifications are due (rules in supabase/alerts.sql)
-//  2. send each one with Firebase
-//  3. alerts_mark_sent() -> only for the ones Firebase accepted, so failures retry next run
-//  4. alerts_drop_tokens() -> forget phones that uninstalled the app
+// 15-minute push alert job. Marks only alerts Firebase accepted as sent, so failures retry next run.
 import { alertText, type DueAlert, groupDue } from './alert_text.ts';
 import { accessToken, readServiceAccount, sendPush } from './fcm.ts';
 import { type Env, type Fetch, json, keyHeaders, rpc, sameSecret, serverKey } from './supabase_rest.ts';
@@ -62,7 +58,7 @@ export async function handleSendAlerts(req: Request, deps: Deps): Promise<Respon
     if (gone.size) await rpc(deps.fetch, base, headers, 'alerts_drop_tokens', { p_tokens: [...gone] });
     return json({ due: due.length, sent: sentIds.length, failed, dropped: gone.size });
   } catch (e) {
-    // The message names the step that failed; it never includes keys or tokens.
+      // The message never includes keys or tokens
     return json({ error: e instanceof Error ? e.message : 'Unexpected error' }, 500);
   }
 }

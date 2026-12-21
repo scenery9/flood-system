@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flood_core/flood_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Saves a [SettingsStore]'s values on the phone, under one key.
 /// Use a different [key] for each store so they never overwrite each other.
 class PhoneSettingsStore implements SettingsStore {
   PhoneSettingsStore(this.key, [SharedPreferencesAsync? prefs])
@@ -23,7 +22,7 @@ class PhoneSettingsStore implements SettingsStore {
           if (e.value is String) '${e.key}': e.value as String,
       };
     } on FormatException {
-      return {}; // damaged save: start again from the defaults
+      return {}; // damaged save, so start from defaults
     }
   }
 

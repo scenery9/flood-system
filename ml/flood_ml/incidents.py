@@ -1,29 +1,7 @@
-"""Real floods from JKR's incident reports, and whether the flood chance warned in time.
+"""Real floods from JKR reports, and whether the flood chance warned in time.
 
     python -m flood_ml.incidents --readings readings.csv --stations stations_training.json \
         --incidents ../data/incidents --weather ../data/forecast --out output
-
-data/incidents/ is written by the logger (logger/jps_logger/jkr.py, daily archive job).
-Supabase has the same flood spots as a view (supabase/flood_events.sql).
-
-Flood spots. Every JKR flood report counts as its own spot: nearby reports on different
-roads stay separate (25 Nov 2026, Banting: Jalan TM 3, Jalan 2 RTB, Jalan 3 RTB, all at
-01:00 UTC, 0.4-0.9 km apart = 3 spots). Two reports are merged only when they look like
-one spot posted twice: same road name, reported within SAME_SPOT_H hours, under
-SAME_SPOT_KM apart. Each spot is tied to the nearest river station in the station list
-(within NEAR_KM).
-
-Warned in time? For each spot, a FloodChance model is fitted only on rows whose 24 hours
-ended before the review window (LOOKBACK_H before the report), so nothing from the flood
-itself is seen. That model then states the chance for every hour of the window, as the
-app would have shown it. The spot was warned in time if the headline chance (Warning)
-reached WARN_CHANCE at least LEAD_H hours before the reported time; a river already at
-Warning counts as warned from that hour. Spots on the same station and day share one
-forecast, so the summary also counts station-days.
-
-Limits: the report time is when JKR logged the flood, which can be after the water
-rose; JKR only reports floods on roads; a nearest station up to 15 km away may be on
-another river.
 """
 import argparse
 import json
@@ -54,8 +32,6 @@ def distance_km(lat1, lon1, lat2, lon2):
 
 
 def load_reports(root):
-    """Flood reports from data/incidents/jkr/: one row per incident (its latest details),
-    with first/last sighting and the deepest depth seen."""
     files = sorted(Path(root, "jkr").rglob("*.csv.gz"))
     if not files:
         return pd.DataFrame()
@@ -76,7 +52,7 @@ def _road(v):
 
 
 def flood_spots(reports):
-    """One row per flood spot (see module doc). spot_id = lowest incident id of the spot."""
+    """One row per flood spot. Reports merge only when same road, within SAME_SPOT_H and under SAME_SPOT_KM."""
     if reports.empty:
         return pd.DataFrame(columns=["spot_id", "incident_ids", "reports", "occurred_at", "lat", "lon"])
     r = reports.sort_values("incident_id").reset_index(drop=True)
@@ -106,7 +82,6 @@ def flood_spots(reports):
 
 
 def nearest_station(spots, stations, max_km=NEAR_KM):
-    """spots with station_id and station_km: the nearest river station in the list (or None)."""
     s = spots.copy()
     ids, kms = [], []
     for _, sp in s.iterrows():
@@ -125,7 +100,7 @@ def nearest_station(spots, stations, max_km=NEAR_KM):
 
 
 def _fit_before(feats, start, cache):
-    """{level: ChanceModel or None} fitted only on rows whose 24 h ended before `start`."""
+    """Fitted only on rows whose 24 h ended before `start`, so the flood itself is never seen."""
     if start not in cache:
         past = feats[feats["time"] + pd.Timedelta(hours=24) < start]
         models = {}
@@ -141,7 +116,6 @@ def _hours(a, b):
 
 
 def check_spot(feats, spot, cache, level=HEADLINE, lead_h=LEAD_H, threshold=WARN_CHANCE, lookback_h=LOOKBACK_H):
-    """Hour-by-hour chance before one flood spot, and when it first warned."""
     base = {"spot_id": spot["spot_id"], "incident_ids": spot["incident_ids"], "reports": spot["reports"],
             "occurred_at": None if pd.isna(spot["occurred_at"]) else spot["occurred_at"].strftime("%Y-%m-%dT%H:%MZ"),
             "district": spot.get("district"), "route_name": spot.get("route_name"),

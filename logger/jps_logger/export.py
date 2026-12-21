@@ -1,17 +1,6 @@
-"""Exports logged readings as the CSV that ml/ trains on:
-station_id,time,rainfall_mm,river_level_m
+"""Exports readings as station_id,time,rainfall_mm,river_level_m for ml/. Archive first, Supabase only for newer days.
 
-    python -m jps_logger.export --since 2026-11-17 --out readings.csv
-    python -m jps_logger.export --since 2026-11-17 --stations ../ml/stations_klang.json --out readings.csv
-    python -m jps_logger.export --since 2026-11-17 --no-database --out readings.csv
-
-Older days come from the archive files in data/ (run `git pull` first to get the
-newest ones); Supabase is read only for the days after the newest archive file (it keeps
-30 days), so an hourly export stays far inside the free plan's data allowance.
-Overlapping readings are counted once.
---stations limits the export to the stations in a stations file and their upstream stations.
---no-database uses the archive files only (no key needed).
-Reading Supabase needs SUPABASE_URL and a key (the publishable key is enough: readings are public).
+    python -m jps_logger.export --since 2026-11-17 [--stations ../ml/stations_klang.json] [--no-database] --out readings.csv
 """
 import argparse
 import json
@@ -35,15 +24,12 @@ def codes_from_stations_file(path):
 
 
 def database_since(since_ts, root):
-    """First time to read from Supabase: the day after the newest archive file, or since_ts
-    if that is later. Days already in data/ are not downloaded again."""
     days = [pd.Timestamp(p.name[:10], tz="UTC") for p in Path(root).glob("*/*/*.csv.gz")]
     return since_ts if not days else max(since_ts, max(days) + timedelta(days=1))
 
 
 def to_model_csv(levels, rain):
-    """levels: station_code, observed_at, level_m. rain: station_code, observed_at, today_mm.
-    The same reading given twice (archive and database) is counted once."""
+    """The same reading from archive and database is counted once."""
     lv = pd.DataFrame(levels, columns=["station_code", "observed_at", "level_m"])
     rn = pd.DataFrame(rain, columns=["station_code", "observed_at", "today_mm"])
     lv["observed_at"] = pd.to_datetime(lv["observed_at"], utc=True)

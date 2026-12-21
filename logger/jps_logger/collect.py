@@ -1,25 +1,6 @@
-"""One logging run: read Selangor and Melaka river levels and rainfall, and store what is new.
+"""One logging run for Selangor and Melaka. Each state falls back to its second source when the first fails.
 
-    python -m jps_logger.collect            (needs SUPABASE_URL and SUPABASE_SECRET_KEY)
-    python -m jps_logger.collect --dry-run  (reads JPS, stores nothing)
-
-Each state has two interchangeable sources (SOURCES). For each state and each
-kind (river levels, rainfall) the first source is read; if it fails, finds
-nothing, or (Selangor) a district fails, the second source is read too and
-fills in what is missing. Swap the order in SOURCES to change which comes first.
-For the states in ALWAYS_BOTH the second source is always read as well, because
-it lists stations the first one does not; the first source wins for a station
-both list at the same time.
-
-  - "selangor-api"     the Selangor JSON feed (jps.py): all stations, with positions
-  - "melaka-site"      the Melaka web pages (melaka.py): with positions
-  - "publicinfobanjir" the national pages (publicinfobanjir.py): both states,
-                       no positions; Selangor stations are matched by their
-                       national id (jps_stations.jps_wl_id / jps_rf_id), and a
-                       few Melaka stations by MELAKA_CODES
-
-Anything that fails is reported as a warning and skipped; the run fails
-(exit 1) only if nothing at all could be read.
+    python -m jps_logger.collect [--dry-run]
 """
 import argparse
 import sys
@@ -32,16 +13,12 @@ from . import jps, melaka, publicinfobanjir as pib
 
 SOURCES = {
     "Selangor": ("selangor-api", "publicinfobanjir"),
-    # The Melaka site first: it has map positions and the codes the app already
-    # uses. publicinfobanjir adds about 23 Melaka stations the site does not list.
+    # The Melaka site has positions, and publicinfobanjir adds stations it does not list
     "Melaka": ("melaka-site", "publicinfobanjir"),
 }
 ALWAYS_BOTH = {"Melaka"}
 
-# The same Melaka station under another code on publicinfobanjir than on the
-# Melaka site (found 19 Nov 2026 by name and position). Readings from
-# publicinfobanjir are stored under the Melaka site's code, so one station
-# keeps one history. Every other Melaka code is the same on both.
+# Same Melaka station under a different code on publicinfobanjir, stored under the site's code
 MELAKA_CODES = {
     "0270231WL": "0270231",   # Sg. Siput di Jamb. Sg. Simpang Ampat
     "0290161WL": "2322415",   # Sg. Durian Tunggal di Bt. 11 Air Resam
@@ -55,24 +32,22 @@ _NO_POSITION = ("lat", "lon", "jps_wl_id", "jps_rf_id")
 
 @dataclass
 class Part:
-    """What one source gave for one state and kind."""
-    readings: list = field(default_factory=list)  # rows for jps_river_levels / jps_rainfall
-    stations: list = field(default_factory=list)  # jps_stations rows, all columns
-    plain: list = field(default_factory=list)     # jps_stations rows without position columns
-    read: bool = False                            # some data arrived
-    complete: bool = False                        # nothing failed and there are readings
+    readings: list = field(default_factory=list)
+    stations: list = field(default_factory=list)
+    plain: list = field(default_factory=list)     # station rows without position columns
+    read: bool = False
+    complete: bool = False
     note: str = ""
-    problems: dict = field(default_factory=dict)  # river stations: code -> why the reading was skipped
+    problems: dict = field(default_factory=dict)  # code -> why the reading was skipped
 
 
 class _Run:
     def __init__(self, fetch, fetch_page, store, now, problems):
         self.fetch, self.fetch_page, self.store, self.now, self.problems = fetch, fetch_page, store, now, problems
         self._lists = None
-        self._ids = {"river": {}, "rain": {}}  # national id -> Selangor code, from this run's feed
+        self._ids = {"river": {}, "rain": {}}  # national id -> Selangor code
         self._stored_ids = None
 
-    # ---------- Selangor JSON feed ----------
     def _station_lists(self):
         if self._lists is None:
             self._lists = {}
@@ -108,9 +83,7 @@ class _Run:
         return Part(readings=readings, stations=jps.station_rows(wl, rf, lists["wl"], lists["rf"], self.now),
                     read=True, complete=failed == 0 and bool(readings), problems=problems)
 
-    # ---------- web pages ----------
     def _page(self, state, kind, source, url, parse):
-        """Parsed rows of one page, or None (with a problem noted) when it fails."""
         if self.fetch_page is None:
             return None
         try:
@@ -149,8 +122,7 @@ class _Run:
             return Part()
         note = ""
         if state == "Selangor":
-            # The national id -> the Selangor code the database uses. Station
-            # details are not written: the Selangor feed's names and positions stay.
+            # Station details are not written, so the Selangor feed's names and positions stay
             ids = self._selangor_ids(kind)
             mapped = [dict(s, code=ids[s["code"]]) for s in found if s["code"] in ids]
             if len(mapped) < len(found):
@@ -158,8 +130,6 @@ class _Run:
             readings = self._readings(kind, mapped, self.now)
             return Part(readings=readings, read=bool(found), complete=bool(readings), note=note,
                         problems=self._problems(kind, mapped))
-        # A renamed station keeps the Melaka site's code; its details (name,
-        # position) are left as the Melaka site gave them, so no station row.
         renamed = [dict(s, code=MELAKA_CODES[s["code"]]) for s in found if s["code"] in MELAKA_CODES]
         same = [s for s in found if s["code"] not in MELAKA_CODES]
         river, rain = (same, []) if kind == "river" else ([], same)
@@ -170,7 +140,6 @@ class _Run:
                     problems=self._problems(kind, same + renamed))
 
     def _selangor_ids(self, kind):
-        """National id -> Selangor code: this run's feed first, then what is stored."""
         if self._stored_ids is None:
             self._stored_ids = {"river": {}, "rain": {}}
             select = getattr(self.store, "select", None)
@@ -191,32 +160,25 @@ class _Run:
 
 
 def _unique_readings(rows):
-    """One row per station and time; the first source wins."""
+    """One row per station and time. The first source wins."""
     out = {}
     for r in rows:
         out.setdefault((r["station_code"], r["observed_at"]), r)
     return list(out.values())
 
 
-# A river level of exactly 0.00 is sometimes a glitch in the feed (e.g. 42.86 -> 0.00 ->
-# 42.86, and on 19 Nov 2026 22:30 UTC at many Melaka stations at once). But levels near
-# tide gates and river mouths really pass through 0 (-0.03 -> 0.00 -> 0.04), so 0.00 is
-# only dropped when it jumps more than ZERO_JUMP_M from the station's previous reading,
-# taken within ZERO_PREVIOUS_MAX. ml/flood_ml/features.py applies the same rule to history.
+# A 0.00 that jumps more than ZERO_JUMP_M from the previous reading is a feed glitch. Same rule as ml features.py.
 ZERO_JUMP_M = 0.3
 ZERO_PREVIOUS_MAX = timedelta(hours=2)
 
 
 def _ts(iso):
-    """'2026-11-20T03:15:00Z' or '2026-11-20T03:15:00+00:00' (as Supabase gives it) -> UTC datetime."""
     t = datetime.fromisoformat(iso.replace("Z", "+00:00"))
     return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
 
 
 def drop_zero_glitches(levels, previous):
-    """(kept rows, dropped rows). previous: {station_code: (level_m, observed_at ISO)},
-    the latest stored reading of each station. Readings of one run are also checked
-    against each other, oldest first."""
+    """(kept rows, dropped rows), checked against the latest stored reading and each other."""
     last = dict(previous)
     kept, dropped = [], []
     for r in sorted(levels, key=lambda x: (x["station_code"], x["observed_at"])):
@@ -232,7 +194,6 @@ def drop_zero_glitches(levels, previous):
 
 
 def _previous_levels(store, codes):
-    """{station_code: (level_m, observed_at)} from jps_latest, for the given stations."""
     if not codes:
         return {}
     rows = store.select("jps_latest", [("select", "station_code,level_m,level_at"),
@@ -245,8 +206,7 @@ def _previous_levels(store, codes):
 
 
 def _merge_stations(rows):
-    """One row per station code: flags are combined and empty values filled in,
-    so rain and river rows of one station do not undo each other."""
+    """One row per station, so rain and river rows do not undo each other."""
     out = {}
     for r in rows:
         old = out.get(r["station_code"])
@@ -262,14 +222,12 @@ def _merge_stations(rows):
 
 
 PROBLEM_COLUMNS = ("wl_problem", "wl_problem_at")
-# Columns added by later SQL files. Until a file is run, Supabase refuses its
-# columns: the rows are then sent without them and a warning names the file.
+# Columns from later SQL files. Rows are sent without them until that file is run.
 OPTIONAL_COLUMNS = ((tuple(ID_COLUMNS.values()), "supabase/sources.sql"),
                     (PROBLEM_COLUMNS, "supabase/reading_problems.sql"))
 
 
 def _insert_stations(store, rows, out):
-    """Upserts station rows, leaving out columns whose SQL file has not been run yet."""
     if not rows:
         return
     rows = [dict(r) for r in rows]
@@ -334,7 +292,7 @@ def run(fetch, store, now, out=print, fetch_page=None, sources=None):
     if zero_codes:
         try:
             previous = _previous_levels(store, zero_codes) if store is not None else {}
-        except RuntimeError as e:  # cannot check: keep the readings rather than lose real ones
+        except RuntimeError as e:  # cannot check, so keep the readings
             out(f"::warning::Could not check 0.00 m readings against earlier ones: {e}")
             previous = {}
         levels, dropped = drop_zero_glitches(levels, previous)
@@ -344,7 +302,7 @@ def run(fetch, store, now, out=print, fetch_page=None, sources=None):
             if r["station_code"] not in kept:
                 river_problems[r["station_code"]] = "glitch"
     stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    for row in stations + plain:  # every row gets both keys: one Supabase request needs the same keys
+    for row in stations + plain:  # one Supabase request needs the same keys on every row
         why = river_problems.get(row["station_code"]) if row.get("has_river_level") else None
         row["wl_problem"], row["wl_problem_at"] = why, (stamp if why else None)
     if river_problems:
@@ -366,7 +324,6 @@ def run(fetch, store, now, out=print, fetch_page=None, sources=None):
 
 
 def get_page(url, session=None):
-    """One web page as text."""
     s = session or requests
     r = s.get(url, headers=jps.HEADERS, timeout=jps.TIMEOUT_S)
     r.raise_for_status()

@@ -78,6 +78,26 @@ void main() {
       expect((calm.nearest.gauge.station.id, calm.higher), ('A', null));
     });
 
+    test('main alert: the AI 3-hour Danger chance is used when there is one; a river at Danger is never hidden', () {
+      final t = FloodHistoryTable.fromJson(json());
+      final a = river('A', here, 11);
+      final b = river('B', GeoPoint(3.02, 101.5), 16.3); // at Danger, no AI chance
+      final c = river('C', GeoPoint(3.04, 101.5), 15); // no AI chance, not at Danger: left out
+      RiverDangerChance? ai(StationStatus s) => s.station.id == 'A' ? RiverDangerChance(gauge: s, chance: 0.6, hoursAhead: 3, fromModel: true) : null;
+      final m = areaFloodChance(a, [a, b, c], t, modelChance: ai)!;
+      expect(m.rivers.map((r) => r.gauge.station.id).toSet(), {'A', 'B'});
+      expect((m.nearest.chance, m.nearest.hoursAhead, m.nearest.fromModel), (0.6, 3, true));
+      expect(m.top.atDanger, isTrue);
+      // no AI chance anywhere: the 24-hour chance from past readings
+      final h = areaFloodChance(a, [a, c], t, modelChance: (_) => null)!;
+      expect((h.nearest.hoursAhead, h.nearest.fromModel), (24, false));
+      // 24-hour view hidden (no table) and no AI chance: a river at Danger still shows, calm ones do not
+      final d = areaFloodChance(a, [a, b, c], null, modelChance: (_) => null)!;
+      expect(d.rivers.map((r) => r.gauge.station.id), ['B']);
+      expect(d.top.atDanger, isTrue);
+      expect(areaFloodChance(a, [a, c], null, modelChance: (_) => null), isNull);
+    });
+
     test('percent text', () {
       expect([percentText(0.004), percentText(0.04), percentText(0.995)], ['<1%', '4%', '>99%']);
     });

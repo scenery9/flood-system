@@ -2,29 +2,24 @@ import '../models/risk_level.dart';
 import '../models/station_status.dart';
 import '../util/geo.dart';
 
-/// The rain reading to show with a station: its own gauge, or the nearest
-/// gauge with a recent reading when it has none (or its gauge is silent).
+/// The station's own gauge, or the nearest recent one when it has none.
 class RainSource {
   RainSource({required this.gauge, required this.mmPerHr, required this.age, this.distanceKm});
 
-  /// The station the rain was measured at (the station itself when [isOwnGauge]).
   final StationStatus gauge;
 
-  /// JPS 1-hour rainfall (rolling 60-minute total), mm.
+  /// JPS rolling 60-minute total
   final double mmPerHr;
   final Duration age;
 
-  /// Distance to the gauge; null when it is the station's own gauge.
+  /// Null for the station's own gauge
   final double? distanceKm;
 
   bool get isOwnGauge => distanceKm == null;
   RainIntensity get intensity => RainIntensity.fromMm(mmPerHr)!;
 }
 
-/// Rain for [station]: its own reading when recent, otherwise the nearest
-/// other station within [maxKm] whose rain reading is recent. Null when
-/// neither exists ("no rain data now"). A reading older than [maxAge] is not
-/// used, the same limit as a stale river reading.
+/// Null when no recent reading within [maxKm]. Same age limit as a stale river reading.
 RainSource? rainSourceFor(
   StationStatus station,
   Iterable<StationStatus> all, {
@@ -36,7 +31,7 @@ RainSource? rainSourceFor(
     final r = s.reading;
     if (r?.rainfallMmPerHr == null) return null;
     final age = now.difference(r!.rainfallTime);
-    // A little clock skew is fine; far-future readings are not trusted.
+    // Small clock skew is fine, far-future readings are not trusted
     if (age > maxAge || age < const Duration(minutes: -10)) return null;
     return age.isNegative ? Duration.zero : age;
   }

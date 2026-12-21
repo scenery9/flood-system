@@ -146,7 +146,7 @@ void main() {
     test('requires staff', () async {
       await expectLater(w.overview.load(null), throwsA(isA<NotSignedInException>()));
     });
-    test('counts reports, shelters, expiry and shortages together', () async {
+    test('counts shelters, expiry and shortages together', () async {
       final water = await w.resources.addCatalogueUnit(admin, name: 'Water', unit: 'l', dailyNeedPerPerson: 3);
       final a = await w.evacuation.add(admin, district: kDistrict, name: 'A', location: GeoPoint(2.5, 102.8), capacity: 10, resourcePointId: depot.id);
       final b = await w.evacuation.add(admin, district: kDistrict, name: 'B', location: GeoPoint(2.5, 102.8), capacity: 10);
@@ -155,12 +155,8 @@ void main() {
       await w.evacuation.setOpen(admin, b.id, false);
       final i = await w.resources.addItem(admin, resourcePointId: depot.id, name: 'Water', quantity: 30, expiryDate: inDays(5));
       await w.resources.mapItem(admin, i.id, water.id);
-      await w.report();
-      await w.report(by: 'user-2');
-      await w.reports.verify(admin, 'rep-1');
 
       final o = await w.overview.load(coordinator);
-      expect(o.pendingReports, 1);
       expect(o.sheltersOpen, 2);
       expect(o.sheltersFull, 1);
       expect(o.expiringItems, hasLength(1));

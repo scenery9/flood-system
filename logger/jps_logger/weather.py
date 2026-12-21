@@ -1,23 +1,6 @@
-"""Weather forecast logger: Open-Meteo (mm, % chance) and MET Malaysia (official
-forecast text and warnings), 3 days ahead, for every river station.
+"""Weather logger for every river station. If one source fails the other is still stored.
 
-    python -m jps_logger.weather collect               # read both, store in Supabase, update weather_outlook
-    python -m jps_logger.weather collect --dry-run     # read both, store nothing, print a summary
-    python -m jps_logger.weather collect --to-files    # also write data/forecast/ files (no Supabase needed with --dry-run)
-    python -m jps_logger.weather backfill --start 2026-11-16 --end 2026-11-28
-                                                       # Open-Meteo forecasts as they were made 1-3 days earlier
-    python -m jps_logger.weather archive               # finished days from Supabase to data/forecast/
-    python -m jps_logger.weather cleanup               # delete archived days older than 30 days from Supabase
-
-Files (one per Malaysia day of issue, written the same way every time):
-    data/forecast/openmeteo/YYYY/MM/YYYY-MM-DD.csv.gz   openmeteo.COLUMNS
-    data/forecast/met/YYYY/MM/YYYY-MM-DD.csv.gz         metmalaysia.FORECAST_COLUMNS
-    data/forecast/met_warning/YYYY/MM/YYYY-MM-DD.csv.gz metmalaysia.WARNING_COLUMNS
-
-Stations: the river stations in jps_stations (Supabase), or --stations FILE
-(e.g. ../ml/stations_training.json, which has positions). Stations with no
-position get their district's average (stations_file.add_positions).
-MET Malaysia and Open-Meteo are read separately: if one fails the other is still stored.
+    python -m jps_logger.weather collect [--dry-run] [--to-files] | backfill --start D --end D | archive | cleanup
 """
 import argparse
 import gzip
@@ -36,7 +19,7 @@ from .archive import DATA_DIR, KEEP_DAYS, day_bounds, today_myt
 from .outlook import outlooks
 
 FORECAST_DIR = DATA_DIR / "forecast"
-# name: (table, columns, time column used for days, key columns)
+# name: (table, columns, time column, key columns)
 KINDS = {
     "openmeteo": ("weather_forecast", om.COLUMNS, "issued_at", ["station_code", "issued_at", "valid_at"]),
     "met": ("met_forecast", met.FORECAST_COLUMNS, "issued_at", ["station_code", "issued_at", "valid_date"]),
@@ -53,7 +36,6 @@ def _day(iso):
 
 
 def read_kind(root, kind):
-    """Every row of one kind from the files under root (a DataFrame, possibly empty)."""
     cols = KINDS[kind][1]
     frames = [pd.read_csv(p, compression="gzip", dtype={"station_code": str})
               for p in sorted((Path(root) / kind).glob("*/*/*.csv.gz"))]
@@ -61,16 +43,12 @@ def read_kind(root, kind):
 
 
 def write_rows(root, kind, rows):
-    """Adds rows to the day files (by Malaysia day of issue), keeping rows already
-    there; the same row twice is kept once. Returns the number of files written."""
     _, cols, tcol, key = KINDS[kind]
     return write_table(Path(root) / kind, rows, cols, tcol, key)
 
 
 def write_table(folder, rows, cols, tcol, key):
-    """Adds rows to folder/YYYY/MM/YYYY-MM-DD.csv.gz by the Malaysia day of column tcol,
-    keeping rows already there (same key: the new row wins). Written the same way every
-    time, so re-running never changes a file. Returns the number of files written."""
+    """Merges rows into day files, new row wins. Written the same way every time."""
     if not rows:
         return 0
     new = pd.DataFrame(rows, columns=cols)
@@ -93,9 +71,7 @@ def write_table(folder, rows, cols, tcol, key):
 
 
 def incident_points(store, now):
-    """Forecast points at the places of current JKR incidents (jkr.py), so the forecast also
-    covers the areas where floods and landslides are being reported, not only river stations.
-    From Supabase (jkr_incident seen in the last day) or, without it, read live from the portal."""
+    """Forecast points at current JKR incidents, so reported flood areas get forecasts too."""
     from . import jkr
     try:
         if store is not None:
@@ -111,7 +87,6 @@ def incident_points(store, now):
 
 
 def load_stations(path=None, store=None):
-    """[{id, district, state, lat, lon}] for the river stations."""
     if path:
         return json.loads(Path(path).read_text(encoding="utf-8"))
     from .stations_file import add_positions
@@ -124,7 +99,6 @@ def load_stations(path=None, store=None):
 
 
 def collect(stations, now, store=None, files_root=None, out=print, session=None):
-    """One run: both sources, stored separately. Returns 0, or 1 if nothing at all was read."""
     session = session or requests.Session()
     got = {}
     try:
@@ -162,7 +136,6 @@ def collect(stations, now, store=None, files_root=None, out=print, session=None)
 
 
 def run_archive(store, root, today, out=print):
-    """Finished Malaysia days (yesterday and the day before, plus any day with no file) to files."""
     for kind, (table, cols, tcol, key) in KINDS.items():
         first = store.select(table, [("select", tcol), ("order", f"{tcol}.asc"), ("limit", 1)])
         if not first:

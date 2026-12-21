@@ -8,21 +8,16 @@ import 'rain_outlook_source.dart';
 import 'station_list_service.dart';
 import 'warning_service.dart';
 
-/// Everything the Home screen shows, loaded in one call.
 class HomeData {
   HomeData({required this.areaCards, required this.highRisk, required this.generatedAt, this.joint = const {}});
 
-  /// One card per followed station, in the order the user followed them.
-  /// Stale ones are included (the UI greys them out via `isStale`).
+  /// Stale cards are included and greyed out by the UI
   final List<StationStatus> areaCards;
 
-  /// "High-risk areas now": fresh stations at Alert or above, worst first; then
-  /// stations whose rain OUTLOOK is Alert or above (river plus forecast rain,
-  /// [JointAssessment.raised]), which the UI marks as a forecast.
+  /// Fresh stations at Alert or above, then stations raised by the rain outlook
   final List<StationStatus> highRisk;
   final DateTime generatedAt;
 
-  /// River level joined with the 3-day rain outlook, per station id (empty without a source).
   final Map<String, JointAssessment> joint;
 
   bool isForecastOnly(String stationId) {
@@ -43,7 +38,6 @@ class HomeService {
   final FollowedAreasService followed;
   final int highRiskLimit;
 
-  /// Optional: joins each station with its 3-day rain outlook (Open-Meteo + MET Malaysia).
   final JointRiskService? jointRisk;
 
   Future<HomeData> load({GeoPoint? userLocation}) async {
@@ -61,7 +55,7 @@ class HomeService {
           s
     ]..sort((a, b) => joint[b.station.id]!.outlook!.index.compareTo(joint[a.station.id]!.outlook!.index));
     return HomeData(
-      // A followed id that no longer exists in the feed is skipped, not an error.
+      // A followed id no longer in the feed is skipped
       areaCards: [for (final id in ids) if (byId[id] != null) byId[id]!],
       highRisk: [...warnings, ...byOutlook].take(highRiskLimit).toList(),
       generatedAt: monitoring.now(),

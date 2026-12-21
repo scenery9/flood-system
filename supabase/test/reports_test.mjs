@@ -1,6 +1,4 @@
-// Tests supabase/public_reports.sql (flood reports and the relief-centre headcount)
-// on a local Postgres (PGlite), after the other files in the documented order.
-// Run:  npm install && npm test
+// Tests public_reports.sql on PGlite. Run with npm test
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 

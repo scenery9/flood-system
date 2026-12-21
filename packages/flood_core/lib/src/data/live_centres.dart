@@ -6,12 +6,7 @@ import '../util/geo.dart';
 import 'supabase_api.dart';
 import 'table.dart';
 
-/// Relief centres from Supabase (public.evacuation_points), as uploaded from
-/// places/centres.csv. Read-only in the public app: centres are changed in
-/// that file (or later by staff), never from a phone.
-///
-/// The last list that loaded is kept on the phone ([store]), so the Centres
-/// tab and the offline route guide still work without internet.
+/// Read-only centres from Supabase. The last list is kept on the phone for offline use.
 class LiveCentreTable implements Table<EvacuationPoint> {
   LiveCentreTable(this.api, {required this.store, DateTime Function()? clock, this.maxAge = const Duration(seconds: 60)})
       : _clock = clock ?? DateTime.now;
@@ -22,7 +17,6 @@ class LiveCentreTable implements Table<EvacuationPoint> {
 
   ({DateTime at, List<EvacuationPoint> rows})? _cache;
 
-  /// True when the last [all] came from the copy on the phone (no internet).
   bool fromPhone = false;
 
   @override
@@ -30,9 +24,9 @@ class LiveCentreTable implements Table<EvacuationPoint> {
     final c = _cache;
     if (c != null && _clock().difference(c.at) < maxAge) return c.rows;
     try {
-      // '*' so the app keeps working before and after places.sql adds its columns.
+      // '*' works before and after places.sql adds its columns
       final raw = await api.select('evacuation_points', {'select': '*', 'order': 'name'});
-      final rows = _parse(raw);
+      final rows = await _withExpected(_parse(raw));
       _cache = (at: _clock(), rows: rows);
       fromPhone = false;
       await store.save({'rows': jsonEncode(raw)});
@@ -69,11 +63,24 @@ class LiveCentreTable implements Table<EvacuationPoint> {
   @override
   Future<void> remove(String id) => throw UnsupportedError('Relief centres are changed in places/centres.csv');
 
+  /// Without centre_expected the centres show checked-in people only
+  Future<List<EvacuationPoint>> _withExpected(List<EvacuationPoint> rows) async {
+    final Map<String, int> held;
+    try {
+      held = {
+        for (final r in await api.select('centre_expected', {'select': 'centre_id,people'}))
+          '${r['centre_id']}': _num(r['people'])?.round() ?? 0,
+      };
+    } on SupabaseException {
+      return rows;
+    }
+    return [for (final p in rows) p.copyWith(expected: held[p.id] ?? 0)];
+  }
+
   static List<EvacuationPoint> _parse(List<Map<String, dynamic>> raw) => [
         for (final r in raw) centreFromRow(r),
       ].whereType<EvacuationPoint>().toList();
 
-  /// One centre, or null for a row without an id, a name or a valid position.
   static EvacuationPoint? centreFromRow(Map<String, dynamic> r) {
     final id = '${r['id'] ?? ''}'.trim(), name = '${r['name'] ?? ''}'.trim();
     final lat = _num(r['lat']), lon = _num(r['lon']);

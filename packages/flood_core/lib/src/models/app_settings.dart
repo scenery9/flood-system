@@ -9,6 +9,7 @@ class AppSettings {
     this.language = AppLanguage.en,
     this.textSize = TextSize.medium,
     this.highContrast = false,
+    this.glassNav = false,
     this.region,
     this.notificationThreshold = RiskLevel.warning,
   });
@@ -16,17 +17,20 @@ class AppSettings {
   final TextSize textSize;
   final bool highContrast;
 
-  /// State to show by default (null = all states).
+  /// Frosted see-through bottom menu instead of solid white
+  final bool glassNav;
+
+  /// Null for all states
   final String? region;
 
-  /// Lowest risk level that sends a notification. Warning by default: early
-  /// enough to get ready, without an alert for every small rise.
+  /// Warning by default, early enough without alerting on every small rise
   final RiskLevel notificationThreshold;
 
   AppSettings copyWith({
     AppLanguage? language,
     TextSize? textSize,
     bool? highContrast,
+    bool? glassNav,
     String? region,
     bool clearRegion = false,
     RiskLevel? notificationThreshold,
@@ -35,6 +39,7 @@ class AppSettings {
           language: language ?? this.language,
           textSize: textSize ?? this.textSize,
           highContrast: highContrast ?? this.highContrast,
+          glassNav: glassNav ?? this.glassNav,
           region: clearRegion ? null : (region ?? this.region),
           notificationThreshold: notificationThreshold ?? this.notificationThreshold);
 
@@ -42,11 +47,12 @@ class AppSettings {
         'language': language.name,
         'textSize': textSize.name,
         'highContrast': '$highContrast',
+        'glassNav': '$glassNav',
         if (region != null) 'region': region!,
         'notificationThreshold': notificationThreshold.name,
       };
 
-  /// Reads saved settings. Anything missing or unreadable falls back to the default.
+  /// Missing or unreadable values fall back to defaults
   factory AppSettings.fromMap(Map<String, String> m) {
     T pick<T extends Enum>(List<T> values, String? name, T fallback) {
       for (final v in values) {
@@ -62,6 +68,7 @@ class AppSettings {
         language: pick(AppLanguage.values, m['language'], d.language),
         textSize: pick(TextSize.values, m['textSize'], d.textSize),
         highContrast: m['highContrast'] == 'true',
+        glassNav: m['glassNav'] == 'true',
         region: (region == null || region.isEmpty) ? null : region,
         notificationThreshold:
             threshold == RiskLevel.normal ? d.notificationThreshold : threshold);

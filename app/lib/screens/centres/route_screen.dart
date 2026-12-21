@@ -11,11 +11,9 @@ import '../../widgets/common.dart';
 import 'centres_screen.dart' show distanceWithoutRoute;
 import '../../widgets/read_aloud_button.dart';
 import 'headcount_screen.dart';
+import '../../widgets/result_dialog.dart';
 
-/// Road route to a relief centre inside the app: map, distance, time, and
-/// the steps in one list with one step highlighted (large print, in colour,
-/// drawn stronger on the map); Next / Back or tapping a step moves it. The route is kept on the phone,
-/// so it still shows without internet. Google Maps stays as a backup.
+/// Kept on the phone for offline use. Google Maps stays as a backup.
 class RouteScreen extends StatefulWidget {
   const RouteScreen({super.key, required this.centre});
   final EvacuationPoint centre;
@@ -27,7 +25,6 @@ class RouteScreen extends StatefulWidget {
 class _RouteScreenState extends State<RouteScreen> {
   RouteOutcome? _result;
 
-  /// The highlighted step; a new one for each route found.
   StepFocus? _focus;
   RoutePlan? _focusPlan;
   final _map = MapController();
@@ -43,14 +40,14 @@ class _RouteScreenState extends State<RouteScreen> {
   Future<void> _load({bool fresh = false}) async {
     final app = AppScope.read(context);
     if (fresh) setState(() => _updating = true);
-    if (fresh) await app.refresh(); // new position first
+    if (fresh) await app.refresh();
     if (!mounted) return;
     final r = await app.routeTo(widget.centre, fresh: fresh);
     if (mounted) {
       setState(() {
         _result = r;
         _updating = false;
-        if (fresh) _focus = null; // "Update route": follow the phone again
+        if (fresh) _focus = null; // follow the phone again
       });
     }
   }
@@ -61,8 +58,6 @@ class _RouteScreenState extends State<RouteScreen> {
     super.dispose();
   }
 
-  /// Moves the highlight with [change] (a tap, Next or Back); then moves the
-  /// map to that step and reads it aloud (when Read aloud is on).
   void _move(RoutePlan plan, bool Function() change) {
     if (!change()) return;
     setState(() {});
@@ -74,13 +69,12 @@ class _RouteScreenState extends State<RouteScreen> {
             padding: const EdgeInsets.fromLTRB(40, 48, 40, 40),
             maxZoom: 17));
       } catch (_) {
-        // The map is not on screen yet; the list still moves.
+        // The map is not on screen yet
       }
     }
     _announce(plan);
   }
 
-  /// Reads the highlighted step aloud, if Read aloud is on.
   void _announce(RoutePlan plan) {
     if (!mounted) return;
     final app = AppScope.read(context);
@@ -88,7 +82,7 @@ class _RouteScreenState extends State<RouteScreen> {
     if (!app.readAloud || f == null || f.index >= plan.steps.length) return;
     final text = stepText(context, plan.steps[f.index]);
     final id = 'step-${widget.centre.id}';
-    // speak() stops anything else first; for the same id it would stop instead.
+    // speak() would stop the same id instead of repeating it
     if (app.speakingId == id) {
       app.stopSpeaking().then((_) => app.speak(id, text));
     } else {
@@ -96,7 +90,6 @@ class _RouteScreenState extends State<RouteScreen> {
     }
   }
 
-  /// Centres this far away are worth a reminder that closer ones may open.
   static const farKm = 10.0;
 
   @override
@@ -108,12 +101,12 @@ class _RouteScreenState extends State<RouteScreen> {
     final straightKm = distanceKm(app.userLocation, c.location);
     final hazards = plan == null ? const <RouteHazard>[] : routeHazards(plan, app.statuses);
     final old = r?.savedAt != null && DateTime.now().difference(r!.savedAt!) > SavedRoute.oldAfter;
-    final gpsStep = plan == null ? 0 : currentStepIndex(plan, app.userLocation);
+    final gpsStep = plan == null || !app.usingGps ? 0 : currentStepIndex(plan, app.userLocation);
     if (plan != null && (_focus == null || !identical(_focusPlan, plan))) {
       _focus = StepFocus(plan.steps.length, start: gpsStep);
       _focusPlan = plan;
     } else if (plan != null && _focus!.follow(gpsStep)) {
-      // The phone moved on to another step: say it, like a tap would.
+      // The phone moved to another step, so announce it
       WidgetsBinding.instance.addPostFrameCallback((_) => _announce(plan));
     }
     final step = _focus?.index ?? 0;
@@ -123,9 +116,9 @@ class _RouteScreenState extends State<RouteScreen> {
     Widget googleButton() => OutlinedButton.icon(
           key: const ValueKey('route-google'),
           onPressed: () async {
-            final messenger = ScaffoldMessenger.of(context);
-            final msg = context.tr('Could not open maps.', 'Peta tidak dapat dibuka.');
-            if (!await app.deps.opener.open(app.directionsTo(c))) messenger.showSnackBar(SnackBar(content: Text(msg)));
+            final host = dialogHost(context);
+            final msg = context.tr('Could not open maps.', 'Peta tidak dapat dibuka.', '无法打开地图。');
+            if (!await app.deps.opener.open(app.directionsTo(c)) && host.mounted) await showProblem(host, msg);
           },
           icon: const Icon(Icons.open_in_new),
           label: Text(context.tr('Open in Google Maps', 'Buka dalam Google Maps', '在Google地图中打开')),
@@ -149,7 +142,7 @@ class _RouteScreenState extends State<RouteScreen> {
           padding: const EdgeInsets.symmetric(horizontal: kMargin),
           child: AppMap(
             you: app.userLocation,
-            youLabel: context.tr('You are here', 'Anda di sini'),
+            youLabel: app.usingChosenPlace ? context.tr('Your chosen place', 'Tempat pilihan anda', '您选的地点') : context.tr('You are here', 'Anda di sini'),
             pins: [
               if (c.locationChecked)
                 MapPin(
@@ -169,7 +162,7 @@ class _RouteScreenState extends State<RouteScreen> {
                   semantics: '${h.status.station.name}, ${context.levelName(h.status.level)}',
                 ),
             ],
-            // Too far for a route: no line, only the centre pin.
+            // Too far for a route, so only the centre pin
             route: plan != null ? plan.path : (c.locationChecked && straightKm <= maxRouteKm ? [app.userLocation, c.location] : null),
             straightLine: plan == null,
             highlight: stepLine,
@@ -362,8 +355,6 @@ class _RouteScreenState extends State<RouteScreen> {
   }
 }
 
-/// One step in the list. The highlighted one is large and in colour; the
-/// others are greyed out and can be tapped to highlight them.
 class _StepRow extends StatelessWidget {
   const _StepRow(
       {required this.step, required this.index, required this.count, required this.focused, required this.last, required this.onTap});

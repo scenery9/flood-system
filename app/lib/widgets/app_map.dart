@@ -4,25 +4,25 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_controller.dart';
+import '../screens/choose_location_screen.dart';
 import '../theme/app_theme.dart';
 
 class MapPin {
-  const MapPin({required this.id, required this.at, required this.color, required this.icon, required this.semantics, this.selected = false, this.text});
+  const MapPin({required this.id, required this.at, required this.color, required this.icon, required this.semantics, this.selected = false, this.text, this.callout});
   final String id;
   final GeoPoint at;
   final Color color;
   final IconData icon;
   final String semantics;
   final bool selected;
-
-  /// Short text under the pin (e.g. "42 mm/h").
   final String? text;
+
+  final List<String>? callout;
 }
 
 LatLng _ll(GeoPoint p) => LatLng(p.lat, p.lon);
 
-/// Street map (OpenStreetMap) with you, pins and an optional route line.
-/// Pins are at least 48 x 48 to tap. Rotation is off so north stays up.
+/// Pins are at least 48 x 48. Rotation is off so north stays up.
 class AppMap extends StatelessWidget {
   const AppMap({
     super.key,
@@ -37,27 +37,27 @@ class AppMap extends StatelessWidget {
     this.onMapTap,
     this.highlight,
     this.controller,
+    this.showYou = true,
+    this.locationButton = false,
   });
   final GeoPoint you;
+
+  /// Off when [you] is only where the map starts, not the phone's position
+  final bool showYou;
+
+  /// Shows the location icon in the bottom-right corner
+  final bool locationButton;
   final List<MapPin> pins;
   final String youLabel;
-
-  /// Points of the line to draw (a road route, or [you] and a centre).
   final List<GeoPoint>? route;
 
-  /// Draw [route] dotted, meaning "direction only, not the road".
+  /// Dotted means direction only, not the road
   final bool straightLine;
   final ValueChanged<String>? onPinTap;
   final Widget? legend;
   final double height;
-
-  /// Tapping the map itself (not a pin), e.g. to drop a pin for a report.
   final ValueChanged<GeoPoint>? onMapTap;
-
-  /// Part of [route] drawn stronger (the highlighted step on the route page).
   final List<GeoPoint>? highlight;
-
-  /// Lets a screen move the map (e.g. to the highlighted step).
   final MapController? controller;
 
   @override
@@ -76,7 +76,7 @@ class AppMap extends StatelessWidget {
               initialCenter: _ll(you),
               initialZoom: 13,
               initialCameraFit: points.length > 1
-                  ? CameraFit.coordinates(coordinates: points, padding: const EdgeInsets.fromLTRB(40, 48, 40, 40), maxZoom: 16)
+                  ? CameraFit.coordinates(coordinates: points, padding: EdgeInsets.fromLTRB(40, 48, pins.any((p) => p.callout != null) ? 120 : 40, 40), maxZoom: 16)
                   : null,
               backgroundColor: const Color(0xFFEEF2EA),
               interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
@@ -86,7 +86,7 @@ class AppMap extends StatelessWidget {
               if (app.deps.showMapTiles)
                 TileLayer(
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  // OpenStreetMap blocks requests without a real app name.
+                  // OpenStreetMap blocks requests without a real app name
                   userAgentPackageName: 'my.fyp.floodprepare',
                 ),
               if (route != null && route!.length > 1)
@@ -94,7 +94,6 @@ class AppMap extends StatelessWidget {
                   Polyline(
                     points: [for (final p in route!) _ll(p)],
                     strokeWidth: straightLine ? 4 : 6,
-                    // Lighter when one step is drawn over it.
                     color: highlight != null && highlight!.length > 1 ? c.primary.withValues(alpha: 0.4) : c.primary,
                     pattern: straightLine ? StrokePattern.dotted() : const StrokePattern.solid(),
                   ),
@@ -108,6 +107,7 @@ class AppMap extends StatelessWidget {
                     ),
                 ]),
               MarkerLayer(markers: [
+                if (showYou)
                 Marker(
                   point: _ll(you),
                   width: 48,
@@ -135,20 +135,37 @@ class AppMap extends StatelessWidget {
                     height: p.text == null ? 56 : 72,
                     child: _Pin(pin: p, onTap: onPinTap == null ? null : () => onPinTap!(p.id)),
                   ),
+                // Drawn after the pins so it sits on top
+                for (final p in pins)
+                  if (p.callout != null)
+                    Marker(
+                      point: _ll(p.at),
+                      width: 196,
+                      height: 56,
+                      alignment: Alignment.centerRight,
+                      child: IgnorePointer(child: ExcludeSemantics(child: _Callout(key: ValueKey('callout-${p.id}'), lines: p.callout!))),
+                    ),
               ]),
             ],
           ),
           if (legend != null) Positioned(right: 12, top: 12, child: legend!),
-          // Required credit for OpenStreetMap; tap opens the copyright page.
+          if (locationButton) const Positioned(right: 8, bottom: 8, child: LocationButton(onMap: true)),
+          // Required OpenStreetMap credit
           Positioned(
             left: 8,
+            // Stops short of the location icon, so large text wraps instead of covering it
+            right: locationButton ? 64 : 8,
             bottom: 8,
-            child: GestureDetector(
-              onTap: () => app.deps.opener.open(Uri.parse('https://www.openstreetmap.org/copyright')),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(6)),
-                child: const Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 12, color: Color(0xFF111418))),
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              heightFactor: 1,
+              child: GestureDetector(
+                onTap: () => app.deps.opener.open(Uri.parse('https://www.openstreetmap.org/copyright')),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(6)),
+                  child: const Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 12, color: Color(0xFF111418))),
+                ),
               ),
             ),
           ),
@@ -156,6 +173,42 @@ class AppMap extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Fixed text size because the marker box is fixed.
+class _Callout extends StatelessWidget {
+  const _Callout({super.key, required this.lines});
+  final List<String> lines;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 26), // clear of the 40 px selected pin
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 170),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFF111418), width: 1.5),
+              boxShadow: const [BoxShadow(color: Color(0x40111418), blurRadius: 6, offset: Offset(0, 2))],
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (var i = 0; i < lines.length; i++)
+                Text(lines[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(
+                        fontSize: i == 0 ? 13 : 12,
+                        fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w500,
+                        color: const Color(0xFF111418),
+                        fontFeatures: AppText.tabular)),
+            ]),
+          ),
+        ),
+      );
 }
 
 class _Pin extends StatelessWidget {
@@ -198,7 +251,6 @@ class _Pin extends StatelessWidget {
               decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(4)),
               child: Text(pin.text!,
                   maxLines: 1,
-                  // Fixed size: the marker box is fixed (screen readers get the full label).
                   textScaler: TextScaler.noScaling,
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF111418), fontFeatures: AppText.tabular)),
             ),

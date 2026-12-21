@@ -1,32 +1,4 @@
-"""MET Malaysia (Jabatan Meteorologi Malaysia) forecasts and warnings, from the
-official open-data API at api.data.gov.my (no key needed).
-
-  GET https://api.data.gov.my/weather/forecast   7-day forecast per state / district / town
-  GET https://api.data.gov.my/weather/warning    current MET warnings
-
-The forecast is text in Malay for the morning, afternoon and night of each day
-(e.g. "Ribut petir di beberapa tempat"). It has no mm and no %, so it is turned
-into two numbers per day:
-
-  rain_class   how much of the area is expected to get rain (RAIN_EXTENT):
-               0 none / cloudy, 1 "di beberapa tempat" (in some places),
-               2 no extent given ("Hujan", "Ribut petir"), 3 "di kebanyakan tempat"
-               (in most places), 4 "menyeluruh" (widespread). The highest of
-               the day's morning, afternoon and night forecasts.
-  thunder      1 if a thunderstorm (ribut petir) is forecast that day
-
-Class 2 is an assumption: MET does not publish an order for its phrases.
-docs/rain-forecast-evidence.md checks the classes against JPS gauge rain.
-A phrase not in the table gives None (and is reported) instead of a guess.
-
-Warnings used (others, e.g. strong winds at sea, are skipped):
-  "Amaran Hujan Berterusan (WASPADA / BURUK / BAHAYA)"  continuous rain, level 1 / 2 / 3
-  "Amaran Ribut Petir"                                   thunderstorm, level 1 (lasts a few hours)
-  "Amaran Hujan Lebat"                                   heavy rain, level from the heading, else 1
-The area is read from the text: "... di negeri Kedah (Baling, Sik dan Kulim) •
-Selangor (Petaling dan Sepang) • W.P. Kuala Lumpur sehingga ...". A state with
-no districts in brackets means the whole state. Times are Malaysia time, stored in UTC.
-"""
+"""MET Malaysia forecasts and rain warnings from api.data.gov.my. Forecast text becomes a 0-4 rain class and a thunder flag."""
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
@@ -37,21 +9,20 @@ BASE = "https://api.data.gov.my/weather"
 MYT = timezone(timedelta(hours=8))
 HEADERS = {"User-Agent": "fyp-flood-logger (student project; reads public forecasts every 6 h)"}
 TIMEOUT_S = 60
-DAYS_AHEAD = 4  # today + 3 days (Malaysia dates)
+DAYS_AHEAD = 4  # today + 3 days
 FMT = "%Y-%m-%dT%H:%M:%SZ"
 
 FORECAST_COLUMNS = ["station_code", "issued_at", "valid_date", "location_id", "morning", "afternoon",
                     "night", "summary", "rain_class", "thunder"]
 WARNING_COLUMNS = ["station_code", "issued_at", "valid_from", "valid_to", "kind", "level", "title"]
 
-# Phrase start -> class; the extent words decide, so "Hujan" and "Ribut petir" share a scale.
+# Class 2 (no extent given) is our assumption, because MET publishes no order for its phrases
 NO_RAIN = ("tiada hujan", "mendung", "cerah")
 RAIN_WORDS = ("hujan", "ribut petir")
 RAIN_EXTENT = (("menyeluruh", 4), ("di kebanyakan tempat", 3), ("di beberapa tempat", 1))
 LEVELS = {"WASPADA": 1, "BURUK": 2, "BAHAYA": 3}
 WARNING_KINDS = (("HUJAN BERTERUSAN", "continuous_rain"), ("HUJAN LEBAT", "heavy_rain"),
                  ("RIBUT PETIR", "thunderstorm"))
-# MET's state names for the states the logger covers, as they appear in warnings.
 STATE_NAMES = {"SELANGOR": ("SELANGOR",), "MELAKA": ("MELAKA",)}
 WP = {"KUALA LUMPUR": "W.P. KUALA LUMPUR", "PUTRAJAYA": "W.P. PUTRAJAYA"}
 
@@ -64,14 +35,13 @@ def get_json(path, session=None):
 
 
 def norm(text):
-    """Upper case, no accents, single spaces, "&" as "DAN"; for matching place names."""
     t = unicodedata.normalize("NFKD", str(text or "")).encode("ascii", "ignore").decode()
     t = t.upper().replace("&", " DAN ")
     return " ".join(re.sub(r"[^A-Z0-9. ]", " ", t).split())
 
 
 def rain_class(text):
-    """0-4 (see module docstring), or None for an unknown phrase."""
+    """0 none, 1 some places, 2 no extent, 3 most places, 4 widespread. None for an unknown phrase."""
     t = " ".join(str(text or "").lower().split())
     if not t:
         return None
@@ -90,7 +60,6 @@ def is_thunder(text):
 
 
 def _location_index(forecast):
-    """{(type, normalised name): location_id} for districts (Ds) and states (St)."""
     out = {}
     for r in forecast:
         loc = r.get("location") or {}
@@ -101,16 +70,13 @@ def _location_index(forecast):
 
 
 def location_for(station, index):
-    """The MET location id for a station: its district, else its state (None if neither)."""
     district, state = norm(station.get("district")), norm(station.get("state"))
-    if district in WP:  # Kuala Lumpur / Putrajaya are districts in JPS Selangor, states at MET
+    if district in WP:  # KL and Putrajaya are districts at JPS but states at MET
         return index.get(("St", norm("WP " + district))) or index.get(("Ds", district))
     return index.get(("Ds", district)) or index.get(("St", state))
 
 
 def forecast_rows(forecast, stations, issued_at, unknown=None):
-    """Rows (FORECAST_COLUMNS) for each station's MET location, today and DAYS_AHEAD-1 days on.
-    unknown: optional set that collects phrases not in the table."""
     index = _location_index(forecast)
     by_loc = {}
     for r in forecast:
@@ -150,7 +116,6 @@ def _myt_to_utc(text):
 
 
 def warning_kind(w):
-    """(kind, level) for a rain warning, or None for any other warning."""
     title = norm((w.get("warning_issue") or {}).get("title_bm"))
     heading = norm(w.get("heading_bm"))
     for words, kind in WARNING_KINDS:
@@ -161,7 +126,7 @@ def warning_kind(w):
 
 
 def warning_areas(text_bm):
-    """{normalised state: set of normalised districts (empty = whole state)} from a warning text."""
+    """{state: set of districts} from a warning text. An empty set means the whole state."""
     text = str(text_bm or "")
     m = re.search(r"\bdi (?:negeri|kawasan)\s+(.*?)(?:\s+sehingga\b|$)", text, flags=re.S | re.I)
     body = m.group(1) if m else text
@@ -190,7 +155,6 @@ def _covers(areas, station):
 
 
 def warning_rows(warnings, stations):
-    """Rows (WARNING_COLUMNS): one per rain warning and station it covers."""
     out = []
     for w in warnings:
         kl = warning_kind(w)

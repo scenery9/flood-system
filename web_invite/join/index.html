@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Loads nothing from other sites, so the invite after the # never leaves the phone -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Join a family on FloodReady</title>
+<style>
+  body { margin: 0; font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #F4F6F8; color: #1B2430; }
+  main { max-width: 440px; margin: 0 auto; padding: 32px 20px; }
+  .card { background: #fff; border-radius: 16px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h1 { font-size: 24px; line-height: 1.3; margin: 0 0 8px; }
+  p { margin: 0 0 16px; }
+  .btn { display: block; box-sizing: border-box; width: 100%; min-height: 52px; padding: 14px 16px; border-radius: 12px;
+         font: 600 17px/1.4 inherit; text-align: center; text-decoration: none; border: 2px solid #1F4E9A; cursor: pointer; }
+  .main { background: #1F4E9A; color: #fff; margin-bottom: 12px; }
+  .alt { background: #fff; color: #1F4E9A; }
+  .btn:focus-visible { outline: 3px solid #F2A900; outline-offset: 2px; }
+  .muted { color: #4F5966; font-size: 15px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>You're invited to a family on FloodReady</h1>
+    <p>In a flood, your family goes to the same relief centre and can share locations with each other.</p>
+    <div id="ok" hidden>
+      <a id="open" class="btn main" href="#">Open in FloodReady</a>
+      <button id="copy" class="btn alt" type="button">Copy invite</button>
+      <p id="copied" class="muted" role="status" aria-live="polite"></p>
+      <p class="muted">No FloodReady app yet? Install it first, then tap the invite link again.
+        If the button does nothing, tap "Copy invite", then in the app go to Centres &gt; Family &gt; Join and paste.</p>
+    </div>
+    <p id="bad" hidden>This invite link is broken. Ask the family admin to send it again.</p>
+  </div>
+  <p class="muted">The secret part of this link stays on your phone. This page sends nothing anywhere.</p>
+</main>
+<script>
+  // Invite in the fragment: #code=...&v=...&key=... (see FamilyInvite in flood_core).
+  var p = new URLSearchParams(location.hash.slice(1));
+  var code = p.get('code') || '', v = p.get('v') || '', key = p.get('key') || '';
+  var good = /^[A-Za-z0-9_-]{8,32}$/.test(code) && /^[1-9][0-9]{0,5}$/.test(v) && /^[A-Za-z0-9_-]{40,48}=*$/.test(key);
+  document.getElementById(good ? 'ok' : 'bad').hidden = false;
+  if (good) {
+    var invite = 'code=' + code + '&v=' + v + '&key=' + key;
+    // Android: hand the invite to the app on this phone (never over the internet).
+    var android = /Android/i.test(navigator.userAgent);
+    document.getElementById('open').href = android
+      ? 'intent://family/join#' + invite + '#Intent;scheme=floodready;package=com.scenery9.floodready;end'
+      : 'floodready://family/join#' + invite;
+    document.getElementById('copy').addEventListener('click', function () {
+      var done = function () { document.getElementById('copied').textContent = 'Copied. Now paste it in FloodReady.'; };
+      if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, function () {});
+    });
+  }
+</script>
+</body>
+</html>

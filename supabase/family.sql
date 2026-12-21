@@ -1,31 +1,12 @@
--- =====================================================================
--- Family profile, one shelter registration per family, and end-to-end
--- encrypted live location.
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it once, AFTER security.sql.
---
--- A family is one row in family_groups and up to 10 people in
--- family_members: people with the app (user_id set) and people without a
--- phone (babies, grandparents: user_id and phone empty). Each person is one
--- row, so nobody is counted twice.
---
--- The app reads and changes all of this only through the functions below
--- (security definer, each checks who is calling). The tables can be read
--- by the caller's own family and never written directly.
---
--- Location: the phone encrypts (AES-256-GCM, family key from the invite
--- link's #fragment) before upload. family_locations holds only ciphertext;
--- this database never sees the key or a coordinate.
--- =====================================================================
-
--- ---------- tables ----------
+-- Family list, one shelter registration per family, and encrypted live location. Run after security.sql.
+-- The phone encrypts location with AES-256-GCM before upload, so the database never sees the key or a coordinate.
 
 create table public.family_groups (
   id uuid primary key default gen_random_uuid(),
   name text not null default 'My Family' check (length(trim(name)) between 1 and 40),
-  -- 12 characters, 72 random bits. Renewed with regenerate_family_invite().
+  -- 12 characters, 72 random bits
   invite_code text not null unique check (invite_code ~ '^[A-Za-z0-9_-]{12}$'),
-  -- Goes up with every new invite: phones then make a new family key.
+  -- Goes up with every new invite, so phones make a new family key
   key_version integer not null default 1 check (key_version >= 1),
   created_by uuid not null references auth.users (id) on delete cascade,
   created_at timestamptz not null default now()
@@ -34,25 +15,22 @@ create table public.family_groups (
 create table public.family_members (
   id uuid primary key default gen_random_uuid(),
   group_id uuid not null references public.family_groups (id) on delete cascade,
-  user_id uuid references auth.users (id) on delete set null,      -- null: no app / no phone
+  user_id uuid references auth.users (id) on delete set null,      -- null when the person has no app
   phone_e164 text check (phone_e164 is null or phone_e164 ~ '^\+[1-9][0-9]{7,14}$'),
   display_name text not null check (length(trim(display_name)) between 1 and 40),
   age_category text not null check (age_category in ('baby', 'child', 'adult', 'elderly')),
   mobility_aid boolean not null default false,
-  -- Everyday illnesses a relief centre can help with; nothing more medical.
   common_sickness text[] not null default '{}'
     check (common_sickness <@ array['fever', 'flu', 'asthma', 'cough', 'stomach_ache']::text[]),
   role text not null default 'member' check (role in ('admin', 'member')),
   is_outstation boolean not null default false,
-  -- Location sharing: off until the person turns it on, for at most 24 hours,
-  -- to the family members listed (family_members.id).
+  -- Off by default, for at most 24 hours, to the chosen members only
   consent_enabled boolean not null default false,
   sharing_expires_at timestamptz,
   allowed_viewer_ids uuid[] not null default '{}',
   created_at timestamptz not null default now(),
   unique (group_id, phone_e164)
 );
--- One family per app user.
 create unique index family_members_user_key on public.family_members (user_id) where user_id is not null;
 create index family_members_group_idx on public.family_members (group_id);
 
@@ -60,30 +38,23 @@ create table public.family_locations (
   member_id uuid primary key references public.family_members (id) on delete cascade,
   group_id uuid not null references public.family_groups (id) on delete cascade,
   ciphertext text not null check (ciphertext ~ '^[A-Za-z0-9+/]+={0,2}$' and length(ciphertext) between 24 and 1024),
-  iv text not null check (iv ~ '^[A-Za-z0-9+/]{16}$'),   -- 96 bits
+  iv text not null check (iv ~ '^[A-Za-z0-9+/]{16}$'),
   key_version integer not null,
   updated_at timestamptz not null default now(),
-  -- A pin older than this is not shown (the phone refreshes it while sharing).
   expires_at timestamptz not null
 );
-
--- ---------- headcounts: one active registration per family ----------
 
 alter table public.headcounts
   add column family_group_id uuid references public.family_groups (id) on delete set null,
   add column registered_by_user_id uuid references auth.users (id) on delete set null,
   add column selected_member_ids uuid[] not null default '{}',
   add column common_sickness_summary jsonb not null default '{}'::jsonb,
-  -- Why this centre was chosen (filled in by shelter.sql's allocation).
   add column allocation_note text;
 
 create unique index headcounts_one_active_per_family on public.headcounts (family_group_id)
   where family_group_id is not null and status in ('on_the_way', 'arrived');
 
--- ---------- helpers ----------
-
--- The caller's family and their own row in it (null when not in a family).
--- security definer so the row policies below can use them without recursion.
+-- security definer so the row policies can use it without recursion
 create function public.my_family_group_id() returns uuid
 language sql stable security definer set search_path = ''
 as $$ select group_id from public.family_members where user_id = (select auth.uid()) $$;
@@ -140,15 +111,12 @@ create function private.sickness(p jsonb) returns text[]
 language sql immutable set search_path = ''
 as $$ select coalesce(array(select distinct jsonb_array_elements_text(p->'common_sickness') order by 1), '{}') $$;
 
--- Takes a member out of everyone's viewer list (left, removed).
 create function private.forget_viewer(p_group uuid, p_member uuid) returns void
 language sql volatile security definer set search_path = ''
 as $$
   update public.family_members set allowed_viewer_ids = array_remove(allowed_viewer_ids, p_member)
   where group_id = p_group and p_member = any (allowed_viewer_ids)
 $$;
-
--- ---------- the family as the app shows it ----------
 
 create function private.family_headcount_json(p_group uuid) returns json
 language sql stable security definer set search_path = ''
@@ -181,7 +149,7 @@ begin
   return (
     select json_build_object(
       'id', g.id, 'name', g.name, 'key_version', g.key_version,
-      -- Only the admin sees the code that lets people join.
+        -- Only the admin sees the invite code
       'invite_code', case when m.role = 'admin' then g.invite_code end,
       'me', m.id,
       'members', (select json_agg(json_build_object(
@@ -197,9 +165,6 @@ begin
     from public.family_groups g where g.id = m.group_id);
 end $$;
 
--- ---------- membership ----------
-
--- p: {"name", "display_name", "age_category", "phone_e164"?, "mobility_aid"?, "common_sickness"?}
 create function public.create_family_group(p jsonb) returns json
 language plpgsql security definer set search_path = ''
 as $$
@@ -219,8 +184,6 @@ begin
   return public.my_family();
 end $$;
 
--- Admin adds someone: with a phone (they can link it later by joining) or
--- without (a baby, a grandparent with no phone).
 create function public.add_family_member(p jsonb) returns uuid
 language plpgsql security definer set search_path = ''
 as $$
@@ -244,8 +207,7 @@ begin
   return new_id;
 end $$;
 
--- The admin changes anyone; others change only themselves. Only the keys
--- sent are changed. Phone: only for someone who has not linked the app.
+-- The admin changes anyone, others change only themselves
 create function public.update_family_member(p_member uuid, p jsonb) returns json
 language plpgsql security definer set search_path = ''
 as $$
@@ -265,7 +227,7 @@ begin
     mobility_aid = coalesce((p->>'mobility_aid')::boolean, mobility_aid),
     common_sickness = case when p ? 'common_sickness' then private.sickness(p) else common_sickness end,
     is_outstation = coalesce((p->>'is_outstation')::boolean, is_outstation),
-    -- Going outstation stops location sharing.
+      -- Going outstation stops location sharing
     consent_enabled = case when coalesce((p->>'is_outstation')::boolean, false) then false else consent_enabled end
   where id = t.id;
   if coalesce((p->>'is_outstation')::boolean, false) then
@@ -276,13 +238,34 @@ exception when unique_violation then
   raise exception 'Someone with this phone number is already in the family';
 end $$;
 
--- p: {"code", "display_name", "age_category", "phone_e164"?}
--- With a phone number the admin already added, joining links that person
--- (no second row). Otherwise a new person is added (up to 10).
-create function public.join_family_group(p jsonb) returns json
+-- Shows the family name and members without the app before joining. Never returns phone numbers.
+create or replace function public.preview_family_invite(p_code text) returns json
+language plpgsql stable security definer set search_path = ''
+as $$
+declare g public.family_groups;
+begin
+  if (select auth.uid()) is null then raise exception 'Sign in first'; end if;
+  select * into g from public.family_groups where invite_code = coalesce(p_code, '');
+  if g.id is null then raise exception 'This invite is not valid any more. Ask for a new one'; end if;
+  return json_build_object(
+    'name', g.name,
+    'key_version', g.key_version,
+    'people', (select count(*) from public.family_members where group_id = g.id),
+    'already_in', coalesce(public.my_family_group_id() = g.id, false),
+    'in_other_family', public.my_family_group_id() is not null and public.my_family_group_id() <> g.id,
+    'unclaimed', coalesce((
+      select json_agg(json_build_object('id', m.id, 'name', m.display_name, 'age_category', m.age_category)
+                      order by m.created_at)
+      from public.family_members m
+      where m.group_id = g.id and m.user_id is null and m.phone_e164 is null), '[]'::json));
+end $$;
+
+-- Links an existing person (member_id or matching phone) instead of adding a new one
+create or replace function public.join_family_group(p jsonb) returns json
 language plpgsql security definer set search_path = ''
 as $$
 declare g public.family_groups; t public.family_members; phone text := nullif(p->>'phone_e164', '');
+  claim uuid;
 begin
   if (select auth.uid()) is null then raise exception 'Sign in first'; end if;
   select * into g from public.family_groups where invite_code = coalesce(p->>'code', '');
@@ -290,13 +273,26 @@ begin
   if public.my_family_group_id() = g.id then return public.my_family(); end if;
   if public.my_family_group_id() is not null then raise exception 'Leave your current family first'; end if;
   perform private.check_member_fields(p);
-  if phone is not null then
-    select * into t from public.family_members where group_id = g.id and phone_e164 = phone;
+  begin
+    claim := nullif(p->>'member_id', '')::uuid;
+  exception when invalid_text_representation then
+    raise exception 'No such person in this family';
+  end;
+  if claim is not null then
+    -- Row lock, so two phones cannot claim the same person
+    select * into t from public.family_members where id = claim and group_id = g.id for update;
+    if t.id is null then raise exception 'No such person in this family'; end if;
+    if t.user_id is not null then raise exception 'This person has already joined on another phone'; end if;
+    if t.phone_e164 is not null then raise exception 'This person joins with their phone number'; end if;
+    update public.family_members set user_id = (select auth.uid()),
+      phone_e164 = coalesce(phone, phone_e164) where id = t.id;
+  elsif phone is not null then
+    select * into t from public.family_members where group_id = g.id and phone_e164 = phone for update;
   end if;
-  if t.id is not null then
+  if claim is null and t.id is not null then
     if t.user_id is not null then raise exception 'This phone number is already linked'; end if;
     update public.family_members set user_id = (select auth.uid()) where id = t.id;
-  else
+  elsif claim is null then
     perform private.check_member_fields(jsonb_build_object(
       'display_name', coalesce(p->>'display_name', ''), 'age_category', coalesce(p->>'age_category', '')));
     if (select count(*) from public.family_members where group_id = g.id) >= 10 then
@@ -306,6 +302,8 @@ begin
     values (g.id, (select auth.uid()), phone, trim(p->>'display_name'), p->>'age_category');
   end if;
   return public.my_family();
+exception when unique_violation then
+  raise exception 'Someone with this phone number is already in the family';
 end $$;
 
 create function public.remove_family_member(p_member uuid) returns json
@@ -320,9 +318,7 @@ begin
   return public.my_family();
 end $$;
 
--- Leaving removes the caller's row (and their location). If they were the
--- only admin, the longest-standing linked member becomes admin; if nobody
--- with the app is left, the family is deleted.
+-- If the only admin leaves, the longest-standing member becomes admin. An empty family is deleted.
 create function public.leave_family_group() returns void
 language plpgsql security definer set search_path = ''
 as $$
@@ -342,9 +338,7 @@ begin
   end if;
 end $$;
 
--- New invite: the old code stops working and key_version goes up, so the
--- admin's phone makes a new family key. Stored locations under the old key
--- are deleted; a removed member keeps nothing they can still decrypt.
+-- Old code stops working and key_version goes up. Locations under the old key are deleted.
 create function public.regenerate_family_invite() returns json
 language plpgsql security definer set search_path = ''
 as $$
@@ -357,9 +351,6 @@ begin
   return json_build_object('invite_code', g.invite_code, 'key_version', g.key_version);
 end $$;
 
--- ---------- live location (ciphertext only) ----------
-
--- p: {"enabled": bool, "hours": 1-24, "viewer_ids": [family_members.id, ...]}
 create function public.set_location_sharing(p jsonb) returns json
 language plpgsql security definer set search_path = ''
 as $$
@@ -387,7 +378,6 @@ begin
   return public.my_family();
 end $$;
 
--- p: {"ciphertext", "iv", "key_version"} (base64, from FamilyLocationCrypto).
 create function public.put_family_location(p jsonb) returns void
 language plpgsql security definer set search_path = ''
 as $$
@@ -407,11 +397,7 @@ begin
     key_version = excluded.key_version, updated_at = excluded.updated_at, expires_at = excluded.expires_at;
 end $$;
 
--- ---------- shelter check-in for the family ----------
-
--- Which centre a family registration goes to. Here: the centre chosen if it
--- exists, else the nearest open one with space. shelter.sql replaces this
--- with the capacity- and access-aware allocation.
+-- Simple version. shelter.sql replaces it.
 create function public.assign_family_centre(p_household uuid, p_preferred uuid,
     p_lat double precision, p_lon double precision) returns uuid
 language plpgsql security definer set search_path = ''
@@ -427,12 +413,7 @@ begin
   return c;
 end $$;
 
--- p: {"member_ids": [...], "extra_people": 0, "pets": 0, "needs": [...],
---     "centre_id"?, "lat"?, "lon"?, "force_update": false}
--- Any linked member (child, adult or elderly) may register. If another
--- member already has an active registration, nothing is written and
--- {"status": "already_registered", "existing": ...} comes back, unless
--- force_update is true (the "Edit existing" button), which updates it.
+-- Returns already_registered if another member has registered, unless force_update is true
 create function public.submit_family_headcount(p jsonb) returns json
 language plpgsql security definer set search_path = ''
 as $$
@@ -448,7 +429,7 @@ declare
   row_owner uuid;
 begin
   if extra not between 0 and 20 then raise exception 'Extra people must be 0 to 20'; end if;
-  -- Registrations nobody closed stop counting after 72 hours; free the lock.
+    -- Registrations nobody closed stop counting after 72 hours
   update public.headcounts set status = 'left'
   where family_group_id = me.group_id and status in ('on_the_way', 'arrived') and expires_at <= now();
 
@@ -482,7 +463,6 @@ begin
     || case when c.mobility > 0 then array['wheelchair'] else '{}'::text[] end
     || case when coalesce((p->>'pets')::int, 0) > 0 then array['pet'] else '{}'::text[] end) x order by 1);
 
-  -- The row belongs to whoever first registered; the editor is recorded.
   row_owner := coalesce(existing.household_id, (select auth.uid()));
   begin
     insert into public.headcounts (household_id, total, babies, children, adults, elderly, reduced_mobility,
@@ -498,15 +478,14 @@ begin
       selected_member_ids = excluded.selected_member_ids, common_sickness_summary = excluded.common_sickness_summary,
       daily_medicine = false, power_machine = false;
   exception when unique_violation then
-    -- Another member registered at the same moment: theirs stands.
+      -- Another member registered at the same moment, so theirs stands
     return json_build_object('status', 'already_registered', 'existing', private.family_headcount_json(me.group_id));
   end;
 
   perform public.assign_family_centre(row_owner, public.try_uuid(p->>'centre_id'),
     (p->>'lat')::double precision, (p->>'lon')::double precision);
 
-  -- People in this registration who had also sent their own headcount are
-  -- now counted here, not twice.
+    -- Members who also sent their own headcount are not counted twice
   update public.headcounts h set status = 'left'
   from public.family_members m
   where m.id = any (sel) and m.user_id = h.household_id and h.household_id <> row_owner
@@ -519,7 +498,6 @@ create function public.my_family_headcount() returns json
 language sql stable security definer set search_path = ''
 as $$ select private.family_headcount_json(public.my_family_group_id()) $$;
 
--- "Mark arrived" / "We left" by any linked member.
 create function public.set_family_headcount_status(p_status text) returns json
 language plpgsql security definer set search_path = ''
 as $$
@@ -532,8 +510,6 @@ begin
   return private.family_headcount_json(me.group_id);
 end $$;
 
--- ---------- row level security: read your own family, write nothing ----------
-
 alter table public.family_groups enable row level security;
 alter table public.family_members enable row level security;
 alter table public.family_locations enable row level security;
@@ -542,8 +518,7 @@ create policy fg_read on public.family_groups for select to authenticated
   using (id = (select public.my_family_group_id()));
 create policy fm_read on public.family_members for select to authenticated
   using (group_id = (select public.my_family_group_id()));
--- A pin is readable only by the members its owner chose, while sharing is on
--- and the pin is recent. (It is ciphertext anyway; this limits who even gets it.)
+-- Only the chosen members can read a pin, while sharing is on and the pin is recent
 create policy fl_read on public.family_locations for select to authenticated
   using (expires_at > now() and exists (
     select 1 from public.family_members o
@@ -551,7 +526,7 @@ create policy fl_read on public.family_locations for select to authenticated
       and o.consent_enabled and o.sharing_expires_at > now() and not o.is_outstation
       and (select public.my_family_member_id()) = any (o.allowed_viewer_ids)));
 
--- No invite_code here: members see it only through my_family() (admin only).
+-- No invite_code here, because only the admin may see it
 grant select (id, name, key_version, created_by, created_at) on public.family_groups to authenticated;
 grant select on public.family_members, public.family_locations to authenticated;
 
@@ -560,13 +535,12 @@ declare f text;
 begin
   foreach f in array array['my_family_group_id()', 'my_family_member_id()', 'my_family()',
       'create_family_group(jsonb)', 'add_family_member(jsonb)', 'update_family_member(uuid, jsonb)',
-      'join_family_group(jsonb)', 'remove_family_member(uuid)', 'leave_family_group()',
+      'join_family_group(jsonb)', 'preview_family_invite(text)', 'remove_family_member(uuid)', 'leave_family_group()',
       'regenerate_family_invite()', 'set_location_sharing(jsonb)', 'put_family_location(jsonb)',
       'submit_family_headcount(jsonb)', 'my_family_headcount()', 'set_family_headcount_status(text)'] loop
     execute format('revoke execute on function public.%s from public', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
--- Internal only: called by submit_family_headcount.
 revoke execute on function public.assign_family_centre(uuid, uuid, double precision, double precision) from public;
 revoke execute on all functions in schema private from public;

@@ -5,10 +5,7 @@ import '../errors.dart';
 import '../models/staff.dart';
 import 'staff_account_service.dart';
 
-/// Why [password] is not allowed for a staff account, or null if it is.
-/// Rule: at least 8 characters with a capital letter, a small letter, a
-/// number and a symbol. Set the same rule in Supabase (Authentication ->
-/// Sign In / Providers -> Email -> password requirements), which enforces it.
+/// At least 8 characters with upper, lower, number and symbol. Set the same rule in Supabase Auth.
 String? staffPasswordProblem(String password) {
   if (password.length < 8) return 'Use at least 8 characters';
   if (!password.contains(RegExp('[A-Z]'))) return 'Add a capital letter';
@@ -18,12 +15,8 @@ String? staffPasswordProblem(String password) {
   return null;
 }
 
-/// Checks a username and password; returns the Auth user id, or throws
-/// [PermissionDeniedException] when they are wrong.
 typedef StaffSignIn = Future<String> Function(String username, String password);
 
-/// Staff sign-in: password check (Supabase Auth), then the staff profile
-/// (role, area, still active) through [StaffAccountService.sessionFor].
 class StaffLoginService {
   StaffLoginService({required this.signIn, required this.accounts});
   final StaffSignIn signIn;
@@ -36,12 +29,10 @@ class StaffLoginService {
   }
 }
 
-/// Supabase Auth logs in by email, so each staff username has a login email.
-// shortcut: a fixed made-up domain (never receives mail); switch to real staff emails if password reset by email is needed.
+// shortcut: made-up email domain per username; switch to real staff emails if password reset by email is needed.
 String staffLoginEmail(String username) => '${username.trim().toLowerCase()}@staff.floodready.invalid';
 
-/// [StaffSignIn] against Supabase Auth (email + password). Wrong details and
-/// unknown users give the same error, so usernames cannot be guessed.
+/// Wrong details and unknown users give the same error, so usernames cannot be guessed.
 StaffSignIn supabaseStaffSignIn(SupabaseConfig config, HttpSend send) => (username, password) async {
       final HttpReply r;
       try {

@@ -1,9 +1,4 @@
-// TP96: a saved rain-only station leads with the rain on Home.
-// TP95: a centre over 150 km away gets a clear "too far" note, not a route.
-// TP94: Add an area by State, then District.
-// TP91: relief centres from places/centres.csv on screen: a centre whose
-// position was not checked, and capacity that is only an estimate.
-// Sample data; nothing is sent anywhere.
+// TP91, TP94-TP96: places from centres.csv, State then District, too-far note, rain-only card.
 import 'package:flood_app/app/app_controller.dart';
 import 'package:flood_app/app/sample_data.dart';
 import 'package:flood_app/screens/home/home_screen.dart';
@@ -13,8 +8,7 @@ import 'package:material_ui/material_ui.dart' hide Table;
 
 import 'helpers.dart';
 
-/// The sample centres, plus one very close to the user whose position nobody
-/// has checked, and an estimated capacity on SK Buloh Kasap.
+/// Adds an unchecked centre near the user and an estimated capacity on SK Buloh Kasap.
 Future<Table<EvacuationPoint>> centresWithUnchecked() async {
   final t = SampleData.centres() as MemoryTable<EvacuationPoint>;
   final buloh = (await t.byId('PPS-BULOH'))!;
@@ -119,7 +113,7 @@ void main() {
   group('TP94 Add an area by state, then district', () {
     testWidgets('starts on the nearest state; the district list follows the state', (tester) async {
       await TestApp().start(tester);
-      await tapIt(tester, find.byKey(const ValueKey('change-area')));
+      await tapIt(tester, editAreaButton());
       await tapIt(tester, find.byKey(const ValueKey('add-area')));
       // the sample phone is near Segamat, so Johor is chosen first
       expect(find.descendant(of: find.byKey(const ValueKey('state-menu')), matching: find.text('Johor')), findsOneWidget);
@@ -157,14 +151,14 @@ void main() {
       expect(app.routes.calls, callsBefore, reason: 'the server refuses it anyway');
     });
 
-    testWidgets('the list says "too far" and "route not loaded yet", never "straight line"', (tester) async {
+    testWidgets('a centre over 150 km is not listed; the list says "route not loaded yet", never "straight line"', (tester) async {
       final t = SampleData.centres() as MemoryTable<EvacuationPoint>;
       await t.put('PPS-FAR', EvacuationPoint(id: 'PPS-FAR', name: 'Dewan Jauh', location: GeoPoint(5.414, 100.329), capacity: 100));
       final app = TestApp(centres: t, routesSetUp: false);
       await app.start(tester);
       await openTab(tester, 'Centres');
-      await reveal(tester, find.textContaining('· too far'));
-      expect(find.textContaining('· too far'), findsWidgets);
+      await tapIt(tester, find.byKey(const ValueKey('centres-see-all')));
+      expect(find.text('Dewan Jauh'), findsNothing);
       expect(find.textContaining('route not loaded yet'), findsWidgets);
       expect(find.textContaining('straight line'), findsNothing);
     });
@@ -205,7 +199,7 @@ void tp98() {
       expect(river.top, rain.top);
       expect(river.width, closeTo(rain.width, 0.5));
       // footer: when, and where the data is from; no arrow icon
-      expect(find.descendant(of: find.byType(AreaCard), matching: find.textContaining(RegExp(r'^Updated since \d\d:\d\d \('))),
+      expect(find.descendant(of: find.byType(AreaCard), matching: find.textContaining(RegExp(r'^Updated since ([A-Z][a-z]{2} \d{1,2} )?\d\d:\d\d \('))),
           findsOneWidget);
       expect(inCard('Sample data'), findsOneWidget);
       expect(find.descendant(of: find.byType(AreaCard), matching: find.byIcon(Icons.chevron_right)), findsNothing);

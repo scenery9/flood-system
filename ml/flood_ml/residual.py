@@ -1,20 +1,7 @@
-"""Residual correction: the observed-only model, plus a small, cautious adjustment
-from rain history and the weather forecast.
+"""Base model on observed readings plus alpha times a small correction from rain history and forecast.
 
-    prediction = base(observed readings) + alpha * correction(rain history, forecast)
-
-base        the usual TreeEnsemble on BASE_FEATURES (river levels, past rain, upstream)
-correction  a small XGBoost model (depth 2, strongly regularised, more rain may only
-            raise it) trained on the base model's OUT-OF-FOLD errors: for each of the
-            last OOF_DAYS training days, a base model trained only on earlier days
-            predicts that day, and the correction learns what it got wrong. (Errors on
-            the base model's own training rows would be too small to learn from.)
-alpha       0, 0.25, 0.5, 0.75 or 1, chosen on the newest out-of-fold days with the
-            flood-first rule in scoring.choose. alpha = 0 gives exactly the base model,
-            so on those days the corrected model is never worse than the base.
-
-The explanation stays exact: both parts are tree models, so their TreeSHAP values add
-up; contributions() returns base + alpha * correction for every input, plus the base value.
+The correction learns the base model's out-of-fold errors, meaning errors on days that base model never saw.
+alpha = 0 gives exactly the base model, so the result is never worse on validation days.
 """
 import json
 from pathlib import Path
@@ -64,8 +51,7 @@ class _Correction:
 
 
 def out_of_fold(train, base_features, target, horizon_h, days=OOF_DAYS):
-    """Rows of the last `days` training days with "oof_pred": the prediction of a base model
-    trained only on rows whose target ends before that day starts (a quick one-member model)."""
+    """Out-of-fold predictions, each from a base model trained only on earlier days."""
     day = _days(train)
     parts = []
     for d in sorted(day.unique())[-days:]:
@@ -117,7 +103,6 @@ class ResidualModel:
         return p
 
     def contributions(self, x):
-        """(rows, len(self.features) + 1); each row adds up exactly to predict()."""
         out = np.zeros((len(x), len(self.features) + 1))
         b = np.asarray(self.base.contributions(x), dtype=float)
         idx = {f: i for i, f in enumerate(self.features)}

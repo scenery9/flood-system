@@ -2,7 +2,7 @@ import '../data/followed_store.dart';
 import '../data/station_repository.dart';
 import '../errors.dart';
 
-/// "Urus Kawasan Saya": the areas (stations) a user follows, 5 at most.
+/// Followed areas, 5 at most.
 class FollowedAreasService {
   FollowedAreasService({required this.store, required this.repository});
 
@@ -10,7 +10,6 @@ class FollowedAreasService {
   final FollowedStore store;
   final StationRepository repository;
 
-  /// Followed ids in the order they were added (duplicates/blanks removed).
   Future<List<String>> list() async {
     final seen = <String>{};
     return [
@@ -21,8 +20,7 @@ class FollowedAreasService {
 
   Future<bool> isFollowed(String stationId) async => (await list()).contains(stationId);
 
-  /// Follows a station. Following it twice changes nothing.
-  /// Throws [UnknownStationException] or [FollowLimitReachedException].
+  /// Throws [UnknownStationException] or [FollowLimitReachedException]
   Future<List<String>> follow(String stationId) async {
     final current = await list();
     if (current.contains(stationId)) return current;
@@ -34,7 +32,6 @@ class FollowedAreasService {
     return updated;
   }
 
-  /// Unfollows a station. Unfollowing one that is not followed changes nothing.
   Future<List<String>> unfollow(String stationId) async {
     final current = await list();
     if (!current.contains(stationId)) return current;
@@ -43,8 +40,7 @@ class FollowedAreasService {
     return updated;
   }
 
-  /// Saves the areas in the order the user arranged them. [ordered] must hold
-  /// exactly the followed ids; anything else is ignored (returns the list unchanged).
+  /// [ordered] must hold exactly the followed ids, else nothing changes
   Future<List<String>> reorder(List<String> ordered) async {
     final current = await list();
     if (ordered.length != current.length || !current.every(ordered.contains)) return current;
@@ -52,7 +48,6 @@ class FollowedAreasService {
     return [...ordered];
   }
 
-  /// Star button: returns true if the station is followed afterwards.
   Future<bool> toggle(String stationId) async {
     if (await isFollowed(stationId)) {
       await unfollow(stationId);

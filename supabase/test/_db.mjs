@@ -1,6 +1,4 @@
-// Shared setup for the security pack tests: a local Postgres (PGlite) with
-// Supabase's roles, auth.uid(), a stand-in for Vault, pgcrypto and pg_trgm,
-// then every SQL file in the documented order up to `upTo`.
+// Local Postgres (PGlite) with Supabase roles and a Vault stand-in, loading SQL files in order up to `upTo`.
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
@@ -8,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 export const ORDER = ['schema.sql', 'readings.sql', 'staff_districts.sql', 'alerts.sql', 'routing.sql',
   'public_reports.sql', 'household_groups.sql', 'places.sql', 'sources.sql', 'reading_problems.sql',
-  'security.sql', 'family.sql', 'shelter.sql', 'report_triage.sql', 'relief_supplies.sql'];
+  'security.sql', 'family.sql', 'shelter.sql', 'report_triage.sql', 'relief_supplies.sql', 'arrivals.sql', 'durations.sql', 'input_safety.sql'];
 
 export async function makeDb(upTo, { columnKey = 'a'.repeat(64) } = {}) {
   const db = new PGlite({ extensions: { pgcrypto, pg_trgm } });

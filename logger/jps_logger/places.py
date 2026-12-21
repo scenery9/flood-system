@@ -1,16 +1,6 @@
-"""Relief centres and resource points: places/*.csv -> Supabase.
+"""Syncs places/*.csv to Supabase by code. Occupancy, open/closed and staff-added places are never touched.
 
-    python -m jps_logger.places check    (reads the files only; no keys needed)
-    python -m jps_logger.places upload   (needs SUPABASE_URL and SUPABASE_SECRET_KEY)
-
-One row per place. To add a place, add a row; to remove one, delete its row; to
-change one, edit its row. "upload" then makes Supabase match the files:
-  * rows are matched by "code" (keep a place's code the same when editing it);
-  * a code no longer in the file is removed from Supabase, except when staff
-    still have people recorded there (that is reported, nothing else changes);
-  * occupancy and open/closed are never touched (staff set those);
-  * places added by staff in the app (no code) are never touched.
-GitHub Actions runs "upload" whenever places/ changes (.github/workflows/places.yml).
+    python -m jps_logger.places check | upload
 """
 import argparse
 import csv
@@ -25,7 +15,7 @@ DISTRICTS = {
                  "KUALA SELANGOR", "PETALING", "SABAK BERNAM", "SEPANG"},
     "Melaka": {"ALOR GAJAH", "JASIN", "MELAKA TENGAH"},
 }
-# Rough box around each state: a position outside it is a typo (or a geocoder's guess).
+# A position outside the state box is a typo
 BOXES = {"Selangor": (2.55, 3.95, 100.75, 102.0), "Melaka": (1.95, 2.65, 101.95, 102.65)}
 YES, NO = {"yes", "y", "true", "1"}, {"no", "n", "false", "0", ""}
 CENTRE_COLS = ["code", "name", "state", "district", "lat", "lon", "capacity", "capacity_is_estimate",
@@ -34,8 +24,7 @@ POINT_COLS = ["code", "name", "state", "district", "lat", "lon", "notes"]
 
 
 class PlacesError(ValueError):
-    """Every problem found in the files, one per line."""
-
+    pass
 
 def _read(path, columns):
     with open(path, newline="", encoding="utf-8-sig") as f:
@@ -89,7 +78,6 @@ def _yes(where, column, value, problems):
 
 
 def load(folder=PLACES_DIR):
-    """Checked rows: (resource points, centres). Raises PlacesError listing every problem."""
     folder = Path(folder)
     problems, points, centres = [], [], []
     point_rows = _read(folder / "resource_points.csv", POINT_COLS)
@@ -122,7 +110,6 @@ def load(folder=PLACES_DIR):
 
 
 def upload(store, points, centres, out=print):
-    """Makes Supabase match the files. Returns the number of problems (0 = all done)."""
     store.insert("resource_points", points, ["code"], update_existing=True)
     ids = {r["code"]: r["id"] for r in store.select("resource_points", [("select", "id,code"), ("code", "not.is.null")])}
     rows = []

@@ -1,7 +1,6 @@
 import '../models/forecast.dart';
 import '../models/risk_level.dart';
 
-/// How likely, in words, from the flood chance (0-1).
 enum ChanceBand {
   low, // under 10%
   moderate, // 10-30%
@@ -18,34 +17,33 @@ enum ChanceBand {
 
 /// What a group of model inputs says, as one plain reason.
 enum FloodReasonKind {
-  /// Rain without a break for [FloodReason.hours] hours, [FloodReason.mm] in the last
-  /// [FloodReason.windowHours] hours ([FloodReason.intensity]: rate over that window).
+  /// Unbroken rain for [FloodReason.hours] hours, [FloodReason.mm] over [FloodReason.windowHours]
   continuousRain,
 
-  /// Rain in the last 24 hours: [FloodReason.mm], on [FloodReason.hours] separate wet hours.
   recentRain,
 
-  /// Rain over the last 3 days ([FloodReason.mm]): the ground is already wet (or dry).
   wetGround,
 
-  /// The river is [FloodReason.fraction] of the way from Normal to [FloodReason.level].
   riverHeight,
 
-  /// The river changed by [FloodReason.metres] in the last 3 hours (+ rising, - falling).
   riverTrend,
 
-  /// Upstream: river change [FloodReason.metres] in 3 hours, rain [FloodReason.mm] in 6 hours.
   upstream,
 
-  /// Forecast: [FloodReason.mm] in the next 24 h, [FloodReason.percent] of weather models
-  /// expect rain; [FloodReason.next3hMm] in the next 3 hours.
+  /// [FloodReason.percent] is the share of weather models expecting rain
   forecastRain,
 
-  /// A MET Malaysia warning is in force: level [FloodReason.metLevel] (1 Waspada, 2 Buruk, 3 Bahaya).
+  /// 1 Waspada, 2 Buruk, 3 Bahaya
   metWarning,
+
+  /// Rain at gauges within 15 km, [FloodReason.mm] the wettest gauge's last hour
+  nearbyRain,
+
+  /// How fast this river rises after heavy rain, [FloodReason.fraction] of the way to Danger in 3 hours
+  riverResponse,
 }
 
-/// One reason for (or against) a flood. [weight] is the summed model impact in log-odds.
+/// [weight] is the summed model impact in log-odds.
 class FloodReason {
   const FloodReason(this.kind,
       {required this.supports,
@@ -59,10 +57,10 @@ class FloodReason {
       this.metres,
       this.percent,
       this.next3hMm,
-      this.metLevel});
+      this.metLevel,
+      this.tidal = false});
   final FloodReasonKind kind;
 
-  /// True when it raises the chance.
   final bool supports;
   final double weight;
   final int? hours;
@@ -75,44 +73,46 @@ class FloodReason {
   final double? percent;
   final double? next3hMm;
   final int? metLevel;
+
+  /// The river follows the tide, so a fall here usually comes before a rise
+  final bool tidal;
 }
 
-/// The flood chance with its band and its strongest reasons for and against.
 class FloodExplanation {
   const FloodExplanation(
-      {required this.chance, required this.supporting, required this.against, this.band});
+      {required this.chance, required this.supporting, required this.against, this.band, this.otherWeight = 0});
   final FloodChance chance;
 
-  /// Null when the river is already at the headline level or the chance is not known.
+  /// Log-odds from every input not in [supporting] or [against]
+  final double otherWeight;
+
   final ChanceBand? band;
 
-  /// Strongest first; at most [FloodExplainer.maxSupporting].
   final List<FloodReason> supporting;
 
-  /// At most [FloodExplainer.maxAgainst].
   final List<FloodReason> against;
 }
 
-/// Groups the chance model's inputs (TreeSHAP, log-odds) into a few plain reasons, so the
-/// app can say "Rain without a break for 7 hours (48 mm)" instead of listing 20 numbers.
-/// Each group's weight is the sum of its inputs' impacts, so the reasons still come from
-/// the model: a group is "for" when the model's inputs in it raised the chance.
+/// Groups TreeSHAP inputs into a few plain reasons. A group's weight is the sum of its inputs' impacts.
 class FloodExplainer {
   static const maxSupporting = 3;
   static const maxAgainst = 1;
 
-  /// Impacts smaller than this (log-odds) are not worth a sentence.
   static const minWeight = 0.05;
 
-  /// Rain without a break for at least this many hours counts as "continuous".
   static const continuousHours = 3;
+
+  /// Same tide strength cut-off as the model (TIDAL_MIN in ml/flood_ml/features.py)
+  static const tidalMin = 0.3;
 
   static const _groups = <FloodReasonKind, List<String>>{
     FloodReasonKind.recentRain: [
       'rain_sum_1h', 'rain_sum_3h', 'rain_sum_6h', 'rain_sum_24h', 'wet_hours_24h', 'consecutive_wet_hours'
     ],
     FloodReasonKind.wetGround: ['rain_sum_72h', 'api_7d', 'wet_days_3d'],
-    FloodReasonKind.riverHeight: ['fill_to_target', 'level_above_normal'],
+    FloodReasonKind.riverHeight: ['fill_to_target', 'gap_to_target_m', 'level_above_normal'],
+    FloodReasonKind.nearbyRain: ['near_rain_mean_3h', 'near_rain_max_1h', 'near_rain_max_3h'],
+    FloodReasonKind.riverResponse: ['rain_response', 'flashiness'],
     FloodReasonKind.riverTrend: [
       'level_change_1h', 'level_change_2h', 'level_change_3h', 'same_time_12h_ago', 'same_time_25h_ago'
     ],
@@ -121,7 +121,7 @@ class FloodExplainer {
   static FloodReasonKind? _groupOf(String feature) {
     if (feature.startsWith('up_')) return FloodReasonKind.upstream;
     if (feature.startsWith('fc_') || feature.startsWith('met_')) return FloodReasonKind.forecastRain;
-    if (feature.startsWith('level_change_')) return FloodReasonKind.riverTrend; // 1-3 h and 6-36 h
+    if (feature.startsWith('level_change_')) return FloodReasonKind.riverTrend;
     for (final e in _groups.entries) {
       if (e.value.contains(feature)) return e.key;
     }
@@ -143,11 +143,15 @@ class FloodExplainer {
     final up = reasons.where((r) => r.supports).toList()..sort((a, b) => b.weight.compareTo(a.weight));
     final down = reasons.where((r) => !r.supports).toList()..sort((a, b) => a.weight.compareTo(b.weight));
     final p = fc.chance;
+    final supporting = up.take(maxSupporting).toList(), against = down.take(maxAgainst).toList();
+    final total = fc.factors.fold(0.0, (a, f) => a + f.impactM);
+    final shown = [...supporting, ...against].fold(0.0, (a, r) => a + r.weight);
     return FloodExplanation(
       chance: fc,
       band: fc.already || p == null ? null : ChanceBand.fromChance(p),
-      supporting: up.take(maxSupporting).toList(),
-      against: down.take(maxAgainst).toList(),
+      supporting: supporting,
+      against: against,
+      otherWeight: total - shown,
     );
   }
 
@@ -157,7 +161,7 @@ class FloodExplainer {
       case FloodReasonKind.recentRain:
         final run = (v['consecutive_wet_hours'] ?? 0).round();
         if (s && run >= continuousHours) {
-          // the rain window that best covers the run (its total is exact for runs of 3 or 6 h)
+        // The window that best covers the run
           final window = run <= 3 ? 3 : (run <= 6 ? 6 : 24);
           final mm = v['rain_sum_${window}h'];
           return FloodReason(FloodReasonKind.continuousRain,
@@ -175,7 +179,11 @@ class FloodExplainer {
       case FloodReasonKind.riverHeight:
         return FloodReason(kind, supports: s, weight: w, fraction: v['fill_to_target'], level: level);
       case FloodReasonKind.riverTrend:
-        return FloodReason(kind, supports: s, weight: w, metres: v['level_change_3h'] ?? v['level_change_1h']);
+        return FloodReason(kind,
+            supports: s,
+            weight: w,
+            metres: v['level_change_3h'] ?? v['level_change_1h'],
+            tidal: (v['tide_strength'] ?? 0) >= tidalMin);
       case FloodReasonKind.upstream:
         return FloodReason(kind,
             supports: s, weight: w, metres: v['up_level_change_3h'], mm: v['up_rain_sum_6h']);
@@ -189,6 +197,11 @@ class FloodExplainer {
             percent: v['fc_rain_prob_day1'],
             next3hMm: v['fc_rain_next_3h'],
             metLevel: met);
+      case FloodReasonKind.nearbyRain:
+        return FloodReason(kind, supports: s, weight: w, mm: v['near_rain_max_1h'], next3hMm: v['near_rain_max_3h']);
+      case FloodReasonKind.riverResponse:
+        return FloodReason(kind, supports: s, weight: w, fraction: v['rain_response'] ?? v['flashiness'],
+            hours: v['rain_response'] == null ? 1 : 3);
       case FloodReasonKind.continuousRain:
         return FloodReason(kind, supports: s, weight: w);
     }

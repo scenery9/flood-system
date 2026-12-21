@@ -1,5 +1,4 @@
-"""Weather-forecast inputs (Open-Meteo, MET Malaysia), the choice of input set,
-the monotone rule and the rain outlook in forecast.json."""
+"""Weather inputs, input-set choice, monotone rule and rain outlook."""
 import math
 
 import numpy as np

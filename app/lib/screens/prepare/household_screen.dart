@@ -7,7 +7,6 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'household_setup_screen.dart';
 
-/// "My household": the saved details, behind the fingerprint / PIN lock.
 class HouseholdScreen extends StatelessWidget {
   const HouseholdScreen({super.key});
 
@@ -91,7 +90,7 @@ class _Item extends StatelessWidget {
         child: Row(children: [
           Expanded(child: Text(label, style: context.text.bodyLarge)),
           const SizedBox(width: 12),
-          // Long answers wrap instead of running off the screen (large text sizes).
+          // Long answers wrap at large text
           Flexible(
             child: Text(value,
                 textAlign: TextAlign.end,

@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
@@ -9,31 +11,31 @@ class PillNavItem {
   final IconData selectedIcon;
 }
 
-/// Floating pill menu with a sliding highlight. Always visible: it does not
-/// hide on scroll or when idle. Each tab is at least 52 x 52.
+/// Always visible. Each tab is at least 52 x 52.
 class PillNav extends StatelessWidget {
-  const PillNav({super.key, required this.items, required this.index, required this.onTap});
+  const PillNav({super.key, required this.items, required this.index, required this.onTap, this.glass = false});
   final List<PillNavItem> items;
   final int index;
   final ValueChanged<int> onTap;
+
+  /// Frosted see-through look. Off gives the solid white capsule.
+  final bool glass;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final reduceMotion = MediaQuery.of(context).disableAnimations;
-    // Labels may grow with the text size setting, but not past 1.3x, so 4 tabs still fit.
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.3,
-      child: Container(
+    // Phone's high contrast setting keeps it solid so labels stay readable
+    final frosted = glass && !MediaQuery.highContrastOf(context);
+    final radius = BorderRadius.circular(36);
+    final bar = Container(
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: BorderRadius.circular(36),
-          border: c.cardBorder == null ? null : Border.all(color: c.cardBorder!, width: 1.5),
-          boxShadow: const [
-            BoxShadow(color: Color(0x1A111418), blurRadius: 24, offset: Offset(0, 6)),
-            BoxShadow(color: Color(0x14111418), blurRadius: 3, offset: Offset(0, 1)),
-          ],
+          color: frosted ? c.surface.withValues(alpha: 0.72) : c.surface,
+          borderRadius: radius,
+          border: c.cardBorder != null
+              ? Border.all(color: c.cardBorder!, width: 1.5)
+              : (frosted ? Border.all(color: c.surface.withValues(alpha: 0.6), width: 1.5) : null),
         ),
         child: LayoutBuilder(builder: (context, box) {
           final w = box.maxWidth / items.length;
@@ -94,6 +96,29 @@ class PillNav extends StatelessWidget {
             ],
           );
         }),
+    );
+    // Text scaling capped at 1.3x so 4 tabs still fit
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: frosted
+              ? const [
+                  BoxShadow(color: Color(0x14111418), blurRadius: 24, offset: Offset(0, 6)),
+                  BoxShadow(color: Color(0x0F111418), blurRadius: 3, offset: Offset(0, 1)),
+                ]
+              : const [
+                  BoxShadow(color: Color(0x1A111418), blurRadius: 24, offset: Offset(0, 6)),
+                  BoxShadow(color: Color(0x14111418), blurRadius: 3, offset: Offset(0, 1)),
+                ],
+        ),
+        child: frosted
+            ? ClipRRect(
+                borderRadius: radius,
+                child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20), child: bar),
+              )
+            : bar,
       ),
     );
   }

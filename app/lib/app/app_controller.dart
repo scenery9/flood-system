@@ -8,8 +8,7 @@ import '../security/phone_lock.dart';
 import 'platform.dart';
 import 'zh.dart';
 
-/// Everything the app needs from outside. main.dart passes the real phone
-/// versions; tests pass in-memory ones.
+/// Real phone versions from main.dart, in-memory ones in tests.
 class AppDeps {
   AppDeps({
     required this.repository,
@@ -41,7 +40,10 @@ class AppDeps {
     this.floodHistory,
     this.rainOutlook,
     this.rainHistory,
+    this.readingHistory,
     this.floodEvents,
+    this.family,
+    this.inviteTapToJoin = false,
   })  : heights = heights ?? HeightAlertStore(InMemorySettingsStore()),
         flagsStore = flagsStore ?? InMemorySettingsStore(),
         routeStore = routeStore ?? InMemorySettingsStore(),
@@ -56,13 +58,13 @@ class AppDeps {
   final Table<EvacuationPoint> centres;
   final ForecastSource forecastSource;
 
-  /// 3-day rain outlook per station (Open-Meteo + MET Malaysia); null: none.
   final RainOutlookSource? rainOutlook;
 
-  /// Past rain per hour at a gauge (Supabase jps_rainfall); null: not checked.
   final RainHistorySource? rainHistory;
 
-  /// Floods JKR reported, ongoing and settled (Supabase jkr_flood_event); null: not set up.
+  /// Null without Supabase, so reason pages skip the past-readings chart
+  final ReadingHistorySource? readingHistory;
+
   final FloodEventSource? floodEvents;
   final HouseholdLockService lock;
   final PhoneLockChecker phone;
@@ -71,64 +73,56 @@ class AppDeps {
   final Speaker speaker;
   final SettingsStore voiceStore;
 
-  /// Null when no openrouteservice key is set: routes then open in Google Maps.
+  /// Null without a key, so routes open in Google Maps
   final RouteProvider? routes;
 
-  /// False in tests so no map tiles are downloaded.
+  /// False in tests so no map tiles are downloaded
   final bool showMapTiles;
 
-  /// Push alerts on the server. Null when Supabase is not set up.
   final PushAlertService? push;
 
-  /// The phone's push token and permission. Null when Firebase is not set up.
   final PushTokens? pushTokens;
 
-  /// River heights the user wants an alert at, kept on the phone.
   final HeightAlertStore heights;
 
-  /// True when station data comes from the live JPS logger (Supabase),
-  /// false for the built-in sample data.
+  /// False for the built-in sample data
   final bool liveData;
 
-  /// One-off things the app remembers (e.g. that it asked about notifications).
   final SettingsStore flagsStore;
 
-  /// Road routes kept on the phone for use without internet.
   final SettingsStore routeStore;
 
-  /// Reports and headcount kept on the phone when [reports] is null.
   final SettingsStore reportsStore;
 
-  /// Where flood reports and headcounts go (Supabase). Null: kept on the
-  /// phone only, and the app says staff will not see them.
+  /// Null keeps them on the phone, and the app says staff will not see them
   final PublicReportsBackend? reports;
 
-  /// The phone's contact picker. Null when not available (tests, web).
   final ContactPicker? contacts;
 
-  /// Reload station data this often while the app is open. Null in tests,
-  /// so no timer is left running.
+  /// Null in tests, so no timer is left running
   final Duration? refreshEvery;
 
-  /// Reads flood_history.json (past JPS readings, counted). Null: no flood chance shown.
   final Future<String> Function()? floodHistory;
+
+  /// Null without Supabase, and the Family page says so
+  final FamilyService? family;
+
+  /// True once web_invite/ is on GitHub Pages. Until then the invite says to paste the link.
+  final bool inviteTapToJoin;
 }
 
-/// Where phone notifications stand, for the "Notify me from" page.
 enum PushStatus {
-  /// This build has no Supabase or Firebase settings.
   notSetUp,
 
-  /// The phone has not been asked yet (Android 13+, iPhone).
+  /// Android 13+ and iPhone ask first
   needsPermission,
 
-  /// The user said no; only the phone's settings can change it.
+  /// Only the phone's settings can change it
   blocked,
 
-  /// Registered: alerts arrive even when the app is closed.
   on,
 
-  /// Could not reach the server; tried again on the next refresh.
+  /// Retried on the next refresh
   failed,
 }
 
@@ -140,15 +134,13 @@ enum RouteError {
   notSetUp,
   failed,
 
-  /// The centre's position has not been checked yet, so no route is given.
   unchecked,
 
-  /// The centre is over [maxRouteKm] away in a straight line; the route
-  /// server refuses those (supabase/functions/_shared/route.ts).
+  /// The route server refuses centres over [maxRouteKm] away
   tooFar,
 }
 
-/// Same limit as the route server. Further centres get no in-app route.
+/// Same limit as the route server.
 const maxRouteKm = 150.0;
 
 class RouteOutcome {
@@ -156,18 +148,14 @@ class RouteOutcome {
   final RoutePlan? plan;
   final RouteError? error;
 
-  /// When [plan] was fetched.
   final DateTime? savedAt;
 
-  /// True when the live route failed and [plan] is the copy kept on the
-  /// phone ([error] then says why the live one failed).
+  /// Live route failed, so [plan] is the saved copy and [error] says why
   final bool fromSaved;
 }
 
-/// Tabs of the bottom menu.
 enum AppTab { home, prepare, centres, more }
 
-/// App state shared by every screen. Screens read it through [AppScope].
 class AppController extends ChangeNotifier {
   AppController(this.deps)
       : monitoring = MonitoringService(repository: deps.repository),
@@ -204,7 +192,6 @@ class AppController extends ChangeNotifier {
   late final PublicReportsService reports;
   final LocationConsentService locationConsent;
 
-  // ---------- state ----------
   bool loading = true;
   String? loadError;
   AppSettings settings = const AppSettings();
@@ -224,34 +211,31 @@ class AppController extends ChangeNotifier {
   bool slowSpeech = false;
   PushStatus pushStatus = PushStatus.notSetUp;
 
-  /// River-height alerts by station id.
   Map<String, double> heights = const {};
 
-  /// The river station nearest the user (only from the phone's real location).
+  /// Only from the phone's real location
   StationStatus? nearest;
 
-  /// The user's location choices (automatic, "don't ask again", blocked).
   LocationChoice locationChoice = const LocationChoice();
 
-  /// Show FloodReady's "Use your location?" screen (first launches only).
   bool askLocationNow = false;
 
-  /// This phone's "We're coming" headcount, if one was sent.
   MyHeadcount? headcount;
 
-  /// Road routes kept on the phone, by centre id.
   final Map<String, SavedRoute> savedRoutes = {};
   DateTime? _lastRefresh;
   Timer? _timer;
 
-  /// Id of the text being read aloud now (null when silent).
   String? speakingId;
 
   GeoPoint get userLocation => location!.point;
   LocationIssue? get locationIssue => location?.issue;
+
+  /// Real phone position, as opposed to a chosen place or a stand-in
+  bool get usingGps => location?.isGps ?? false;
+  bool get usingChosenPlace => location?.chosen ?? false;
   AppLanguage get language => settings.language;
 
-  /// True on first launch until the household form is saved or skipped.
   bool get needsSetup => !loading && profile == null && !setupSkipped;
 
   Future<void> init() async {
@@ -272,14 +256,15 @@ class AppController extends ChangeNotifier {
       await _loadData();
       await refreshHouseholdVisibility(notify: false);
       loadError = null;
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('load failed: $e\n$st');
       loadError = 'Could not load data. Pull down to try again.';
     }
     loading = false;
     notifyListeners();
     unawaited(_loadHeadcount());
-    // Alerts are on by default: the first time the app opens it asks for
-    // notification permission once (the "Notify me from" page can ask again).
+    unawaited(loadFamily());
+      // Alerts are on by default, so the first launch asks for notification permission once
     final flags = await deps.flagsStore.load();
     final askNow = flags['pushAsked'] != 'true' && deps.push != null && deps.pushTokens != null;
     if (askNow) await deps.flagsStore.save({...flags, 'pushAsked': 'true'});
@@ -295,7 +280,8 @@ class AppController extends ChangeNotifier {
       await _locate(ask: askLocation);
       await _loadData();
       loadError = null;
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('refresh failed: $e\n$st');
       loadError = 'Could not load data. Pull down to try again.';
     }
     notifyListeners();
@@ -308,20 +294,20 @@ class AppController extends ChangeNotifier {
     statuses = await monitoring.loadStatuses(userLocation: userLocation);
     forecast = await forecastService.load(statuses);
     floodHistory ??= await _loadFloodHistory(deps.floodHistory);
-    centres = await evacuation.nearest(userLocation, limit: 20, includeUnavailable: true);
-    // Distances from the sample point would be wrong, so no "nearest" then.
+    await _loadCentres();
+      // Distances from the sample point would be wrong
     nearest = locationIssue == null ? nearestStation(statuses, riverOnly: true) : null;
-    areasArranged = (await deps.flagsStore.load())[_arrangedFlag] == 'true';
+    final flags = await deps.flagsStore.load();
+    areasArranged = flags[_arrangedFlag] == 'true';
     _orderAreas();
+    await _saveAlertPrefs(AlertListPrefs.fromFlags(flags));
     final n = homeData!.areaCards.length;
     if (areaIndex >= n) areaIndex = n == 0 ? 0 : n - 1;
     await _checkDangerRain();
     _lastRefresh = DateTime.now();
   }
 
-  /// At Danger: a long rain spell at the area's rain gauge with more rain on
-  /// the way. Then the checklist says to leave now instead of waiting 30
-  /// minutes. Null otherwise, or when the rain history cannot be read.
+  /// At Danger, a long rain spell with more rain coming means leave now instead of waiting 30 minutes
   RainSpell? dangerRain;
 
   Future<void> _checkDangerRain() async {
@@ -334,11 +320,10 @@ class AppController extends ChangeNotifier {
     try {
       dangerRain = detectRainSpell(await source.hourly(gauge), DateTime.now().toUtc());
     } catch (_) {
-      dangerRain = null; // no internet: the 30-minute rule still stands
+      dangerRain = null; // offline, so the 30-minute rule stands
     }
   }
 
-  // ---------- navigation ----------
   void selectTab(AppTab t) {
     if (tab == t) return;
     tab = t;
@@ -352,24 +337,23 @@ class AppController extends ChangeNotifier {
     if (next == areaIndex) return;
     areaIndex = next;
     notifyListeners();
-    _checkDangerRain().then((_) => notifyListeners());
+    final before = dangerRain;
+    _checkDangerRain().then((_) {
+      if (dangerRain != before) notifyListeners();
+    });
   }
 
-  // ---------- areas ----------
   static const _arrangedFlag = 'areasArranged';
 
-  /// True once the user has put the saved areas in their own order (Saved
-  /// areas screen). Until then the area nearest the phone comes first.
+  /// Until the user arranges them, the area nearest the phone comes first
   bool areasArranged = false;
 
-  /// Nearest saved area first (by its distance from the phone), unless the
-  /// user arranged them or the location is unknown: then the saved order.
   void _orderAreas() {
     final cards = homeData?.areaCards;
     if (cards == null || areasArranged || locationIssue != null) return;
     final saved = [for (final c in cards) c.station.id];
     double key(StationStatus s) => s.distanceKm ?? double.infinity;
-    // Stable: equal distances keep the saved order.
+      // Stable, so equal distances keep the saved order
     final sorted = [...cards]..sort((a, b) {
         final d = key(a).compareTo(key(b));
         return d != 0 ? d : saved.indexOf(a.station.id).compareTo(saved.indexOf(b.station.id));
@@ -379,12 +363,8 @@ class AppController extends ChangeNotifier {
       ..addAll(sorted);
   }
 
-  /// Moves saved area [i] up (delta -1) or down (+1).
   Future<void> moveArea(int i, int delta) => reorderArea(i, i + delta);
 
-  /// Moves the saved area at [i] so it ends up at position [j] (drag and
-  /// drop on the Saved areas screen). The new order is kept (Home shows the
-  /// first one first) until [sortAreasByNearest].
   Future<void> reorderArea(int i, int j) async {
     final cards = homeData?.areaCards;
     if (cards == null || i == j) return;
@@ -398,7 +378,6 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Back to "nearest area first".
   Future<void> sortAreasByNearest() async {
     await _setArranged(false);
     _orderAreas();
@@ -415,8 +394,7 @@ class AppController extends ChangeNotifier {
   List<StationStatus> get areas => homeData?.areaCards ?? const [];
   StationStatus? get currentArea => areas.isEmpty ? null : areas[areaIndex];
 
-  /// Level used for the checklist: the area's level, or Alert when the
-  /// level is unknown or old (stay on the safe side, like GuidanceService).
+  /// Alert when unknown or old, to stay on the safe side
   RiskLevel get checklistLevel {
     final a = currentArea;
     if (a == null) return RiskLevel.normal;
@@ -424,24 +402,17 @@ class AppController extends ChangeNotifier {
     return r.isActionable ? r.level! : RiskLevel.alert;
   }
 
-  /// River to show with [s]: its own gauge, or the nearest river gauge within
-  /// 10 km with a recent reading (a rain gauge has no river level of its own).
+  /// Own gauge, or the nearest recent river gauge within 10 km
   RiverSource? riverFor(StationStatus s) => riverSourceFor(s, statuses.isEmpty ? [s] : statuses);
 
-  /// The station whose river level and risk stand for [s] on Home: the
-  /// borrowed river gauge when there is one, otherwise [s] itself.
   StationStatus riverStatusFor(StationStatus s) => riverFor(s)?.gauge ?? s;
 
-  /// Rain to show with [s]: its own gauge, or the nearest gauge within 10 km
-  /// with a reading under 3 hours old. Null: no rain data now.
   RainSource? rainFor(StationStatus s) => rainSourceFor(s, statuses, now: DateTime.now());
 
-  /// For the Home AI forecast card and its "Why" page only. With live data
-  /// this may be the labelled practice forecast (see PracticeForecastSource).
+  /// Home card and Why page only. May be the labelled practice forecast.
   StationForecast? cardForecastFor(String stationId) => forecast?.forecasts[stationId];
 
-  /// Past JPS readings, counted (ml/flood_ml/history_chance.py): how often each river
-  /// reached Danger within 24 hours. Shipped with the app; null if it cannot be read.
+  /// Counted past readings from history_chance.py, shipped with the app
   FloodHistoryTable? floodHistory;
 
   static Future<FloodHistoryTable?> _loadFloodHistory(Future<String> Function()? read) async {
@@ -449,16 +420,25 @@ class AppController extends ChangeNotifier {
     try {
       return FloodHistoryTable.fromJson(await read());
     } catch (_) {
-      return null; // the chance is simply not shown
+      return null;
     }
   }
 
-  /// "Chance of flooding near you" for a saved area or the station nearest the user:
-  /// the most likely river within 10 km to reach Danger in 24 hours, from past readings.
-  /// The 3-hour change comes from a real (not practice) forecast when there is one.
-  AreaFloodChance? areaChanceFor(StationStatus s) {
-    final t = floodHistory;
-    if (t == null) return null;
+  /// 24-hour history chance is hidden for now. Set true to bring it back.
+  static const bool show24hChance = false;
+
+  /// AI 3-hour Danger chance (real forecasts only), else the 24-hour history chance. [model] false uses history only.
+  AreaFloodChance? areaChanceFor(StationStatus s, {bool model = true}) {
+    final t = show24hChance ? floodHistory : null;
+    RiverDangerChance? modelChance(StationStatus g) {
+      final fc = forecastFor(g.station.id)?.floodChance3h;
+      if (fc == null || fc.headlineLevel != RiskLevel.danger) return null;
+      if (fc.already) return RiverDangerChance(gauge: g, atDanger: true, hoursAhead: fc.horizonHours, fromModel: true);
+      final p = fc.chance;
+      return p == null ? null : RiverDangerChance(gauge: g, chance: p, hoursAhead: fc.horizonHours, fromModel: true);
+    }
+
+    if (t == null && !model) return null;
     final rain = rainFor(s);
     double? change3h(String id) {
       for (final f in forecastFor(id)?.factors ?? const <ForecastFactor>[]) {
@@ -468,15 +448,13 @@ class AppController extends ChangeNotifier {
     }
 
     return areaFloodChance(s, statuses.isEmpty ? [s] : statuses, t,
-        heavyRainNow: rain != null && rain.intensity.index >= RainIntensity.heavy.index, change3hM: change3h);
+        heavyRainNow: rain != null && rain.intensity.index >= RainIntensity.heavy.index, change3hM: change3h,
+        modelChance: model ? modelChance : null);
   }
 
-  /// River level joined with the 3-day rain outlook (null: no outlook loaded).
   JointAssessment? jointFor(String stationId) => homeData?.joint[stationId];
 
-  /// Everywhere else (alerts, lists, map, station page). With live data a
-  /// practice forecast is left out: made-up numbers must not look like a
-  /// prediction for a real river outside the clearly labelled card.
+  /// With live data the practice forecast is left out, so made-up numbers never look real
   StationForecast? forecastFor(String stationId) {
     final f = cardForecastFor(stationId);
     return f != null && f.isPracticeData && deps.liveData ? null : f;
@@ -488,17 +466,55 @@ class AppController extends ChangeNotifier {
     return {for (final e in all.entries) if (!e.value.isPracticeData) e.key: e.value};
   }
 
-  /// Saved areas, the nearest station and stations within 10 km, at the
-  /// "Notify me from" level or above (no setup needed).
   ActiveAlerts get alerts => activeAlerts(
         statuses: statuses,
-        // A saved rain gauge is watched through the river gauge shown with it.
+        // A saved rain gauge is watched through its river gauge
         savedIds: {for (final a in areas) ...{a.station.id, riverStatusFor(a).station.id}},
         nearestId: nearest?.station.id,
         forecasts: _trustedForecasts,
         minLevel: settings.notificationThreshold,
         nearbyKm: locationIssue == null ? 10.0 : -1.0,
+        heights: heights,
       );
+
+  /// The user's order and removed alerts for the Alerts page
+  AlertListPrefs alertPrefs = const AlertListPrefs();
+
+  /// "Now" alerts in the user's order, without removed ones
+  List<ActiveAlert> get alertsNow => arrangeAlerts(alerts.now, alertPrefs);
+
+  /// Removed alerts that are still at the level they were removed at
+  int get removedAlerts => alerts.now.where(alertPrefs.hides).length;
+
+  Future<void> _saveAlertPrefs(AlertListPrefs next) async {
+    next = next.prune(alerts.now);
+    final flags = await deps.flagsStore.load();
+    if (!AlertListPrefs.fromFlags(flags).sameAs(next)) await deps.flagsStore.save({...flags, ...next.toFlags()});
+    alertPrefs = next;
+  }
+
+  /// Hides it on the Alerts page until it gets worse. Phone notifications are not changed.
+  Future<void> removeAlert(ActiveAlert a) async {
+    await _saveAlertPrefs(AlertListPrefs(order: alertPrefs.order, hidden: {...alertPrefs.hidden, a.status.station.id: a.level}));
+    notifyListeners();
+  }
+
+  /// [ids] is the full list in its new order
+  Future<void> reorderAlerts(List<String> ids) async {
+    await _saveAlertPrefs(AlertListPrefs(order: ids, hidden: alertPrefs.hidden));
+    notifyListeners();
+  }
+
+  /// Undo for [removeAlert]
+  Future<void> unhideAlert(String stationId) async {
+    await _saveAlertPrefs(AlertListPrefs(order: alertPrefs.order, hidden: {...alertPrefs.hidden}..remove(stationId)));
+    notifyListeners();
+  }
+
+  Future<void> restoreAlerts() async {
+    await _saveAlertPrefs(AlertListPrefs(order: alertPrefs.order));
+    notifyListeners();
+  }
 
   bool isSaved(String stationId) => areas.any((a) => a.station.id == stationId);
 
@@ -511,7 +527,7 @@ class AppController extends ChangeNotifier {
 
   Future<bool> isFollowed(String id) => followed.isFollowed(id);
 
-  /// Returns null when it worked.
+  /// Null when it worked
   Future<FollowError?> follow(String id) async {
     try {
       await followed.follow(id);
@@ -531,7 +547,6 @@ class AppController extends ChangeNotifier {
     unawaited(syncPush());
   }
 
-  // ---------- settings ----------
   Future<void> updateSettings(AppSettings s) async {
     final before = settings;
     settings = await settingsService.save(s);
@@ -541,13 +556,9 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  // ---------- push alerts ----------
   Future<void> _pushQueue = Future.value();
 
-  /// Sends this phone's alert rules to the server: every saved area at the
-  /// "Notify me from" level, plus the river heights. [ask] shows the phone's
-  /// permission prompt (only when the user taps the button). Runs one at a
-  /// time; failures only change [pushStatus].
+  /// One sync at a time. [ask] shows the permission prompt. Failures only change [pushStatus].
   Future<void> syncPush({bool ask = false}) =>
       _pushQueue = _pushQueue.then((_) => _syncPush(ask)).catchError((Object _) {});
 
@@ -587,7 +598,6 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// "Alert me when the river reaches ... m" for one station.
   Future<HeightError?> setHeightAlert(String stationId, double levelM) async {
     try {
       heights = await deps.heights.set(stationId, levelM);
@@ -601,7 +611,6 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
-  /// "Alert me at Warning (3.60 m)": the station's own height for [level].
   Future<HeightError?> setLevelAlert(String stationId, RiskLevel level) async {
     final t = statusOf(stationId)?.station.thresholds;
     for (final c in levelChoicesFor(t)) {
@@ -623,7 +632,6 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---------- household ----------
   Future<void> saveProfile(HouseholdProfile p) async {
     profile = await household.saveProfile(p);
     setupSkipped = false;
@@ -638,11 +646,18 @@ class AppController extends ChangeNotifier {
 
   List<PrepItem> checklist(RiskLevel level) => preparedness.checklist(level, profile, language: language);
 
-  /// Safety advice for [level] (not ticked, not counted).
   List<PrepItem> advice(RiskLevel level) => preparedness.advice(level, profile, language: language);
 
   Future<void> setDone(String id, bool value) async {
     done = await household.setDone(id, value);
+    notifyListeners();
+  }
+
+  /// Undo for [resetLevel]: ticks [ids] again
+  Future<void> restoreDone(Set<String> ids) async {
+    for (final id in ids.difference(done)) {
+      done = await household.setDone(id, true);
+    }
     notifyListeners();
   }
 
@@ -651,8 +666,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Household details are shown on Prepare only when the lock allows it
-  /// without asking (lock off, or already unlocked this session).
+  /// Shown on Prepare only when the lock allows it without asking
   Future<void> refreshHouseholdVisibility({bool notify = true}) async {
     try {
       householdVisible = await deps.lock.nextStep(await deps.phone.status()) == LockStep.open;
@@ -662,7 +676,7 @@ class AppController extends ChangeNotifier {
     if (notify) notifyListeners();
   }
 
-  /// Nearest centre that is open, has space and whose position was checked.
+  /// Open, with space and a checked position
   NearbyEvacuation? get nearestAvailable {
     for (final c in centres) {
       if (c.point.isAvailable && c.point.locationChecked) return c;
@@ -670,20 +684,36 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
-  /// Google Maps directions. A centre whose position was not checked is
-  /// searched by its name instead, so a wrong pin never sends anyone astray.
+  /// Chosen number, else family members at home, else household profile, else 1
+  int? partyChosen;
+  int get partySize => partyChosen ?? family?.atHome.length ?? profile?.people ?? 1;
+
+  void setPartySize(int n) {
+    partyChosen = n.clamp(1, PublicReportsService.maxPeople);
+    notifyListeners();
+  }
+
+  ({NearbyEvacuation? best, NearbyEvacuation? safer, List<NearbyEvacuation> others}) recommendFor(int people) =>
+      EvacuationService.recommend(centres,
+          people: people, hazard: (p) => EvacuationService.riverHazard(p.location, statuses));
+
+  ({NearbyEvacuation? best, NearbyEvacuation? safer, List<NearbyEvacuation> others}) get recommendation =>
+      recommendFor(partySize);
+
+  List<(NearbyEvacuation, CentrePick)> get centreShortlist => EvacuationService.shortlist(centres,
+      people: partySize, hazard: (p) => EvacuationService.riverHazard(p.location, statuses));
+
+  List<NearbyEvacuation> get centresInReach => [for (final c in centres) if (c.distanceKm <= EvacuationService.farKm) c];
+
+  /// Unchecked centres are searched by name, so a wrong pin never misleads
   Uri directionsTo(EvacuationPoint p) => p.locationChecked
       ? Uri.parse(evacuation.directionsUrl(p.location, from: userLocation))
       : Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': p.name});
 
-  /// Road route from the user to [p] with turn-by-turn steps. Every route
-  /// found is kept on the phone; without internet the kept one is used if it
-  /// started near where the user is now. [fresh] asks again even when this
-  /// trip was already found in this session ("Update route").
+  /// Every route is saved. Offline, a saved one is used if it started nearby.
   Future<RouteOutcome> routeTo(EvacuationPoint p, {bool fresh = false}) async {
-    // No road route to a position nobody has checked (places/centres.csv).
     if (!p.locationChecked) return const RouteOutcome(error: RouteError.unchecked);
-    // The server would refuse it anyway; say so instead of "check your internet".
+    // The server would refuse it anyway
     if (distanceKm(userLocation, p.location) > maxRouteKm) return const RouteOutcome(error: RouteError.tooFar);
     final provider = deps.routes;
     final saved = await savedRouteFor(p);
@@ -709,7 +739,6 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  /// The route kept on the phone for [p], if it started near the user.
   Future<SavedRoute?> savedRouteFor(EvacuationPoint p) async {
     final r = savedRoutes[p.id] ?? await routeCache.load(p.id);
     if (r == null) return null;
@@ -717,12 +746,10 @@ class AppController extends ChangeNotifier {
     return r.startsNear(userLocation) ? r : null;
   }
 
-  /// Keeps a route to the nearest open centre on the phone in the
-  /// background, so it is there if the internet goes down. Only asks again
-  /// when the kept one is missing, older than 30 minutes or from elsewhere.
+  /// Saves a route to the nearest centre in the background in case the internet goes down
   bool _prefetching = false;
   void _prefetchRoute() {
-    final c = nearestAvailable;
+    final c = recommendation.best ?? nearestAvailable;
     if (c == null || deps.routes == null || _prefetching) return;
     _prefetching = true;
     unawaited(() async {
@@ -731,23 +758,22 @@ class AppController extends ChangeNotifier {
         final stale = saved == null || DateTime.now().difference(saved.savedAt) > const Duration(minutes: 30);
         if (stale) await routeTo(c.point, fresh: true);
       } catch (_) {
-        // A bonus: never disturbs the screens.
+        // Never disturbs the screens
       } finally {
         _prefetching = false;
       }
     }());
   }
 
-  // ---------- location ----------
-  /// Works out where the user is, following their choices
-  /// (LocationConsentService): at [launch] it may show the phone's pop-up
-  /// (they agreed before) or ask for FloodReady's explanation screen first;
-  /// [ask] (a button the user pressed) always may show the pop-up. Pull to
-  /// refresh, the timer and coming back to the app never show a pop-up.
+  /// Only [launch] or [ask] may show a pop-up. Refresh, timer and resume never do.
   Future<void> _locate({bool launch = false, bool ask = false}) async {
     final c = locationChoice = await locationConsent.load();
+    if (c.usesChosen && !ask) {
+      location = LocationFix(c.chosen!, chosen: true);
+      return;
+    }
     if (c.automatic == false && !ask) {
-      location = LocationFix(deps.location.fallback, issue: LocationIssue.off);
+      location = LocationFix(await _standIn(), issue: LocationIssue.off);
       return;
     }
     final allowed = await deps.location.allowed();
@@ -763,14 +789,14 @@ class AppController extends ChangeNotifier {
     } else if (fix.issue == LocationIssue.deniedForever) {
       if (!c.blocked) await locationConsent.phoneAnswered(allowed: false, blocked: true);
     } else if (fix.issue == LocationIssue.denied && c.blocked) {
-      // Android's plain check says "denied" even when blocked for good.
+        // Android's plain check says "denied" even when blocked for good
       fix = LocationFix(fix.point, issue: LocationIssue.deniedForever);
     }
+    if (fix.issue != null) fix = LocationFix(await _standIn(), issue: fix.issue);
     location = fix;
     locationChoice = await locationConsent.load();
   }
 
-  /// Answer on the "Use your location?" screen.
   Future<void> answerLocationQuestion({required bool allow, bool dontAskAgain = false}) async {
     askLocationNow = false;
     if (allow) {
@@ -783,10 +809,43 @@ class AppController extends ChangeNotifier {
     unawaited(syncPush());
   }
 
-  /// "Use my location automatically" in More. On: asks the phone if needed,
-  /// or opens the phone's settings when it is blocked or switched off there.
+  /// First saved area in Home's order, else the fixed default point
+  Future<GeoPoint> _standIn() async {
+    try {
+      final ids = await followed.list();
+      if (ids.isNotEmpty) {
+        for (final s in await followed.repository.getStations()) {
+          if (s.id == ids.first && s.location != null) return s.location!;
+        }
+      }
+    } catch (_) {}
+    return deps.location.fallback;
+  }
+
+  /// Used instead of GPS until the user switches GPS back on
+  Future<void> choosePlace(GeoPoint p) async {
+    await locationConsent.choosePlace(p);
+    await refresh();
+    unawaited(syncPush());
+  }
+
+  /// A fresh phone position for things sent to other people, never a chosen place
+  Future<GeoPoint?> gpsPoint() async {
+    if (usingGps) return userLocation;
+    try {
+      final fix = await deps.location.current(ask: false);
+      return fix.isGps ? fix.point : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Opens phone settings when location is blocked there
   Future<void> setLocationAutomatic(bool on) async {
     await locationConsent.setAutomatic(on);
+    // Flip the switch now; the GPS fix and reload can take seconds
+    locationChoice = await locationConsent.load();
+    notifyListeners();
     await refresh(askLocation: on);
     if (on && (locationIssue == LocationIssue.deniedForever || locationIssue == LocationIssue.serviceOff)) {
       await deps.location.openSettings();
@@ -794,15 +853,13 @@ class AppController extends ChangeNotifier {
     unawaited(syncPush());
   }
 
-  /// "Use my location" buttons (Centres, reports): the user wants location now.
   Future<void> retryLocation() async {
     await locationConsent.setAutomatic(true);
     await refresh(askLocation: true);
     unawaited(syncPush());
   }
 
-  /// Coming back to the app: reload when the data is over 2 minutes old,
-  /// or when location was off (the user may have just allowed it).
+  /// On resume, reload when data is over 2 minutes old or location was off
   AppLifecycleListener? _life;
   void _watchResume() {
     _life ??= AppLifecycleListener(onResume: () {
@@ -817,42 +874,182 @@ class AppController extends ChangeNotifier {
   void dispose() {
     _life?.dispose();
     _timer?.cancel();
+    _shareTimer?.cancel();
     super.dispose();
   }
 
-  // ---------- flood reports and headcount ----------
-  Future<void> _loadHeadcount() async {
+  Family? family;
+
+  /// Decrypted on this phone
+  List<FamilyPin> familyPins = const [];
+
+  String? familyError;
+  Timer? _shareTimer;
+
+  /// Sent every 5 minutes while the app is open, never in the background
+  static const shareEvery = Duration(minutes: 5);
+
+  Future<void> loadFamily() async {
+    final s = deps.family;
+    if (s == null) return;
     try {
-      headcount = await reports.myHeadcount();
+      family = await s.load();
+      familyError = null;
+    } catch (e) {
+      familyError = _familyMessage(e);
+    }
+    _syncSharing();
+    notifyListeners();
+  }
+
+  static String _familyMessage(Object e) => switch (e) {
+        ValidationException(:final message) => message,
+        SupabaseException(status: null) => 'No internet. Try again.',
+        SupabaseException(:final message) when message.contains('violates') => 'Please use only letters, numbers and simple marks.',
+        SupabaseException(:final message) => message,
+        _ => 'Something went wrong. Try again.',
+      };
+
+  /// Keeps the failure message in [familyError] and rethrows
+  Future<T> familyDo<T>(Future<T> Function(FamilyService s) action) async {
+    final s = deps.family ?? (throw ValidationException('Family needs the live server'));
+    try {
+      final r = await action(s);
+      if (r is Family) family = r;
+      familyError = null;
+      return r;
+    } catch (e) {
+      familyError = _familyMessage(e);
+      rethrow;
+    } finally {
+      _syncSharing();
       notifyListeners();
-    } catch (_) {
-      // Shown as "not sent" until the next try; the form still works.
     }
   }
 
-  Future<void> submitReport(FloodReportDraft d) => reports.submitReport(d);
+  Future<void> leaveFamily() async {
+    await familyDo((s) => s.leave());
+    family = null;
+    familyPins = const [];
+    _syncSharing();
+    notifyListeners();
+  }
 
-  Future<List<MyReport>> myReports() => reports.myReports();
+  Future<void> loadFamilyPins() async {
+    final f = family, s = deps.family;
+    if (f == null || s == null) return;
+    try {
+      familyPins = await s.pins(f);
+    } catch (_) {
+    }
+    notifyListeners();
+  }
+
+  /// Uses the phone's real position, never a chosen place or the stand-in point
+  Future<FamilyRegistration> registerFamily(
+      {required List<String> memberIds, int extraPeople = 0, int pets = 0, String? centreId, bool replaceOther = false}) async {
+    final from = await gpsPoint();
+    final r = await familyDo((s) => s.register(
+        memberIds: memberIds,
+        extraPeople: extraPeople,
+        pets: pets,
+        centreId: centreId,
+        from: from,
+        replaceOther: replaceOther));
+    await loadFamily();
+    await _headcountChanged();
+    return r;
+  }
+
+  Future<void> reassignFamily() async {
+    final from = await gpsPoint() ?? userLocation;
+    await familyDo((s) => s.reassign(from));
+    await loadFamily();
+    await _headcountChanged();
+  }
+
+  Future<void> cancelFamilyCheckIn() async {
+    await familyDo((s) => s.cancel());
+    await loadFamily();
+    await _headcountChanged();
+  }
+
+  void _syncSharing() {
+    final on = family?.me.sharing ?? false;
+    if (!on) {
+      _shareTimer?.cancel();
+      _shareTimer = null;
+      return;
+    }
+    if (_shareTimer != null) return;
+    unawaited(sendFamilyLocation());
+    _shareTimer = Timer.periodic(shareEvery, (_) => sendFamilyLocation());
+  }
+
+  Future<void> sendFamilyLocation() async {
+    final f = family, s = deps.family;
+    if (f == null || s == null || !f.me.sharing) return;
+    if (f.me.sharingUntil != null && DateTime.now().isAfter(f.me.sharingUntil!)) {
+      await loadFamily();
+      return;
+    }
+    try {
+      final fix = await deps.location.current(ask: false);
+      if (fix.issue != null) return;
+      await s.sendLocation(f, fix.point, DateTime.now());
+    } catch (_) {
+      // Next try in 5 minutes, the old pin expires on its own
+    }
+  }
+
+  Future<void> _loadHeadcount() async {
+    try {
+      headcount = await reports.myHeadcount();
+      await _headcountChanged();
+    } catch (_) {
+    }
+  }
 
   Future<MyHeadcount> sendHeadcount(HeadcountDraft d) async {
     headcount = await reports.submitHeadcount(d);
-    notifyListeners();
+    await _headcountChanged();
     return headcount!;
   }
 
+  /// Staff check families in and out, the server ignores "arrived" from a phone
   Future<void> setHeadcountStatus(HeadcountStatus s) async {
     headcount = await reports.setHeadcountStatus(s);
-    notifyListeners();
+    await _headcountChanged();
   }
 
   Future<void> removeHeadcount() async {
     await reports.removeHeadcount();
     headcount = null;
+    await _headcountChanged();
+  }
+
+  Future<void> _headcountChanged() async {
+    try {
+      await _loadCentres();
+    } catch (_) {
+    }
     notifyListeners();
   }
 
-  /// A rough place name for a point, from the nearest station with a
-  /// position: "Near Kg. Awat, Segamat". Null when no station is within 25 km.
+  /// Without a server, this phone's own headcount holds places here as it would live
+  Future<void> _loadCentres() async {
+    final list = await evacuation.nearest(userLocation, limit: 20, includeUnavailable: true);
+    final h = headcount, now = DateTime.now();
+    final mine = !reports.reachesStaff && h != null && h.status == HeadcountStatus.onTheWay && now.isBefore(h.expiresAt)
+        ? h
+        : null;
+    centres = [
+      for (final n in list)
+        n.point.id == mine?.centreId ? NearbyEvacuation(n.point.copyWith(expected: n.point.expected + mine!.total), n.distanceKm) : n,
+    ];
+  }
+
+  /// From the nearest station within 25 km
   String? placeNear(GeoPoint p) {
     Station? best;
     var bestKm = double.infinity;
@@ -870,17 +1067,13 @@ class AppController extends ChangeNotifier {
     return '$short, ${best.district}';
   }
 
-  // ---------- road routes ----------
-  /// Road routes already found, so the map and the route page do not ask
-  /// openrouteservice twice for the same trip. Failures are not kept.
+  /// Found routes, so openrouteservice is not asked twice. Failures are not kept.
   final Map<String, SavedRoute> _routes = {};
   String _routeKey(EvacuationPoint p) =>
       '${p.id}@${userLocation.lat.toStringAsFixed(3)},${userLocation.lon.toStringAsFixed(3)}';
 
-  /// The road route if it was already found, else null.
   RoutePlan? knownRoute(EvacuationPoint p) => _routes[_routeKey(p)]?.plan;
 
-  // ---------- read aloud ----------
   Future<void> _saveVoice() =>
       deps.voiceStore.save({'readAloud': '$readAloud', 'slow': '$slowSpeech'});
 
@@ -897,7 +1090,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Reads [text] aloud. Pressing again for the same [id] stops it.
+  /// Pressing again for the same [id] stops it
   Future<SpeakResult> speak(String id, String text) async {
     if (speakingId == id) {
       await stopSpeaking();
@@ -921,7 +1114,6 @@ class AppController extends ChangeNotifier {
   }
 }
 
-/// Gives every screen access to the [AppController] and rebuilds them when it changes.
 class AppScope extends InheritedNotifier<AppController> {
   const AppScope({super.key, required AppController controller, required super.child})
       : super(notifier: controller);
@@ -929,13 +1121,12 @@ class AppScope extends InheritedNotifier<AppController> {
   static AppController of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
 
-  /// Read without rebuilding (for button handlers).
+  /// Read without rebuilding, for button handlers
   static AppController read(BuildContext context) =>
       context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
 }
 
-/// App text in the chosen language. English is the default. Chinese comes
-/// from [zh] when given, else from the zhText table, else English.
+/// Chinese comes from [zh], else the zhText table, else English.
 extension Tr on BuildContext {
   String tr(String en, String ms, [String? zh]) => switch (AppScope.of(this).language) {
         AppLanguage.en => en,

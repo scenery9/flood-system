@@ -99,6 +99,24 @@ void main() {
     });
   });
 
+  group('Range hit rate (range_coverage)', () {
+    test('is read for the 3-hour and the 1-hour range', () async {
+      final e = entry('A', 11.5, 12.3)
+        ..['range_coverage'] = 0.8
+        ..['next_1h'] = {'predicted_level_m': 11.8, 'low_m': 11.7, 'high_m': 11.9, 'range_coverage': 0.8};
+      final f = (await load(file([e]))).forecasts['A']!;
+      expect(f.rangeCoverage, 0.8);
+      expect(f.nextHour!.rangeCoverage, 0.8);
+    });
+    test('missing or not a real share: null, so the app states no rate', () async {
+      for (final c in [null, 'x', 0, 1, 1.2, -0.1]) {
+        final f = (await load(file([entry('A', 11.5, 12.3)..['range_coverage'] = c]))).forecasts['A']!;
+        expect(f.rangeCoverage, isNull, reason: '$c');
+        expect(f.predictedLevelM, 12.3);
+      }
+    });
+  });
+
   group('TP36 Forecast line', () {
     test('rise to a higher level', () async {
       final f = await one(11.5, 12.3);
@@ -245,6 +263,24 @@ void main() {
       expect(reasons[0], contains('River rose 0.30 m'));
       expect(reasons[1], contains('40 mm of rain in the last 3 hours (lowers'));
       expect(reasons[2], contains('60 mm'));
+    });
+    test('the two tide inputs show as one reason, and the rest is kept as "other"', () async {
+      final r = await load(file([
+        entry('A', 11.5, 12.0, factors: [
+          {'feature': 'same_time_12h_ago', 'value': 0.4, 'impact_m': 0.2},
+          {'feature': 'same_time_25h_ago', 'value': 0.3, 'impact_m': 0.15},
+          {'feature': 'level_change_1h', 'value': 0.1, 'impact_m': 0.1},
+          {'feature': 'rain_sum_3h', 'value': 5.0, 'impact_m': 0.03},
+          {'feature': 'rain_sum_6h', 'value': 6.0, 'impact_m': 0.02},
+          {'feature': 'up_rain_sum_3h', 'value': null, 'impact_m': -0.04},
+        ]),
+      ]));
+      final f = r.forecasts['A']!;
+      expect(f.factors.map((x) => x.feature), [ForecastService.tideFeature, 'level_change_1h', 'rain_sum_3h']);
+      expect(f.factors.first.impactM, closeTo(0.35, 1e-9));
+      expect(f.reasons.first, "This river's usual rise and fall at this time of day (raises the forecast)");
+      // shown reasons plus "other" add up to the expected change of 0.5 m
+      expect(f.otherImpactM, closeTo(0.5 - 0.35 - 0.1 - 0.03, 1e-9));
     });
     test('no meaningful factor gives no reasons rather than noise', () async {
       final r = await load(file([entry('A', 11.5, 11.5, factors: [{'feature': 'rain_sum_1h', 'value': 0.0, 'impact_m': 0.001}])]));

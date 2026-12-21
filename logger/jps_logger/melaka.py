@@ -1,19 +1,4 @@
-"""Reading the public JPS Melaka pages (infobanjirjpsmelaka.water.gov.my).
-
-Melaka has no JSON feed like Selangor, so the two "latest data" tables are read
-from the web pages. Each station's map position is inside the page itself, in
-the station name's link: loadMapPage(lat, lon, ...). Times are Malaysia time,
-like Selangor, and become the same rows as jps.py makes, so the database, the
-app and the archive treat both states the same way.
-
-Melaka is also on the national pages (publicinfobanjir.py), with the same
-station codes but no positions. collect.SOURCES decides which is read first;
-the other fills in when it fails.
-
-The page layout can change without notice. A row that does not look right is
-skipped (never guessed); if no rows can be read at all, collect.py reports it
-as a warning and the other source is tried.
-"""
+"""JPS Melaka web pages. Rows that do not parse are skipped, never guessed."""
 import re
 from html.parser import HTMLParser
 
@@ -29,8 +14,6 @@ _MAP = re.compile(r"loadMapPage\(\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)")
 
 
 class _Table(HTMLParser):
-    """The cells of the first table's body rows: (text, map position or None)."""
-
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.rows, self._row, self._cell, self._depth, self._done = [], None, None, 0, False
@@ -81,7 +64,7 @@ def _position(at):
     if at is None:
         return None, None
     lat, lon = at
-    # Melaka is around 2.0-2.6 N, 101.9-102.6 E; anything far off is a page error.
+        # Far outside Melaka means a page error
     if not (1.5 <= lat <= 3.0 and 101.5 <= lon <= 103.0):
         return None, None
     return lat, lon
@@ -93,8 +76,6 @@ def _district(text):
 
 
 def river_stations(html):
-    """One dict per river-level row: code, name, district, basin, position,
-    time (as on the page), level and the four thresholds."""
     out = []
     for cells in _rows(html):
         # Num | ID | Status | Name | District | Main basin | Sub basin | Last update | Level | Normal | Alert | Warning | Danger | Trend
@@ -115,8 +96,6 @@ def river_stations(html):
 
 
 def rain_stations(html):
-    """One dict per rainfall row: code, name, district, position, time,
-    rain since midnight (today) and in the last hour."""
     out = []
     for cells in _rows(html):
         # Num | ID | Status | Name | District | Last update | six past days ... | Since midnight | Total 1 hour
@@ -135,14 +114,12 @@ def rain_stations(html):
 
 
 def river_level_rows(stations, now):
-    """Rows for jps_river_levels, with the same checks as Selangor."""
     payload = {"stations": [{"stationCode": s["code"], "lastUpdate": s["time"], "waterLevel": s["level"]}
                             for s in stations]}
     return jps.river_level_rows(payload, now)
 
 
 def river_level_problems(stations, now):
-    """Why a river station's reading is skipped (see jps.river_level_problems)."""
     payload = {"stations": [{"stationCode": s["code"], "lastUpdate": s["time"], "waterLevel": s["level"]}
                             for s in stations]}
     return jps.river_level_problems(payload, now)
@@ -155,8 +132,6 @@ def rainfall_rows(stations, now):
 
 
 def station_rows(river, rain, now, state=STATE):
-    """Rows for jps_stations (same columns as jps.station_rows). Also used for the
-    publicinfobanjir rows, which have the same keys."""
     rows = {}
     stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     for s in list(river) + list(rain):

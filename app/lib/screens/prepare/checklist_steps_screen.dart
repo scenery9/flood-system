@@ -6,12 +6,11 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import 'prepare_screen.dart' show BringList;
 
-/// Step-by-step checklist: one item per page ("Step 3 of 7"), then a finish page.
 class ChecklistStepsScreen extends StatefulWidget {
   const ChecklistStepsScreen({super.key, required this.level, this.startAt});
   final RiskLevel level;
 
-  /// Page to open on. Null = the first item not done yet.
+  /// Null opens the first item not done
   final int? startAt;
 
   @override
@@ -29,7 +28,7 @@ class _ChecklistStepsScreenState extends State<ChecklistStepsScreen> {
     final app = AppScope.read(context);
     final items = app.checklist(widget.level);
     var start = widget.startAt ?? items.indexWhere((i) => !app.done.contains(i.id));
-    if (start < 0) start = items.length; // all done: open the finish page
+    if (start < 0) start = items.length; // all done, so open the finish page
     _index = start;
     _pages = PageController(initialPage: start);
   }

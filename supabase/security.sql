@@ -1,32 +1,8 @@
--- =====================================================================
--- Security pack (database part): column encryption with pgcrypto.
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it once, AFTER reading_problems.sql.
---
--- FIRST, once per project, make the column key in Supabase Vault (SQL Editor):
---   select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'),
---                              'column_encryption_key');
--- Never paste the key anywhere else. Without it, saving an encrypted field
--- fails with "Column key missing".
---
--- What is encrypted at rest (AES-256 inside OpenPGP, with an integrity check):
---   headcounts.other_need   free text a household types about its needs
---   staff_profiles.phone    staff phone numbers
--- The plain columns stay (always empty) so older app versions keep working.
--- Reading them back goes through functions that apply the same "who may see
--- this row" rules as the row level security in staff_districts.sql.
---
--- Why: a leaked backup, a stolen database dump or a careless table export
--- shows only ciphertext; the key lives in Vault, which is encrypted separately.
--- It does not hide data from someone who can run SQL as the database owner
--- (they can read Vault too); that is what RLS and keeping that role
--- unused are for. See docs: threat model.
--- =====================================================================
+-- Column encryption with pgcrypto. Run after reading_problems.sql. First create the key once with
+--   select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'column_encryption_key');
 
 create extension if not exists pgcrypto with schema extensions;
 
--- Functions the API must never expose. The API serves only the "public"
--- schema, and nobody but the owner may use this one.
 create schema if not exists private;
 revoke all on schema private from public;
 
@@ -46,7 +22,7 @@ create function private.seal(p text) returns bytea
 language sql volatile security definer set search_path = ''
 as $$ select extensions.pgp_sym_encrypt(p, private.column_key(), 'cipher-algo=aes256, compress-algo=0') $$;
 
--- Null for null or for bytes that do not open (fails closed, never half-read).
+-- Returns null when the bytes do not decrypt
 create function private.unseal(p bytea) returns text
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -60,12 +36,9 @@ end $$;
 
 revoke execute on function private.column_key(), private.seal(text), private.unseal(bytea) from public;
 
--- ---------- headcounts.other_need ----------
-
 alter table public.headcounts add column other_need_enc bytea;
 
--- Runs after headcounts_before_write (triggers run in name order), which has
--- already trimmed the text and cleared it when "Other" is not chosen.
+-- Runs after headcounts_before_write because triggers run in name order
 create function public.headcounts_seal_other_need() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -76,8 +49,7 @@ begin
   elsif not ('other' = any (new.needs)) or tg_op = 'INSERT' then
     new.other_need_enc := null;
   else
-    -- An update without new text (e.g. "Arrived"): keep the stored text.
-    -- Never taken from the client, who could otherwise write any bytes here.
+    -- Keep the stored text, never take it from the client
     new.other_need_enc := old.other_need_enc;
   end if;
   return new;
@@ -85,11 +57,8 @@ end $$;
 create trigger headcounts_seal_other_need before insert or update on public.headcounts
   for each row execute function public.headcounts_seal_other_need();
 
--- Existing rows: encrypt what is there now.
 update public.headcounts set other_need = other_need where other_need <> '';
 
--- The "other" text of one household, for the household itself or staff who
--- cover its centre (the same rule as the hc_read policy). Null otherwise.
 create function public.headcount_other_need(p_household uuid) returns text
 language sql stable security definer set search_path = ''
 as $$
@@ -99,7 +68,6 @@ as $$
     and (h.household_id = (select auth.uid()) or public.staff_covers_centre_id(h.evacuation_point_id))
 $$;
 
--- Same as household_groups.sql, with other_need decrypted.
 create or replace function public.headcount_json(p_household uuid) returns json
 language sql stable security invoker set search_path = ''
 as $$
@@ -115,8 +83,6 @@ as $$
   where h.household_id = p_household
 $$;
 
--- ---------- staff_profiles.phone ----------
-
 alter table public.staff_profiles add column phone_enc bytea;
 
 create function public.staff_profiles_seal_phone() returns trigger
@@ -125,7 +91,7 @@ as $$
 begin
   if new.phone is not null and trim(new.phone) = '' then
     new.phone := null;
-    new.phone_enc := null; -- an empty number removes it
+    new.phone_enc := null;
   elsif new.phone is not null then
     new.phone := regexp_replace(new.phone, '[\s-]', '', 'g');
     if new.phone !~ '^\+?[0-9]{7,15}$' then raise exception 'Phone number is not valid'; end if;
@@ -141,10 +107,8 @@ end $$;
 create trigger staff_profiles_seal_phone before insert or update on public.staff_profiles
   for each row execute function public.staff_profiles_seal_phone();
 
--- To remove a stored number: update ... set phone = ''.
 update public.staff_profiles set phone = phone where phone is not null;
 
--- A staff member's own number, or anyone's for a Super Admin. Null otherwise.
 create function public.staff_phone(p_staff uuid) returns text
 language sql stable security definer set search_path = ''
 as $$

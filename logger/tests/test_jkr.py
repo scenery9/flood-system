@@ -1,5 +1,4 @@
-"""JKR disaster portal (bencana.jkr.gov.my): incidents, privacy, nearby gauges, forecast points.
-Fixture: two real records (Nov 2026) with the personal fields replaced by fake values."""
+"""JKR portal. Fixture has two real records with personal fields replaced by fake values."""
 from datetime import datetime, timezone
 
 import pandas as pd

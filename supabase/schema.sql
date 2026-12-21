@@ -1,18 +1,4 @@
--- =====================================================================
--- Flood system: tables and access rules for Supabase (free plan).
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it once on a new project. It mirrors the rules in packages/flood_core.
---
--- Who is who:
---   anon          = app opened, not signed in. May only read evacuation points.
---   authenticated = any signed-in user. Members of the public use Supabase
---                   "anonymous sign-in" (no account needed) so each phone
---                   gets its own id; staff sign in with email + password.
---   staff         = an authenticated user who has an active row in staff_profiles.
--- Passwords are stored and checked by Supabase Auth, never in these tables.
--- =====================================================================
-
--- ---------- tables ----------
+-- Core tables and access rules. Run first, once, in the Supabase SQL Editor.
 
 create table public.resource_points (
   id uuid primary key default gen_random_uuid(),
@@ -87,7 +73,7 @@ create table public.damage_reports (
 create index damage_reports_reporter_idx on public.damage_reports (reporter_id);
 create index damage_reports_status_idx on public.damage_reports (status);
 
--- One row per household (phone), so a household is never counted twice.
+-- One row per household, so a household is never counted twice
 create table public.headcounts (
   household_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
   evacuation_point_id uuid references public.evacuation_points (id) on delete set null,
@@ -100,8 +86,6 @@ create table public.headcounts (
   check (reduced_mobility <= total)
 );
 
--- ---------- helper: the caller's staff role (null if not active staff) ----------
-
 create function public.staff_role() returns text
 language sql stable security definer set search_path = ''
 as $$
@@ -110,9 +94,7 @@ $$;
 revoke execute on function public.staff_role() from public;
 grant execute on function public.staff_role() to authenticated;
 
--- ---------- triggers: rules that row policies alone cannot express ----------
-
--- New reports always start as pending; date and anti-spam checks.
+-- New reports always start as pending
 create function public.damage_reports_before_insert() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -140,7 +122,7 @@ end $$;
 create trigger damage_reports_before_insert before insert on public.damage_reports
   for each row execute function public.damage_reports_before_insert();
 
--- Review: only pending reports, only the review fields may change.
+-- Only pending reports can be reviewed, and only the review fields may change
 create function public.damage_reports_before_update() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -176,7 +158,7 @@ end $$;
 create trigger damage_reports_before_update before update on public.damage_reports
   for each row execute function public.damage_reports_before_update();
 
--- Keep at least one active Super Admin; nobody deactivates their own account.
+-- Keep at least one active Super Admin
 create function public.staff_profiles_guard() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -199,7 +181,7 @@ end $$;
 create trigger staff_profiles_guard before update or delete on public.staff_profiles
   for each row execute function public.staff_profiles_guard();
 
--- Field officers may change only occupancy and open/closed; no delete while occupied.
+-- Field officers may change only occupancy and open/closed
 create function public.evacuation_points_guard() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -220,7 +202,7 @@ end $$;
 create trigger evacuation_points_guard before update or delete on public.evacuation_points
   for each row execute function public.evacuation_points_guard();
 
--- Field officers may change stock quantity, but not the catalogue mapping.
+-- Field officers may change stock quantity only
 create function public.inventory_items_guard() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -235,8 +217,6 @@ end $$;
 create trigger inventory_items_guard before update on public.inventory_items
   for each row execute function public.inventory_items_guard();
 
--- ---------- row level security ----------
-
 alter table public.resource_points enable row level security;
 alter table public.staff_profiles enable row level security;
 alter table public.evacuation_points enable row level security;
@@ -245,7 +225,6 @@ alter table public.inventory_items enable row level security;
 alter table public.damage_reports enable row level security;
 alter table public.headcounts enable row level security;
 
--- evacuation points: everyone reads; coordinators and admins add/delete; any staff updates
 create policy evac_read on public.evacuation_points for select to anon, authenticated using (true);
 create policy evac_insert on public.evacuation_points for insert to authenticated
   with check ((select public.staff_role()) in ('super_admin', 'coordinator'));
@@ -254,7 +233,6 @@ create policy evac_update on public.evacuation_points for update to authenticate
 create policy evac_delete on public.evacuation_points for delete to authenticated
   using ((select public.staff_role()) in ('super_admin', 'coordinator'));
 
--- resource points: staff read; coordinators and admins change
 create policy rp_read on public.resource_points for select to authenticated
   using ((select public.staff_role()) is not null);
 create policy rp_insert on public.resource_points for insert to authenticated
@@ -265,7 +243,6 @@ create policy rp_update on public.resource_points for update to authenticated
 create policy rp_delete on public.resource_points for delete to authenticated
   using ((select public.staff_role()) in ('super_admin', 'coordinator'));
 
--- catalogue units: staff read; coordinators and admins change
 create policy cu_read on public.catalogue_units for select to authenticated
   using ((select public.staff_role()) is not null);
 create policy cu_insert on public.catalogue_units for insert to authenticated
@@ -276,7 +253,6 @@ create policy cu_update on public.catalogue_units for update to authenticated
 create policy cu_delete on public.catalogue_units for delete to authenticated
   using ((select public.staff_role()) in ('super_admin', 'coordinator'));
 
--- inventory: any staff reads, adds and updates; coordinators and admins delete
 create policy inv_read on public.inventory_items for select to authenticated
   using ((select public.staff_role()) is not null);
 create policy inv_insert on public.inventory_items for insert to authenticated
@@ -286,7 +262,6 @@ create policy inv_update on public.inventory_items for update to authenticated
 create policy inv_delete on public.inventory_items for delete to authenticated
   using ((select public.staff_role()) in ('super_admin', 'coordinator'));
 
--- damage reports: reporters see their own; staff see and review all; nobody deletes
 create policy dr_read on public.damage_reports for select to authenticated
   using (reporter_id = (select auth.uid()) or (select public.staff_role()) is not null);
 create policy dr_insert on public.damage_reports for insert to authenticated
@@ -294,7 +269,6 @@ create policy dr_insert on public.damage_reports for insert to authenticated
 create policy dr_review on public.damage_reports for update to authenticated
   using ((select public.staff_role()) is not null) with check ((select public.staff_role()) is not null);
 
--- headcounts: a household manages its own row; staff read all
 create policy hc_read on public.headcounts for select to authenticated
   using (household_id = (select auth.uid()) or (select public.staff_role()) is not null);
 create policy hc_insert on public.headcounts for insert to authenticated
@@ -304,7 +278,6 @@ create policy hc_update on public.headcounts for update to authenticated
 create policy hc_delete on public.headcounts for delete to authenticated
   using (household_id = (select auth.uid()));
 
--- staff profiles: staff see their own row; only Super Admins see and change all
 create policy sp_read on public.staff_profiles for select to authenticated
   using (id = (select auth.uid()) or (select public.staff_role()) = 'super_admin');
 create policy sp_insert on public.staff_profiles for insert to authenticated
@@ -314,8 +287,6 @@ create policy sp_update on public.staff_profiles for update to authenticated
 create policy sp_delete on public.staff_profiles for delete to authenticated
   using ((select public.staff_role()) = 'super_admin');
 
--- ---------- grants (the API can only touch what is granted here) ----------
-
 grant usage on schema public to anon, authenticated;
 grant select on public.evacuation_points to anon;
 grant select, insert, update, delete on
@@ -323,8 +294,4 @@ grant select, insert, update, delete on
   public.inventory_items, public.headcounts, public.staff_profiles to authenticated;
 grant select, insert, update on public.damage_reports to authenticated;
 
--- ---------- first Super Admin (do this once, by hand) ----------
--- 1. Dashboard -> Authentication -> Users -> Add user (email + password).
--- 2. Copy that user's id, then run in the SQL Editor:
---    insert into public.staff_profiles (id, full_name, username, role)
---    values ('<paste-user-id>', 'Your Name', 'admin', 'super_admin');
+-- First Super Admin: add the user in Auth, then insert their id into staff_profiles with role 'super_admin'

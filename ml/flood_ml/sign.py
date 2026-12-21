@@ -1,13 +1,6 @@
-"""Ed25519 signature for forecast.json, checked by the app before it shows a
-real forecast (packages/flood_core/lib/src/security/forecast_signature.dart).
+"""Ed25519 signature for forecast.json, checked by the app.
 
-The signature covers b"FloodReady forecast.json v1\\n" + the file's exact bytes
-and is written next to it as forecast.json.sig:
-    {"alg": "Ed25519", "key_id": "...", "signature": "<base64>"}
-
-Make a key once (keep the private part secret, e.g. a GitHub Actions secret):
     python -m flood_ml.sign keygen --key-id fr-2026-1
-Sign a file (run.py does this itself when FORECAST_SIGNING_KEY is set):
     FORECAST_SIGNING_KEY=... FORECAST_KEY_ID=fr-2026-1 python -m flood_ml.sign sign output/forecast.json
 """
 import argparse
@@ -36,14 +29,12 @@ def public_key_b64(seed_b64):
 
 
 def sign_bytes(data, seed_b64):
-    """Base64 Ed25519 signature of PREFIX + data. The app reads forecast.json
-    as text, so the file must be plain ASCII (json.dump's default)."""
-    data.decode("ascii")  # raises UnicodeDecodeError otherwise
+    """The app reads forecast.json as text, so the file must be plain ASCII."""
+    data.decode("ascii")
     return base64.b64encode(_private_key(seed_b64).sign(PREFIX + data)).decode()
 
 
 def verify_bytes(data, signature_b64, public_b64):
-    """True when the signature matches (same rule as the app)."""
     pub = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_b64))
     try:
         pub.verify(base64.b64decode(signature_b64), PREFIX + data)
@@ -53,7 +44,6 @@ def verify_bytes(data, signature_b64, public_b64):
 
 
 def sign_file(path, seed_b64, key_id):
-    """Signs the file's bytes as stored and writes <path>.sig. Returns the .sig path."""
     path = Path(path)
     sig = {"alg": "Ed25519", "key_id": key_id, "signature": sign_bytes(path.read_bytes(), seed_b64)}
     out = path.with_name(path.name + ".sig")
@@ -62,7 +52,6 @@ def sign_file(path, seed_b64, key_id):
 
 
 def keygen():
-    """A new random key: (private seed, public key), both base64."""
     seed = Ed25519PrivateKey.generate().private_bytes_raw()
     seed_b64 = base64.b64encode(seed).decode()
     return seed_b64, public_key_b64(seed_b64)

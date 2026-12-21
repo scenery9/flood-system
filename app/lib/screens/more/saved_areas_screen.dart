@@ -5,8 +5,8 @@ import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../home/station_detail_screen.dart';
+import '../../widgets/result_dialog.dart';
 
-/// Saved areas (up to 5): tap one to show it on Home, remove it, or add a station.
 class SavedAreasScreen extends StatelessWidget {
   const SavedAreasScreen({super.key});
 
@@ -35,8 +35,7 @@ class SavedAreasScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: kMargin),
             child: AppCard(
               padding: EdgeInsets.zero,
-              // Drag a row to arrange the areas, like a deck of cards. Screen
-              // readers get "move up / move down" actions from the list itself.
+              // Screen readers get move up and down actions from the list
               child: ReorderableListView.builder(
                 key: const ValueKey('saved-areas-list'),
                 shrinkWrap: true,
@@ -104,7 +103,7 @@ class _AreaRow extends StatelessWidget {
   const _AreaRow(
       {required this.status, required this.index, required this.selected, required this.last, required this.onTap, required this.onRemove});
   final StationStatus status;
-  final int index; // position in the list, for the drag handle
+  final int index;
   final bool selected;
   final bool last;
   final VoidCallback onTap;
@@ -113,7 +112,7 @@ class _AreaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    // Same river as the Home card: a nearby gauge when this one has no usable reading.
+    // Same river as the Home card
     final g = AppScope.of(context).riverStatusFor(status);
     return Container(
       constraints: const BoxConstraints(minHeight: 64),
@@ -167,8 +166,6 @@ class _AreaRow extends StatelessWidget {
   }
 }
 
-/// Pick a station to save: the nearest stations first, a State then District
-/// dropdown, and search as a last resort (no typing needed).
 class AddAreaScreen extends StatefulWidget {
   const AddAreaScreen({super.key});
 
@@ -178,8 +175,8 @@ class AddAreaScreen extends StatefulWidget {
 
 class _AddAreaScreenState extends State<AddAreaScreen> {
   String _query = '';
-  String? _state; // null = all states
-  String? _district; // null = all districts in [_state]
+  String? _state; // null for all states
+  String? _district; // null for all districts
   bool _startChosen = false;
 
   @override
@@ -189,7 +186,6 @@ class _AddAreaScreenState extends State<AddAreaScreen> {
     final q = _query.trim().toLowerCase();
     final states = {for (final s in app.statuses) s.station.state}.toList()..sort();
     if (!_startChosen) {
-      // Start on the state of the nearest station when the phone's location is known.
       _startChosen = true;
       _state = app.nearest?.station.state;
     }
@@ -211,7 +207,6 @@ class _AddAreaScreenState extends State<AddAreaScreen> {
                 s.station.state.toLowerCase().contains(q)))
           s,
     ]
-      // Nearest first when the phone's location is known.
       ..sort((a, b) {
         final da = app.locationIssue == null ? a.distanceKm : null, db = app.locationIssue == null ? b.distanceKm : null;
         if (da != null && db != null) return da.compareTo(db);
@@ -255,6 +250,7 @@ class _AddAreaScreenState extends State<AddAreaScreen> {
           padding: const EdgeInsets.fromLTRB(kMargin, 12, kMargin, 12),
           child: TextField(
             key: const ValueKey('area-search'),
+            inputFormatters: safeText(60),
             onChanged: (v) => setState(() => _query = v),
             style: context.text.bodyLarge,
             decoration: InputDecoration(
@@ -298,13 +294,13 @@ class _AddAreaScreenState extends State<AddAreaScreen> {
                     key: ValueKey('add-${list[i].station.id}'),
                     onPressed: () async {
                       final nav = Navigator.of(context);
-                      final messenger = ScaffoldMessenger.of(context);
+                      final host = dialogHost(context);
                       final limit = context.tr('You can save up to ${FollowedAreasService.maxAreas} areas. Remove one first.',
                           'Anda boleh simpan sehingga ${FollowedAreasService.maxAreas} kawasan. Buang satu dahulu.',
                           '最多只能保存 ${FollowedAreasService.maxAreas} 个地区，请先移除一个。');
                       final error = await app.follow(list[i].station.id);
                       if (error != null) {
-                        messenger.showSnackBar(SnackBar(content: Text(limit)));
+                        if (host.mounted) await showProblem(host, limit);
                       } else {
                         nav.pop();
                       }

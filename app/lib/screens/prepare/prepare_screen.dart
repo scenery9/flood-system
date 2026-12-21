@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/result_dialog.dart';
 import '../centres/centres_screen.dart' show centreDistance;
 import '../../widgets/sos_button.dart';
 import '../centres/route_screen.dart';
@@ -11,8 +12,6 @@ import 'checklist_steps_screen.dart';
 import 'household_screen.dart';
 import 'household_setup_screen.dart';
 
-/// Prepare tab: household summary (details hidden until unlocked), level
-/// picker, the personalised checklist and the way out.
 class PrepareScreen extends StatefulWidget {
   const PrepareScreen({super.key});
 
@@ -21,7 +20,7 @@ class PrepareScreen extends StatefulWidget {
 }
 
 class _PrepareScreenState extends State<PrepareScreen> {
-  RiskLevel? _picked; // null = follow the area's current level
+  RiskLevel? _picked; // null follows the area's level
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +35,7 @@ class _PrepareScreenState extends State<PrepareScreen> {
 
     return ListView(
       primary: false,
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         ScreenTitle(
           context.tr('Prepare', 'Bersedia'),
@@ -123,7 +122,7 @@ class _PrepareScreenState extends State<PrepareScreen> {
           ]),
         ),
         const SizedBox(height: kGap),
-        // SOS (call 999 / text a contact) is in the Danger checklist only.
+        // SOS is in the Danger checklist only
         Padding(padding: const EdgeInsets.symmetric(horizontal: kMargin), child: WayOutCard(showSos: level == RiskLevel.danger)),
         NoteText(context.tr('This checklist helps you prepare. It does not replace official warnings from JPS and NADMA.',
             'Senarai semak ini membantu anda bersedia. Ia tidak menggantikan amaran rasmi JPS dan NADMA.')),
@@ -144,11 +143,16 @@ class _PrepareScreenState extends State<PrepareScreen> {
         ],
       ),
     );
-    if (ok == true) await app.resetLevel(level);
+    if (ok != true || !context.mounted) return;
+    final before = {...app.done};
+    await saveAndShow(context,
+        action: () => app.resetLevel(level),
+        done: context.tr('All ticks cleared.', 'Semua tanda dikosongkan.', '已清除所有勾选。'),
+        detail: context.tr('The ${context.levelName(level)} list starts fresh.', 'Senarai ${context.levelName(level)} bermula semula.', '${context.levelName(level)}清单已重新开始。'),
+        undo: () => app.restoreDone(before));
   }
 }
 
-/// One checklist line: tick box (tap to tick) and the text (tap to open its page).
 class ChecklistRow extends StatelessWidget {
   const ChecklistRow({super.key, required this.item, required this.done, required this.showReason, required this.last, required this.onToggle, required this.onOpen});
   final PrepItem item;
@@ -224,9 +228,7 @@ class ChecklistRow extends StatelessWidget {
   }
 }
 
-/// Advice to remember, not a task: a tinted card with an icon and no tick
-/// box, so it does not read as a checklist item. The 999 card has a one-tap
-/// call button (opens the phone app with 999 ready to dial).
+/// Tinted card with no tick box, so it does not read as a task.
 class AdviceCard extends StatelessWidget {
   const AdviceCard({super.key, required this.item});
   final PrepItem item;
@@ -269,7 +271,6 @@ class AdviceCard extends StatelessWidget {
   }
 }
 
-/// "What to bring" for the go-bag, fitted to the household.
 class BringList extends StatelessWidget {
   const BringList({super.key, required this.item});
   final PrepItem item;
@@ -297,7 +298,6 @@ class BringList extends StatelessWidget {
   }
 }
 
-/// Household summary. Details show only when the lock allows it this session.
 class HouseholdSummaryCard extends StatelessWidget {
   const HouseholdSummaryCard({super.key});
 
@@ -341,7 +341,6 @@ class HouseholdSummaryCard extends StatelessWidget {
         ]),
       );
     }
-    // Same groups and words as the household form and the centre headcount.
     final needs = [
       if (p.elderly > 0) context.tr('${p.elderly} aged 60+', '${p.elderly} berumur 60+', '${p.elderly} 名60岁以上'),
       if (p.babies > 0) context.tr('${p.babies} baby or toddler', '${p.babies} bayi', '${p.babies} 名婴幼儿'),
@@ -387,11 +386,9 @@ class HouseholdSummaryCard extends StatelessWidget {
   }
 }
 
-/// Nearest open centre and what to do with the household's transport.
 class WayOutCard extends StatelessWidget {
   const WayOutCard({super.key, this.showSos = false});
 
-  /// True on the Danger checklist: the SOS button is shown under the route.
   final bool showSos;
 
   @override

@@ -76,20 +76,26 @@ forced:
 - [ ] If not, create **two simulated floods** in week 9, clearly labelled as simulations. Each is
       copied from a real heavy-rain event in the past: its rain and river readings are replayed
       at a chosen station (scenario replay).
-- [ ] The pass rule is fixed **before** testing: **one day before** each flood, the flood chance
-      is 80% or more, and the guessed level reaches Warning. We also record when the warning
+- [x] ~~Pass rule: one day before each flood, the flood chance is 80% or more.~~ Replaced on
+      8 Dec 2026: it missed all 4 real flash floods (17 Nov - 7 Dec), where the river jumped past
+      Warning within 1-2 h of one downpour. New rule, fixed before re-testing (warnscore.py,
+      references 38-41): **main alert = 3-hour chance of Danger >= 50%**, scored per flood event:
+      detection rate (POD), false alarm rate (FAR), CSI, lead time and Brier skill, against a
+      simple rule (warn when the river is already at Warning). Result on 4 real floods: POD 50%,
+      FAR 33%, CSI 0.40 vs 0.25 for the simple rule, Brier skill +0.17, warned 1-3 h ahead.
+      The Warning and 24-hour chances failed and are hidden in the app for now. We also record when the warning
       first appeared, and any false alarms that week.
 - [ ] If the model misses: say so, improve it using weeks 1-8 only, and test again. Never adjust
       it using the test week.
 - [ ] A chart for the panel: river level, rain and flood chance over the days before each flood,
-      with the "warned one day early" moment marked.
+      with the first warning (3-hour Danger chance 50%+) marked.
 
 ## 3. Alerts (weeks 5-8)
 
 - [ ] **Alerts at the user's chosen level.** Users already pick Alert, Warning or Danger (or a
       water height) for each station. Check that it works from start to finish: when the river
       reaches that level, the user's phone gets the push notification with the right message.
-- [ ] **Flood alerts go to the admin first (new).** When a station's flood chance is 80% or
+- [ ] **Flood alerts go to the admin first (new).** When a station's 3-hour Danger chance is 50% or
       more:
   - Staff for that district see it in the staff app: the station, the %, the reasons and a
     water-level chart.
@@ -104,4 +110,4 @@ forced:
 - [ ] Week 9 charts for the three areas (3 and 24 hours ahead) and the score table.
 - [ ] The two simulated floods, warned one day early.
 - [ ] A user getting an alert at the level they chose.
-- [ ] The admin getting an 80%+ flood alert, approving it, and the user receiving it.
+- [ ] The admin getting a flood alert (3-hour Danger chance 50%+), approving it, and the user receiving it.

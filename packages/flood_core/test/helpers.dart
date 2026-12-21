@@ -72,9 +72,6 @@ class World {
     evacuation = EvacuationService(points: evacTable, newId: sequentialIds('evac'));
     headcount = HeadcountService(
         entries: headcountTable, evacuationPoints: evacTable, newId: sequentialIds('hc'), clock: fixedClock);
-    reports = DamageReportService(
-        reports: reportTable, newId: sequentialIds('rep'), clock: fixedClock,
-        locateDistrict: (_) async => reportDistrict);
     resources = ResourceService(
         points: pointTable, items: itemTable, catalogue: catalogueTable,
         evacuationPoints: evacTable, newId: sequentialIds('res'), clock: fixedClock);
@@ -83,14 +80,13 @@ class World {
         rules: ruleTable, firedState: firedTable, repository: this.repo, newId: sequentialIds('rule'),
         clock: () => clock);
     overview = StaffOverviewService(
-        monitoring: monitoring, resources: resources, reports: reports, evacuation: evacuation);
+        monitoring: monitoring, resources: resources, evacuation: evacuation);
     assistant = AssistantService(monitoring: monitoring, evacuation: evacuation);
     map = MapService(monitoring: monitoring, evacuation: evacuation, resources: resources);
   }
   final StationRepository repo;
   final evacTable = MemoryTable<EvacuationPoint>();
   final headcountTable = MemoryTable<HeadcountEntry>();
-  final reportTable = MemoryTable<DamageReport>();
   final pointTable = MemoryTable<ResourcePoint>();
   final itemTable = MemoryTable<InventoryItem>();
   final catalogueTable = MemoryTable<CatalogueUnit>();
@@ -99,14 +95,11 @@ class World {
   /// Clock for My Alerts; tests move it forward to check repeat timing.
   DateTime clock = kNow;
 
-  /// District given to new damage reports (stands in for the nearest-station lookup).
-  String? reportDistrict = kDistrict;
   final ruleTable = MemoryTable<AlertRule>();
   final firedTable = MemoryTable<AlertState>();
   late final MonitoringService monitoring;
   late final EvacuationService evacuation;
   late final HeadcountService headcount;
-  late final DamageReportService reports;
   late final ResourceService resources;
   late final StaffAccountService staff;
   late final AlertService alerts;
@@ -114,10 +107,6 @@ class World {
   late final AssistantService assistant;
   late final MapService map;
 
-  Future<DamageReport> report({String by = 'user-1', int daysAgo = 0}) => reports.submit(
-      reporterId: by, location: GeoPoint(2.5, 102.8),
-      incidentDate: kNow.subtract(Duration(days: daysAgo)),
-      type: DamageType.house, severity: DamageSeverity.moderate);
 }
 
 // ---------------- round 6 helpers: a fake Supabase server ----------------
@@ -131,8 +120,7 @@ class HttpCall {
   Object? get json => body == null ? null : jsonDecode(body!);
 }
 
-/// Answers HTTP requests by path. Sign-in is answered automatically with
-/// tokens access-1, access-2, ... unless the test sets its own reply.
+/// Sign-in is answered automatically unless the test sets its own reply.
 class FakeHttp {
   final calls = <HttpCall>[];
   final _replies = <String, List<HttpReply>>{};

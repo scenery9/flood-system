@@ -1,6 +1,7 @@
 import 'package:flood_core/flood_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../choose_location_screen.dart';
 import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
@@ -8,16 +9,16 @@ import '../../app/platform.dart';
 import '../../widgets/app_map.dart';
 import '../../widgets/choices.dart';
 import '../home/station_detail_screen.dart';
+import '../family/family_screen.dart';
+import 'all_centres_screen.dart';
 import 'headcount_screen.dart';
 import 'route_screen.dart';
+import '../../widgets/result_dialog.dart';
 
 enum MapLayer { centres, rain, river }
 
-/// How the rain and river lists are sorted.
 enum ListSort { nearMe, highestRisk }
 
-/// Centres tab: relief centres near you with directions, plus rain and
-/// river-forecast layers on the same map.
 class CentresScreen extends StatefulWidget {
   const CentresScreen({super.key});
 
@@ -26,20 +27,17 @@ class CentresScreen extends StatefulWidget {
 }
 
 class _CentresScreenState extends State<CentresScreen> {
-  /// Rain and river pins and lists: stations within this many km (5, 10 or 30).
   static const radii = [5.0, 10.0, 30.0];
   double _radiusKm = 10;
-  ListSort? _sort; // null until chosen: "Near me" when location works
-  bool _openOnly = false;
+  ListSort? _sort; // null until chosen
   MapLayer _layer = MapLayer.centres;
   String? _selected;
 
-  /// Road route for the selected centre, fetched in the background.
   String? _routeAskedFor;
   RoutePlan? _road;
 
   void _loadRoad(AppController app, EvacuationPoint p) {
-    if (!p.locationChecked) return; // no route to a position nobody has checked
+    if (!p.locationChecked) return;
     final key = '${p.id}@${app.userLocation.lat},${app.userLocation.lon}';
     if (_routeAskedFor == key) return;
     _routeAskedFor = key;
@@ -56,18 +54,35 @@ class _CentresScreenState extends State<CentresScreen> {
     return (context.tr('Open', 'Dibuka'), const Color(0xFF176B3A), const Color(0xFFE3F2E8), Icons.check_circle);
   }
 
+  static List<String> _calloutLines(BuildContext context, AppController app, NearbyEvacuation c) {
+    final p = c.point;
+    final km = (app.knownRoute(p)?.distanceKm ?? c.distanceKm).toStringAsFixed(1);
+    return [
+      !p.isOpen
+          ? context.tr('Not open · ${p.capacity} places', 'Belum dibuka · ${p.capacity} tempat', '未开放 · ${p.capacity} 个位置')
+          : p.isFull
+              ? context.tr('Full · ${p.capacity} places', 'Penuh · ${p.capacity} tempat', '已满 · ${p.capacity} 个位置')
+              : context.tr('${p.spacesLeft} of ${p.capacity} places left', '${p.spacesLeft}/${p.capacity} tempat lagi', '剩 ${p.spacesLeft}/${p.capacity} 个位置'),
+      context.tr('$km km away', '$km km', '$km 公里'),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final centres = [for (final c in app.centres) if (!_openOnly || c.point.isAvailable) c];
     final hasLocation = app.locationIssue == null;
+    final n = app.partySize;
     final sort = _sort ?? (hasLocation ? ListSort.nearMe : ListSort.highestRisk);
     final nearbyKm = hasLocation ? _radiusKm : double.infinity;
-    final selectedId = _selected ?? app.nearestAvailable?.point.id ?? (centres.isEmpty ? null : centres.first.point.id);
+    final shortlist = app.centreShortlist;
     NearbyEvacuation? sel;
-    for (final c in centres) {
-      if (c.point.id == selectedId) sel = c;
+    for (final c in app.centres) {
+      if (c.point.id == _selected) sel = c;
     }
+    sel ??= shortlist.isEmpty ? null : shortlist.first.$1;
+    final selectedId = sel?.point.id;
+    // A centre picked from "See all" joins the map
+    final onMap = [for (final p in shortlist) p.$1, if (sel != null && !shortlist.any((p) => p.$1.point.id == selectedId)) sel];
 
     if (sel != null) _loadRoad(app, sel.point);
     final road = sel != null && (_routeAskedFor?.startsWith('${sel.point.id}@') ?? false) ? _road : null;
@@ -76,16 +91,19 @@ class _CentresScreenState extends State<CentresScreen> {
     Widget? legend;
     switch (_layer) {
       case MapLayer.centres:
-        for (final c in centres) {
+        for (final c in onMap) {
           if (!c.point.locationChecked) continue; // listed below, but no pin
           final st = centreStatus(context, c.point);
+          final picked = c.point.id == selectedId;
+          final callout = picked ? _calloutLines(context, app, c) : null;
           pins.add(MapPin(
             id: c.point.id,
             at: c.point.location,
             color: st.$2,
             icon: Icons.local_hospital,
-            selected: c.point.id == selectedId,
-            semantics: '${c.point.name}, ${st.$1}, ${c.distanceKm.toStringAsFixed(1)} km',
+            selected: picked,
+            callout: callout,
+            semantics: [c.point.name, st.$1, ...callout ?? ['${c.distanceKm.toStringAsFixed(1)} km']].join(', '),
           ));
         }
         legend = _Legend(title: context.tr('Relief centres', 'Pusat pemindahan'), rows: [
@@ -134,7 +152,7 @@ class _CentresScreenState extends State<CentresScreen> {
 
     return ListView(
       primary: false,
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         ScreenTitle(context.tr('Centres', 'Pusat'), subtitle: context.tr('Relief centres near you', 'Pusat pemindahan berdekatan anda')),
         if (app.locationIssue != null) ...[
@@ -160,18 +178,18 @@ class _CentresScreenState extends State<CentresScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: kMargin),
           child: AppMap(
-            key: ValueKey(_layer),
+            // Refit the view when a "See all" centre is added
+            key: ValueKey('$_layer-${onMap.length > shortlist.length ? selectedId : ''}'),
             you: app.userLocation,
             pins: pins,
-            // Solid road route when found; a dotted line until then (or when
-            // road routes are not set up / no internet). Past the route limit:
-            // no line, only the highlighted centre pin.
+            // Solid route when found, dotted until then. No line past the route limit.
             route: _layer == MapLayer.centres && sel != null && sel.point.locationChecked
                 ? (road?.path ?? (sel.distanceKm > maxRouteKm ? null : [app.userLocation, sel.point.location]))
                 : null,
             straightLine: road == null,
-            youLabel: context.tr('You are here', 'Anda di sini'),
+            youLabel: app.usingChosenPlace ? context.tr('Your chosen place', 'Tempat pilihan anda', '您选的地点') : context.tr('You are here', 'Anda di sini'),
             legend: legend,
+            locationButton: true,
             onPinTap: (id) {
               if (_layer == MapLayer.centres) {
                 setState(() => _selected = id);
@@ -220,44 +238,25 @@ class _CentresScreenState extends State<CentresScreen> {
           const SizedBox(height: kGap),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: kMargin),
-            child: ChoiceBoxes<bool>(
-              keyPrefix: 'open-only',
-              multiple: true,
-              values: const [true],
-              selected: {if (_openOnly) true},
-              label: (_) => context.tr('Open with space only', 'Dibuka dan ada ruang sahaja', '仅显示开放且有空位'),
-              onTap: (_) => setState(() {
-                _openOnly = !_openOnly;
-                _selected = null;
-              }),
+            child: _Shortlist(
+              picks: shortlist,
+              selectedId: selectedId,
+              onPick: (id) => setState(() => _selected = id),
+              onSeeAll: () async {
+                final id = await Navigator.of(context)
+                    .push<String>(MaterialPageRoute(builder: (_) => AllCentresScreen(selectedId: selectedId)));
+                if (id != null && mounted) setState(() => _selected = id);
+              },
             ),
           ),
           if (sel != null) ...[
             const SizedBox(height: kGap),
             Padding(padding: const EdgeInsets.symmetric(horizontal: kMargin), child: _SelectedCentre(item: sel)),
           ],
-          const SizedBox(height: kGap),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: kMargin),
-            child: AppCard(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                CardLabel(context.tr('Nearest first', 'Paling dekat dahulu')),
-                if (centres.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(context.tr('No relief centres listed.', 'Tiada pusat pemindahan disenaraikan.'), style: context.text.bodyLarge),
-                  ),
-                for (var i = 0; i < centres.length; i++)
-                  _CentreRow(
-                    item: centres[i],
-                    selected: centres[i].point.id == selectedId,
-                    last: i == centres.length - 1,
-                    onTap: () => setState(() => _selected = centres[i].point.id),
-                  ),
-              ]),
-            ),
-          ),
+          NoteText(context.tr(
+              'The list shows open centres within 30 km with room for all $n of you, so your family stays together. If none is that close, it looks up to 150 km. "Less crowded, safer" also weighs how full each centre is and the river near it. Places are held only after you tell the centre you are coming.',
+              'Senarai menunjukkan pusat dibuka dalam 30 km yang muat kesemua $n orang, supaya keluarga anda bersama. Jika tiada yang sedekat itu, ia mencari sehingga 150 km. "Kurang sesak, lebih selamat" juga mengambil kira kepadatan pusat dan sungai berhampiran. Tempat hanya ditahan selepas anda memberitahu pusat anda akan datang.',
+              '列表显示30公里内开放且能容纳您全部 $n 人的中心，让家人在一起。若附近没有，会搜索到150公里。“较不拥挤，更安全”还会考虑中心的拥挤程度和附近河流。告知中心您将前往后，位置才会保留。')),
         ],
         if (_layer == MapLayer.rain) ...[
           const SizedBox(height: kGap),
@@ -330,6 +329,118 @@ class _Legend extends StatelessWidget {
       );
 }
 
+class _Shortlist extends StatelessWidget {
+  const _Shortlist({required this.picks, required this.selectedId, required this.onPick, required this.onSeeAll});
+  final List<(NearbyEvacuation, CentrePick)> picks;
+  final String? selectedId;
+  final ValueChanged<String> onPick;
+  final VoidCallback onSeeAll;
+
+  Widget? _tag(BuildContext context, CentrePick why) => switch (why) {
+        CentrePick.nearestSafest => TagBadge(
+            text: context.tr('Nearest and safest', 'Terdekat dan paling selamat', '最近也最安全'),
+            icon: Icons.near_me, color: const Color(0xFF176B3A), tint: const Color(0xFFE3F2E8)),
+        CentrePick.nearest => TagBadge(
+            text: context.tr('Nearest', 'Terdekat', '最近'), icon: Icons.near_me, color: const Color(0xFF176B3A), tint: const Color(0xFFE3F2E8)),
+        CentrePick.safer => TagBadge(
+            text: context.tr('Less crowded, safer', 'Kurang sesak, lebih selamat', '较不拥挤，更安全'),
+            icon: Icons.verified_user, color: const Color(0xFF1F4E9A), tint: const Color(0xFFE4ECF8)),
+        _ => null,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final n = app.partySize;
+    final fits = picks.any((p) => p.$2 != CentrePick.filler);
+    final all = app.centresInReach.length;
+    return AppCard(
+      key: const ValueKey('centre-shortlist'),
+      padding: EdgeInsets.zero,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+          child: Row(children: [
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(context.tr('For $n ${n == 1 ? 'person' : 'people'}', 'Untuk $n orang', '适合 $n 人'),
+                    key: const ValueKey('party-size'), style: context.text.titleMedium!.copyWith(fontFeatures: AppText.tabular)),
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('party-minus'),
+              tooltip: context.tr('Fewer people', 'Kurang orang', '减少人数'),
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              onPressed: n <= 1 ? null : () => app.setPartySize(n - 1),
+              icon: const Icon(Icons.remove_circle_outline),
+            ),
+            IconButton(
+              key: const ValueKey('party-plus'),
+              tooltip: context.tr('More people', 'Lebih orang', '增加人数'),
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              onPressed: n >= PublicReportsService.maxPeople ? null : () => app.setPartySize(n + 1),
+              icon: const Icon(Icons.add_circle_outline),
+            ),
+          ]),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: TextButton.icon(
+              key: const ValueKey('open-family'),
+              style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FamilyScreen())),
+              icon: const Icon(Icons.family_restroom, size: 20),
+              label: Text(app.family == null
+                  ? context.tr('Family list and location', 'Senarai keluarga dan lokasi', '家人名单与位置')
+                  : context.tr('My family (${app.family!.members.length})', 'Keluarga saya (${app.family!.members.length})',
+                      '我的家人（${app.family!.members.length}）')),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (picks.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(context.tr('No relief centres within 150 km.', 'Tiada pusat pemindahan dalam 150 km.', '150 公里内没有疏散中心。'),
+                    key: const ValueKey('shortlist-none'), style: context.text.bodyLarge),
+              )
+            else if (!fits)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 4),
+                child: Text(
+                    context.tr('No open centre nearby has room for $n people together. Call the district office or 999.',
+                        'Tiada pusat dibuka berdekatan yang muat $n orang bersama. Hubungi pejabat daerah atau 999.',
+                        '附近没有开放的中心能同时容纳 $n 人。请联系县署或拨打999。'),
+                    key: const ValueKey('fit-none'),
+                    style: context.text.bodyMedium),
+              ),
+            for (var i = 0; i < picks.length; i++)
+              CentreRow(
+                item: picks[i].$1,
+                selected: picks[i].$1.point.id == selectedId,
+                last: i == picks.length - 1,
+                tag: _tag(context, picks[i].$2),
+                onTap: () => onPick(picks[i].$1.point.id),
+              ),
+          ]),
+        ),
+        Divider(height: 1, color: context.colors.divider),
+        TextButton(
+          key: const ValueKey('centres-see-all'),
+          style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          onPressed: onSeeAll,
+          child: Text(context.tr('See all ($all)', 'Lihat semua ($all)', '查看全部（$all）'), style: const TextStyle(fontWeight: FontWeight.w600)),
+        ),
+      ]),
+    );
+  }
+}
+
 class _SelectedCentre extends StatelessWidget {
   const _SelectedCentre({required this.item});
   final NearbyEvacuation item;
@@ -343,7 +454,11 @@ class _SelectedCentre extends StatelessWidget {
         ? context.tr('Opens only if the district calls for it', 'Dibuka hanya jika diarahkan oleh daerah')
         : (p.isFull
             ? context.tr('No space left. Choose another centre.', 'Tiada ruang. Pilih pusat lain.')
-            : context.tr('${p.occupancy} of ${p.capacity} spaces taken', '${p.occupancy} daripada ${p.capacity} tempat diisi', '已占用 ${p.occupancy} / ${p.capacity} 个位置'));
+            : [
+                context.tr('${p.taken} of ${p.capacity} spaces taken', '${p.taken} daripada ${p.capacity} tempat diisi', '已占用 ${p.taken} / ${p.capacity} 个位置'),
+                if (p.expected > 0)
+                  context.tr('${p.expected} on the way', '${p.expected} dalam perjalanan', '${p.expected} 人在路上'),
+              ].join(' · '));
     return AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -383,10 +498,10 @@ class _SelectedCentre extends StatelessWidget {
         OutlinedButton.icon(
           key: const ValueKey('centre-directions'),
           onPressed: () async {
-            final messenger = ScaffoldMessenger.of(context);
-            final msg = context.tr('Could not open maps.', 'Peta tidak dapat dibuka.');
+            final host = dialogHost(context);
+            final msg = context.tr('Could not open maps.', 'Peta tidak dapat dibuka.', '无法打开地图。');
             final ok = await app.deps.opener.open(app.directionsTo(p));
-            if (!ok) messenger.showSnackBar(SnackBar(content: Text(msg)));
+            if (!ok && host.mounted) await showProblem(host, msg);
           },
           icon: const Icon(Icons.open_in_new),
           label: Text(context.tr('Open in Google Maps', 'Buka dalam Google Maps', '在Google地图中打开')),
@@ -415,9 +530,7 @@ class _SelectedCentre extends StatelessWidget {
   }
 }
 
-/// "6.2 km · 12 min drive" once the road route is known; otherwise the
-/// distance with "route not loaded yet", or "too far" past the route limit
-/// ([maxRouteKm]), where the app gives no route.
+/// Road distance and time once known, else straight distance or "too far".
 String centreDistance(BuildContext context, AppController app, NearbyEvacuation item, {bool long = false}) {
   if (!item.point.locationChecked) {
     return context.tr('Location not checked yet', 'Lokasi belum disemak', '位置尚未核实');
@@ -430,8 +543,6 @@ String centreDistance(BuildContext context, AppController app, NearbyEvacuation 
   return distanceWithoutRoute(context, item.distanceKm, long: long);
 }
 
-/// A distance before the road route is known: "route not loaded yet", or
-/// "too far" when it is past [maxRouteKm] (no route is asked for then).
 String distanceWithoutRoute(BuildContext context, double distance, {bool long = false}) {
   final km = distance.toStringAsFixed(1);
   if (distance > maxRouteKm) {
@@ -444,12 +555,13 @@ String distanceWithoutRoute(BuildContext context, double distance, {bool long = 
       : context.tr('$km km · route not loaded yet', '$km km · laluan belum dimuatkan', '$km 公里 · 路线尚未载入');
 }
 
-class _CentreRow extends StatelessWidget {
-  const _CentreRow({required this.item, required this.selected, required this.last, required this.onTap});
+class CentreRow extends StatelessWidget {
+  const CentreRow({super.key, required this.item, required this.selected, required this.last, required this.onTap, this.tag});
   final NearbyEvacuation item;
   final bool selected;
   final bool last;
   final VoidCallback onTap;
+  final Widget? tag;
 
   @override
   Widget build(BuildContext context) {
@@ -458,6 +570,7 @@ class _CentreRow extends StatelessWidget {
       button: true,
       selected: selected,
       child: InkWell(
+        key: ValueKey('centre-${item.point.id}'),
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 64),
@@ -468,6 +581,8 @@ class _CentreRow extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(item.point.name, style: context.text.titleMedium),
                 Text(centreDistance(context, AppScope.of(context), item), style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
+                // Under the name, so large text never pushes it off
+                if (tag != null) Padding(padding: const EdgeInsets.only(top: 4), child: tag),
               ]),
             ),
             TagBadge(text: st.$1, color: st.$2, tint: st.$3, icon: st.$4),
@@ -479,27 +594,27 @@ class _CentreRow extends StatelessWidget {
   }
 }
 
-/// Sorted and filtered by the chosen distance; stations with no distance
-/// (location off) are all shown.
+/// Stations with no distance are all shown.
 List<StationStatus> _pick(List<StationStatus> all, ListSort sort, double? withinKm, ListMode mode) =>
     const StationListService().apply(all,
         mode: mode, sortBy: sort == ListSort.nearMe ? SortBy.nearest : SortBy.highestRisk, withinKm: withinKm);
 
-/// Save or unsave a station, with the "up to N areas" message at the limit.
 Future<void> toggleSaved(BuildContext context, String stationId) async {
   final app = AppScope.of(context);
-  final messenger = ScaffoldMessenger.of(context);
+  final host = dialogHost(context);
   final limit = context.tr('You can save up to ${FollowedAreasService.maxAreas} areas. Remove one first.',
       'Anda boleh simpan sehingga ${FollowedAreasService.maxAreas} kawasan. Buang satu dahulu.',
       '最多只能保存 ${FollowedAreasService.maxAreas} 个地区，请先移除一个。');
+  final gone = context.tr('This station no longer exists.', 'Stesen ini tiada lagi.', '此测站已不存在。');
+  // The star fills or empties, so success needs no pop-up
   if (app.isSaved(stationId)) {
     await app.unfollow(stationId);
-  } else if (await app.follow(stationId) == FollowError.limit) {
-    messenger.showSnackBar(SnackBar(content: Text(limit)));
+    return;
   }
+  final error = await app.follow(stationId);
+  if (error != null && host.mounted) await showProblem(host, error == FollowError.limit ? limit : gone);
 }
 
-/// "River levels now" on the left, "Nearest first" on the right, above the cards.
 class _ListHeader extends StatelessWidget {
   const _ListHeader({required this.title, required this.order});
   final String title;
@@ -587,7 +702,6 @@ class _RiverList extends StatelessWidget {
         Builder(builder: (context) {
           final s = list[i];
           final f = app.forecastFor(s.station.id);
-          // Arrow from the AI forecast, kept on the same line as the number.
           final arrow = switch (f?.trend) { Trend.rising => ' ↑', Trend.falling => ' ↓', _ => '' };
           final st = RiskStyle.of(s.isActionable ? s.level : null);
           return Padding(
@@ -595,7 +709,6 @@ class _RiverList extends StatelessWidget {
             child: StationTelemetryCard(
               status: s,
               value: s.riverLevel == null ? '—' : '${metres(s.riverLevel!).replaceAll(' ', ' ')}$arrow',
-              // No usable level: say why in the pill ("Not updated", "Invalid reading").
               pill: StatusPill(
                 text: s.isActionable ? context.levelName(s.level) : (dataIssueLabel(context, s) ?? context.levelName(null)),
                 color: st.onTint,
@@ -631,18 +744,11 @@ class _NoneNear extends StatelessWidget {
       style: context.text.bodyLarge);
 }
 
-/// One station in the River or Rain list, three rows:
-///   name ............................ 0.8 km
-///   0.35 m  [Normal]                  ☆  ›
-///   Updated since 20:21 (11 min ago)
-/// How close it is to the next JPS line, and today's details, are on the
-/// station page. Drag the card right to show Save (or Remove) at the left
-/// edge; drag past 45% of the width, or tap Save, to save it.
+/// Drag right past 45% or tap Save to save the station.
 class StationTelemetryCard extends StatefulWidget {
   const StationTelemetryCard({super.key, required this.status, required this.value, required this.pill});
   final StationStatus status;
 
-  /// "0.35 m ↑" or "14.5 mm/h".
   final String value;
   final Widget pill;
 
@@ -651,10 +757,8 @@ class StationTelemetryCard extends StatefulWidget {
 }
 
 class _StationTelemetryCardState extends State<StationTelemetryCard> with SingleTickerProviderStateMixin {
-  /// Drawer width when left open after a short drag.
   static const double _drawer = 96;
 
-  /// How far the card has moved right, in pixels.
   late final AnimationController _offset = AnimationController(vsync: this, lowerBound: 0, upperBound: 10000, value: 0);
   double _width = 1;
 
@@ -678,7 +782,7 @@ class _StationTelemetryCardState extends State<StationTelemetryCard> with Single
   }
 
   void _dragUpdate(DragUpdateDetails d) {
-    // Only a drag to the right opens it; dragging back left closes it.
+    // Only a drag to the right opens it
     if (_offset.value == 0 && d.delta.dx <= 0) return;
     _offset.value = (_offset.value + d.delta.dx).clamp(0.0, _width);
   }
@@ -715,7 +819,6 @@ class _StationTelemetryCardState extends State<StationTelemetryCard> with Single
             final x = _offset.value;
             final isOpen = x > 0;
             return Stack(children: [
-              // The drawer behind the card, on the left edge: text only, white on amber / red.
               if (isOpen)
                 Positioned.fill(
                   child: Container(
@@ -760,12 +863,11 @@ class _StationTelemetryCardState extends State<StationTelemetryCard> with Single
                         side: c.cardBorder == null ? BorderSide.none : BorderSide(color: c.cardBorder!, width: 1.5),
                       ),
                       child: InkWell(
-                        // While the drawer is open, a tap closes it instead of opening the page.
+                        // A tap closes the open drawer instead of opening the page
                         onTap: isOpen ? () => _moveTo(0) : open,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                            // Row 1: name, distance.
                             ExcludeSemantics(
                               child: Padding(
                                 padding: const EdgeInsets.only(right: 8),
@@ -785,7 +887,6 @@ class _StationTelemetryCardState extends State<StationTelemetryCard> with Single
                                 ]),
                               ),
                             ),
-                            // Row 2: the reading and its status; star and arrow on the right.
                             Row(children: [
                               Expanded(
                                 child: ExcludeSemantics(
@@ -801,7 +902,6 @@ class _StationTelemetryCardState extends State<StationTelemetryCard> with Single
                                   ]),
                                 ),
                               ),
-                              // Hidden (and not tappable) while the drawer is open.
                               IgnorePointer(
                                 ignoring: isOpen,
                                 child: Opacity(
@@ -827,8 +927,7 @@ class _StationTelemetryCardState extends State<StationTelemetryCard> with Single
                               ),
                               const ExcludeSemantics(child: Icon(Icons.chevron_right, color: AppColors.chevron, size: 22)),
                             ]),
-                            // Row 3: when JPS last updated (amber when stale).
-                            ExcludeSemantics(child: UpdatedLine(s)),
+                            ExcludeSemantics(child: SourceLine(s, maxLines: 1)),
                           ]),
                         ),
                       ),
@@ -844,8 +943,7 @@ class _StationTelemetryCardState extends State<StationTelemetryCard> with Single
   }
 }
 
-/// Shown when the phone's location is not available, so people know the
-/// distances are from a sample point.
+/// Says what distances are measured from when the phone's location is unavailable.
 class LocationNotice extends StatelessWidget {
   const LocationNotice({super.key});
 
@@ -866,7 +964,7 @@ class LocationNotice extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              '$why ${context.tr('Distances use a sample point in Segamat.', 'Jarak menggunakan titik contoh di Segamat.', '距离以昔加末的示例地点计算。')}',
+              '$why ${app.areas.isEmpty ? context.tr('Distances use a default point.', 'Jarak menggunakan titik lalai.', '距离以默认地点计算。') : context.tr('Distances use your first saved area.', 'Jarak menggunakan kawasan simpanan pertama anda.', '距离以您的第一个已存地区计算。')}',
               style: context.text.bodyLarge,
             ),
           ),
@@ -874,8 +972,7 @@ class LocationNotice extends StatelessWidget {
         const SizedBox(height: 12),
         FilledButton.tonal(
           key: const ValueKey('location-retry'),
-          // Blocked: open the app's permission page. Switch off: open the
-          // phone's Location page. Either way the app checks again on return.
+          // Opens app permissions or the phone's Location page, then checks again on return
           onPressed: switch (app.locationIssue) {
             LocationIssue.deniedForever || LocationIssue.serviceOff => app.deps.location.openSettings,
             _ => app.retryLocation,
@@ -885,6 +982,13 @@ class LocationNotice extends StatelessWidget {
             LocationIssue.serviceOff => context.tr('Turn on location', 'Hidupkan lokasi', '开启定位'),
             _ => context.tr('Use my location', 'Guna lokasi saya', '使用我的位置'),
           }),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const ValueKey('location-choose-map'),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ChooseLocationScreen())),
+          icon: const Icon(Icons.place_outlined),
+          label: Text(context.tr('Choose a place on the map', 'Pilih tempat pada peta', '在地图上选择地点')),
         ),
       ]),
     );

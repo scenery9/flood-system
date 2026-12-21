@@ -1,6 +1,4 @@
-// TP103: when a station has no usable river level, the app says why in plain
-// words: not updated by JPS, an invalid JPS reading, no JPS warning levels.
-// Sample data; nothing is sent anywhere.
+// TP103: the app says in plain words why a station has no usable river level.
 import 'package:flood_app/screens/home/home_screen.dart';
 import 'package:flood_app/widgets/common.dart';
 import 'package:flood_core/flood_core.dart';

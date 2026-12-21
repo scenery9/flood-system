@@ -4,8 +4,6 @@ import 'package:flood_core/flood_core.dart';
 import 'package:test/test.dart';
 import 'helpers.dart';
 
-/// Round 8: relief centres from Supabase (uploaded from places/centres.csv),
-/// unchecked positions, estimated capacity, and Melaka.
 void main() {
   Map<String, Object?> centre(String id,
           {String name = 'Hall', Object? lat = 3.135347, Object? lon = 101.380869, Object? capacity = 250,
@@ -28,8 +26,18 @@ void main() {
       expect(rows['A']!.locationChecked, isTrue);
       expect(rows['B']!.locationChecked, isFalse);
       expect(rows['B']!.capacityEstimated, isFalse);
-      expect(http.calls.single.uri.queryParameters['select'], '*');
-      expect(http.calls.single.headers.containsKey('Authorization'), isFalse); // public, no sign-in needed
+      final centres = http.calls.where((c) => c.uri.path == '/rest/v1/evacuation_points');
+      expect(centres.single.uri.queryParameters['select'], '*');
+      expect(http.calls.any((c) => c.headers.containsKey('Authorization')), isFalse); // public, no sign-in needed
+      expect(rows['A']!.expected, 0); // no centre_expected view yet: checked-in people only
+    });
+    test('families on the way hold places: 0/200 becomes 3/200', () async {
+      final http = FakeHttp()
+        ..reply('/rest/v1/evacuation_points', 200, jsonEncode([centre('A', capacity: 200, occupancy: 0)]))
+        ..reply('/rest/v1/centre_expected', 200, jsonEncode([{'centre_id': 'A', 'people': 3}]));
+      final a = (await LiveCentreTable(http.api(signedIn: false), store: InMemorySettingsStore(), clock: fixedClock).all()).single;
+      expect([a.occupancy, a.expected, a.taken, a.capacity], [0, 3, 3, 200]);
+      expect(a.spacesLeft, 197);
     });
     test('rows from before places.sql (no new columns) count as checked, not estimated', () async {
       final old = {'id': 'X', 'name': 'Old Hall', 'lat': 3.0, 'lon': 101.5, 'capacity': 100, 'occupancy': 10, 'is_open': true};
@@ -69,10 +77,11 @@ void main() {
       final table = LiveCentreTable(http.api(signedIn: false), store: InMemorySettingsStore(), clock: () => now);
       await table.all();
       await table.byId('A');
-      expect(http.calls, hasLength(1));
+      int loads() => http.calls.where((c) => c.uri.path == '/rest/v1/evacuation_points').length;
+      expect(loads(), 1);
       now = now.add(const Duration(seconds: 61));
       await table.all();
-      expect(http.calls, hasLength(2));
+      expect(loads(), 2);
     });
     test('the public app cannot change centres', () async {
       final table = LiveCentreTable(FakeHttp().api(signedIn: false), store: InMemorySettingsStore());

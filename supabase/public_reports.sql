@@ -1,35 +1,19 @@
--- =====================================================================
--- Round 7: public flood reports ("Flooding here now" or "Damage") and the
--- household's "We're coming" headcount for a relief centre.
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it once, AFTER schema.sql, readings.sql and staff_districts.sql.
--- It mirrors the rules in packages/flood_core (public_reports_service.dart).
---
--- The app only calls the functions at the end of this file, as the phone's
--- anonymous user. Row level security from schema.sql / staff_districts.sql
--- still decides who sees what: a household or reporter sees only their own
--- rows; staff see their own area.
--- =====================================================================
-
--- ---------- damage_reports: sightings, body-height depth, exact time, retry key ----------
+-- Public flood reports and "We're coming" headcounts. Run after schema.sql, readings.sql and staff_districts.sql.
 
 alter table public.damage_reports
   add column kind text not null default 'damage' check (kind in ('damage', 'sighting')),
   add column occurred_at timestamptz,
   add column depth_band text check (depth_band in ('ankle', 'knee', 'waist', 'chest', 'unsure')),
-  -- Made by the phone once per form, so a retry after a network failure
-  -- returns the first report instead of adding a second one.
+  -- Set once per form, so a retry returns the first report instead of a second one
   add column client_ref text check (client_ref is null or length(client_ref) between 8 and 64);
 
--- A sighting ("Flooding here now") has no damage type or severity.
 alter table public.damage_reports alter column type drop not null, alter column severity drop not null;
 alter table public.damage_reports add constraint damage_reports_kind_fields
   check (kind = 'sighting' or (type is not null and severity is not null));
 create unique index damage_reports_client_ref_key on public.damage_reports (reporter_id, client_ref)
   where client_ref is not null;
 
--- A review never changes what the reporter sent (the original trigger in
--- schema.sql already keeps the older fields).
+-- A review never changes what the reporter sent
 create function public.damage_reports_keep_round7() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -43,15 +27,13 @@ end $$;
 create trigger damage_reports_keep_round7 before update on public.damage_reports
   for each row execute function public.damage_reports_keep_round7();
 
--- ---------- headcounts: needs, status, expiry ----------
-
 alter table public.headcounts
   add column needs text[] not null default '{}'
     check (needs <@ array['wheelchair', 'power', 'formula', 'diapers', 'cold_medicine', 'pet', 'other']::text[]),
   add column other_need text not null default '' check (length(other_need) <= 200),
   add column status text not null default 'on_the_way' check (status in ('on_the_way', 'arrived', 'left')),
   add column updated_at timestamptz not null default now(),
-  -- People who forget to tap "Left" stop being counted after 72 hours.
+  -- People who forget to tap "Left" stop counting after 72 hours
   add column expires_at timestamptz not null default now() + interval '72 hours';
 
 create function public.headcounts_before_write() returns trigger
@@ -73,9 +55,7 @@ end $$;
 create trigger headcounts_before_write before insert or update on public.headcounts
   for each row execute function public.headcounts_before_write();
 
--- ---------- helpers ----------
-
--- Text to uuid, or null when it is not a uuid (e.g. a sample centre id).
+-- Text to uuid, or null when it is not a uuid
 create function public.try_uuid(v text) returns uuid
 language sql immutable set search_path = ''
 as $$
@@ -83,7 +63,7 @@ as $$
               then v::uuid end
 $$;
 
--- Nearest open relief centre with space, within 150 km.
+-- Nearest open centre with space, within 150 km
 create function public.nearest_open_centre(p_lat double precision, p_lon double precision)
 returns uuid
 language sql stable security definer set search_path = ''
@@ -99,7 +79,6 @@ as $$
   limit 1
 $$;
 
--- The caller's headcount as the app shows it (null when there is none).
 create function public.headcount_json(p_household uuid) returns json
 language sql stable security invoker set search_path = ''
 as $$
@@ -114,10 +93,6 @@ as $$
   where h.household_id = p_household
 $$;
 
--- ---------- functions the app calls ----------
-
--- p: {"kind": "sighting"|"damage", "lat", "lon", "occurred_at", "client_ref",
---     "depth_band", "depth_m", "type", "severity", "description"}
 create function public.submit_flood_report(p jsonb) returns uuid
 language plpgsql security invoker set search_path = ''
 as $$
@@ -131,7 +106,7 @@ begin
   if me is null then raise exception 'Sign in first'; end if;
   if ref is not null then
     select id into existing from public.damage_reports where reporter_id = me and client_ref = ref;
-    if existing is not null then return existing; end if; -- a retry: same report
+    if existing is not null then return existing; end if;
   end if;
   happened := (p->>'occurred_at')::timestamptz;
   if happened is null then raise exception 'When did it happen?'; end if;
@@ -153,7 +128,6 @@ begin
   return new_id;
 end $$;
 
--- "My reports": newest first, at most 50.
 create function public.my_flood_reports() returns json
 language sql stable security invoker set search_path = ''
 as $$
@@ -168,10 +142,7 @@ as $$
   ) r
 $$;
 
--- p: {"total", "babies", "elderly", "reduced_mobility", "needs": [...],
---     "other_need", "centre_id", "lat", "lon", "status"}
--- The centre is the one the user chose when it exists; otherwise the
--- nearest open centre with space from lat/lon. The location is not stored.
+-- Uses the chosen centre if it exists, else the nearest open one. The location is not stored.
 create function public.submit_headcount(p jsonb) returns json
 language plpgsql security invoker set search_path = ''
 as $$
@@ -205,7 +176,6 @@ create function public.my_headcount() returns json
 language sql stable security invoker set search_path = ''
 as $$ select public.headcount_json(auth.uid()) $$;
 
--- On the way -> Arrived -> Left the centre.
 create function public.set_headcount_status(p_status text) returns json
 language plpgsql security invoker set search_path = ''
 as $$
@@ -219,8 +189,7 @@ create function public.remove_headcount() returns void
 language sql security invoker set search_path = ''
 as $$ delete from public.headcounts where household_id = auth.uid() $$;
 
--- People reported per centre: on the way or arrived, not expired. Totals
--- only (no households), so the public may read them.
+-- Totals per centre only, so the public may read them
 create function public.reported_people() returns table (centre_id uuid, people bigint)
 language sql stable security definer set search_path = ''
 as $$

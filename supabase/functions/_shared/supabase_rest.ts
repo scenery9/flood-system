@@ -1,9 +1,7 @@
-// Calls the project's own database functions (PostgREST RPC) from an Edge Function.
-
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export type Env = (name: string) => string | undefined;
 
-/** The secret (server) key: new sb_secret_ key if set, else the legacy service_role key. */
+/** New sb_secret_ key if set, else the legacy service_role key. */
 export function serverKey(env: Env): string {
   const keys = env('SUPABASE_SECRET_KEYS');
   if (keys) {
@@ -17,7 +15,7 @@ export function serverKey(env: Env): string {
   return legacy;
 }
 
-/** The publishable (public) key: new sb_publishable_ key if set, else the legacy anon key. */
+/** New sb_publishable_ key if set, else the legacy anon key. */
 export function publicKey(env: Env): string {
   const keys = env('SUPABASE_PUBLISHABLE_KEYS');
   if (keys) {
@@ -31,7 +29,7 @@ export function publicKey(env: Env): string {
   return legacy;
 }
 
-/** Headers for a call with [key]. New-style keys go in apikey only; legacy JWT keys also as Bearer. */
+/** New-style keys go in apikey only, legacy JWT keys also as Bearer. */
 export function keyHeaders(key: string): Record<string, string> {
   const h: Record<string, string> = { apikey: key, 'Content-Type': 'application/json' };
   if (!key.startsWith('sb_')) h['Authorization'] = `Bearer ${key}`;
@@ -46,7 +44,6 @@ export class RpcError extends Error {
   }
 }
 
-/** POST /rest/v1/rpc/<name>. Returns the JSON result (null for no content). */
 export async function rpc(
   fetchFn: Fetch, baseUrl: string, headers: Record<string, string>, name: string, args: unknown,
 ): Promise<unknown> {
@@ -67,7 +64,7 @@ export async function rpc(
   return text.trim() ? JSON.parse(text) : null;
 }
 
-/** Compares two secrets without leaking how many characters matched. */
+/** Constant-time compare. */
 export function sameSecret(a: string, b: string): boolean {
   const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
   let diff = x.length ^ y.length;

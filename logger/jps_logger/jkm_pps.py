@@ -1,25 +1,6 @@
-"""Adds the relief centres (PPS) that JKM has opened to places/centres.csv.
+"""Adds PPS that JKM has opened (InfoBencana public map) to places/centres.csv. A PPS stays after it closes.
 
-    python -m jps_logger.jkm_pps            # read JKM InfoBencana and update places/centres.csv
-    python -m jps_logger.jkm_pps --dry-run  # only show what would change
-
-Source: the public map of JKM's InfoBencana portal (infobencanajkmv2.jkm.gov.my),
-which lists every PPS that is open now, with JKM's name, position, number of
-evacuees and how full it is. JKM's full register (about 1,170 PPS in Selangor) is
-only in its staff system, so this reads the open ones each time it runs and keeps
-them: a PPS that has opened once stays in the file after it closes. Run it during
-the monsoon and the list grows with every centre JKM opens.
-
-  * code: PPS-JKM-<JKM's id>, so a centre keeps one row however often it opens.
-  * capacity: JKM gives "kapasiti" as a percentage full (its map colours it at
-    40 and 80), so capacity = evacuees x 100 / kapasiti. When that cannot be worked
-    out (no evacuees yet), DEFAULT_CAPACITY is used and marked as an estimate.
-  * location_checked: yes when JKM's position is given to at least 4 decimals
-    (about 10 m); JKM positions with fewer decimals get no in-app pin or route.
-  * Rows without a JKM code (e.g. the FloodWatch centres) are never changed, and a
-    JKM centre whose name is already in the file is skipped and reported.
-After running, check with `python -m jps_logger.places check`, then commit and
-push: the places workflow uploads the file to Supabase.
+    python -m jps_logger.jkm_pps [--dry-run]
 """
 import argparse
 import csv
@@ -32,19 +13,16 @@ from .jps import HEADERS, TIMEOUT_S
 from .places import BOXES, CENTRE_COLS, DISTRICTS, PLACES_DIR
 
 URL = "https://infobencanajkmv2.jkm.gov.my/api/pusat-buka.php"
-STATE_IDS = {"Selangor": 10, "Melaka": 4}  # InfoBencana's state numbers
+STATE_IDS = {"Selangor": 10, "Melaka": 4}
 DEFAULT_CAPACITY = 100
 CODE_PREFIX = "PPS-JKM-"
-# Kept in capitals when a JKM name is written in title case.
 ABBREVIATIONS = {"SK", "SMK", "SRA", "SRK", "SJK", "SJKC", "SJKT", "SA", "SAR", "SRAI", "KAFA", "RTB", "PPR",
                  "MPAJ", "MPS", "MBSA", "MBPJ", "MBSJ", "MPK", "MDKS", "MDHS", "MDSB", "JKKK", "UKM", "UPM",
                  "UITM", "KRT", "PDRM", "JPS", "JKM", "II", "III", "IV"}
-# Short forms of ordinary words: written like words ("Kg", not "KG").
 SHORT_WORDS = {"KG", "SG", "TMN", "JLN", "BT", "BDR", "LRG", "PT", "SBK"}
 
 
 def fetch_points(state, get=None):
-    """JKM's open PPS in a state (a list of dicts from the public map)."""
     get = get or (lambda url, params: requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT_S))
     r = get(URL, {"a": STATE_IDS[state], "b": 0})
     r.raise_for_status()
@@ -53,7 +31,6 @@ def fetch_points(state, get=None):
 
 
 def tidy_name(name):
-    """'SEKOLAH KEBANGSAAN DATO\\' MAHARAJA LELA' -> "Sekolah Kebangsaan Dato' Maharaja Lela"."""
     name = " ".join(name.replace("\\", "").split())
     words = []
     for w in name.split(" "):
@@ -65,7 +42,7 @@ def tidy_name(name):
 
 
 def capacity_of(point):
-    """(capacity, is_estimate). kapasiti is the percentage full."""
+    """(capacity, is_estimate). kapasiti is the percentage full, so capacity = evacuees x 100 / kapasiti."""
     try:
         pct, people = float(point.get("kapasiti") or 0), float(point.get("mangsa") or 0)
     except (TypeError, ValueError):
@@ -83,7 +60,6 @@ def _precise(value):
 
 
 def to_row(point, state):
-    """A centres.csv row, or None when the point cannot be used (reason given in the second value)."""
     try:
         lat, lon = float(point["latti"]), float(point["longi"])
     except (KeyError, TypeError, ValueError):
@@ -115,7 +91,6 @@ def to_row(point, state):
 
 
 def _with_flags(row):
-    """Adds the reminders that depend on the final values to a JKM row's notes."""
     base = row["notes"].split(";  ")[0]
     flags = []
     if row["capacity_is_estimate"] == "yes":
@@ -126,9 +101,7 @@ def _with_flags(row):
 
 
 def merge(rows, points_by_state):
-    """New list of rows and a list of messages. Existing JKM rows are updated
-    (name, position, district); a capacity worked out from JKM replaces an estimate
-    but is never replaced by one. Other rows are left exactly as they are."""
+    """Updates JKM rows. A capacity from JKM replaces an estimate but never the other way. Other rows are untouched."""
     rows = [dict(r) for r in rows]
     by_code = {r["code"]: r for r in rows}
     names = {r["name"].lower(): r["code"] for r in rows}

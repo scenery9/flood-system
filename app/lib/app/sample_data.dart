@@ -2,15 +2,11 @@ import 'dart:convert';
 
 import 'package:flood_core/flood_core.dart';
 
-/// SAMPLE DATA ONLY, for building and testing the screens.
-/// Relief centre names, places and numbers are made up. The forecast is in
-/// the same format the Python model writes (forecast.json, schema 1) and is
-/// marked as practice data, so the app labels it as such.
+/// SAMPLE DATA ONLY. Made-up centres and a practice forecast in forecast.json format.
 class SampleData {
-  /// Used when the phone's location is off or refused (about 1 km from Kg. Awat, Segamat).
+  /// About 1 km from Kg. Awat, used when location is off or refused
   static final GeoPoint userLocation = GeoPoint(2.566, 102.810);
 
-  /// Areas shown on Home the first time the app opens.
   static const defaultFollowed = ['JHR-AWAT', 'JHR-BULOH', 'SGR-KAJANG'];
 
   static Table<EvacuationPoint> centres() {
@@ -27,15 +23,10 @@ class SampleData {
   }
 }
 
-/// PRACTICE forecast for the live JPS stations, used until the real model's
-/// forecast.json is published (see [FallbackForecastSource]). It is a simple
-/// rule, not the AI: rain in the last hour pushes the river up, and a river
-/// above its normal level slowly drains back. Every file is marked
-/// `is_practice_data`, so the app labels it and keeps it out of alerts.
+/// Simple rule, not the AI, until the real forecast is published. Marked as practice so it stays out of alerts.
 class PracticeForecastSource implements ForecastSource {
   PracticeForecastSource(this.statuses, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
-  /// The statuses just loaded (read on each fetch, so always current).
   final List<StationStatus> Function() statuses;
   final DateTime Function() _clock;
 
@@ -64,15 +55,16 @@ class PracticeForecastSource implements ForecastSource {
         'predicted_level_m': round(pred),
         'low_m': round(pred - bandM),
         'high_m': round(pred + bandM),
+        'range_coverage': 0.8,
         'factors': [
           {'feature': 'rain_sum_1h', 'value': rain, 'impact_m': round(rainPart)},
           {'feature': 'level_above_normal', 'value': round(above), 'impact_m': round(drainPart)},
         ],
-        // next hour: a third of the 3-hour change, with a narrower band
         'next_1h': {
           'predicted_level_m': round(level + (pred - level) / 3),
           'low_m': round(level + (pred - level) / 3 - bandM / 2),
           'high_m': round(level + (pred - level) / 3 + bandM / 2),
+          'range_coverage': 0.8,
         },
       });
     }
@@ -87,7 +79,7 @@ class PracticeForecastSource implements ForecastSource {
   }
 }
 
-/// Serves a forecast.json made relative to "now", so it is never out of date.
+/// Made relative to now, so it is never out of date.
 class SampleForecastSource implements ForecastSource {
   SampleForecastSource({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
   final DateTime Function() _clock;
@@ -103,6 +95,7 @@ class SampleForecastSource implements ForecastSource {
           'predicted_level_m': pred,
           'low_m': low,
           'high_m': high,
+          'range_coverage': 0.8,
           'factors': [for (final x in f) {'feature': x[0], 'value': x[1], 'impact_m': x[2]}],
         };
     return jsonEncode({
@@ -117,9 +110,18 @@ class SampleForecastSource implements ForecastSource {
           ['level_change_1h', 0.07, 0.03],
           ['up_level_change_3h', 0.35, 0.02],
         ])
-          ..['next_1h'] = {'predicted_level_m': 19.99, 'low_m': 19.93, 'high_m': 20.05}
+          ..['next_1h'] = {'predicted_level_m': 19.99, 'low_m': 19.93, 'high_m': 20.05, 'range_coverage': 0.8}
           ..['flood_chance'] = {
             'horizon_hours': 24, 'headline_level': 'warning', 'already': true, 'chance': null,
+            'levels': {
+              'alert': {'already': true, 'chance': null},
+              'warning': {'already': true, 'chance': null},
+              'danger': {'already': true, 'chance': null},
+            },
+            'factors': <Object>[],
+          }
+          ..['flood_chance_3h'] = {
+            'horizon_hours': 3, 'headline_level': 'danger', 'already': true, 'chance': null,
             'levels': {
               'alert': {'already': true, 'chance': null},
               'warning': {'already': true, 'chance': null},
@@ -151,7 +153,7 @@ class SampleForecastSource implements ForecastSource {
             'inputs_now': {'consecutive_wet_hours': 7.0, 'rain_sum_6h': 85.0, 'rain_sum_24h': 96.0},
           }
           ..['flood_chance_3h'] = {
-            'horizon_hours': 3, 'headline_level': 'warning', 'already': false, 'chance': 0.12, 'capped': false,
+            'horizon_hours': 3, 'headline_level': 'danger', 'already': false, 'chance': 0.02, 'capped': false,
             'levels': {
               'alert': {'already': true, 'chance': null},
               'warning': {'already': false, 'chance': 0.12},

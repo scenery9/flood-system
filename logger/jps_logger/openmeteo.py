@@ -1,28 +1,6 @@
-"""Rain forecast from Open-Meteo (open-meteo.com: free, no key), 72 hours ahead.
+"""Open-Meteo rain, 72 h ahead. Backfilled rows set issued_at = valid_at - N days, so training never sees the future.
 
-Two readers, giving rows of the same shape, so the model is trained on exactly
-the kind of value it later gets live:
-
-  live      api.open-meteo.com/v1/forecast, read every 6 hours (weather.py)
-  backfill  previous-runs-api.open-meteo.com: what the models forecast 1, 2 and
-            3 days BEFORE each hour, for days the logger had not yet saved forecasts
-
-Row: station_code, issued_at, valid_at (UTC, whole hours), precip_mm, prob_pct,
-n_models, om_prob_pct.
-
-  precip_mm    mean of the MODELS' forecasts for that hour (a multi-model mean)
-  prob_pct     share of those models forecasting a wet hour (>= WET_HOUR_MM).
-               This is a multi-model "chance of rain", worked out the same way
-               live and in the backfill. (Open-Meteo's own precipitation_probability
-               comes from the ECMWF/GFS ensembles and is not kept for past days,
-               so it cannot be used to train on.)
-  om_prob_pct  Open-Meteo's own precipitation_probability: live only, shown in
-               the app next to prob_pct; empty in backfilled rows.
-
-Backfilled rows say what was known BEFORE the hour: the value from
-"precipitation_previous_dayN" comes from the model run about N days before the
-hour, so issued_at = valid_at - N days. A feature at time t only uses rows with
-issued_at <= t (ml/flood_ml/forecast.py), so nothing from after t is used.
+prob_pct is the share of models forecasting a wet hour, computed the same way live and in backfill.
 """
 import math
 from datetime import datetime, timedelta, timezone
@@ -31,15 +9,14 @@ import requests
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
-# Global models available both live and in the Previous Runs API (checked 27 Nov 2026:
-# every one had all 216 hours for 16-24 Nov at Klang).
+# Models available both live and in the Previous Runs API
 MODELS = ("ecmwf_ifs025", "gfs_seamless", "icon_seamless", "jma_seamless",
           "gem_seamless", "cma_grapes_global", "ukmo_seamless", "meteofrance_seamless")
-WET_HOUR_MM = 0.1      # a "wet hour", the threshold ECMWF uses for its probability of precipitation
-HOURS_AHEAD = 72       # 3 days
-LEAD_DAYS = (1, 2, 3)  # backfill: forecasts made 1, 2 and 3 days earlier
-CELL_DEG = 0.1         # stations closer than this share one request (the models' grids are 9-25 km)
-CHUNK = 40             # locations per request
+WET_HOUR_MM = 0.1      # ECMWF's wet-hour threshold
+HOURS_AHEAD = 72
+LEAD_DAYS = (1, 2, 3)
+CELL_DEG = 0.1         # stations closer than this share one request
+CHUNK = 40
 HEADERS = {"User-Agent": "fyp-flood-logger (student project; reads public forecasts every 6 h)"}
 TIMEOUT_S = 60
 COLUMNS = ["station_code", "issued_at", "valid_at", "precip_mm", "prob_pct", "n_models", "om_prob_pct"]
@@ -47,7 +24,6 @@ FMT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def cells(stations):
-    """{(lat, lon) rounded to CELL_DEG: [station ids]} for stations with a position."""
     out = {}
     for s in stations:
         if s.get("lat") is None or s.get("lon") is None:
@@ -78,7 +54,6 @@ def _where(keys):
 
 
 def summarise_hour(values):
-    """(mean mm, % of models wet, number of models) from one hour's model values; None if none."""
     vals = [v for v in values if v is not None and not (isinstance(v, float) and math.isnan(v)) and v >= 0]
     if not vals:
         return None
@@ -91,9 +66,6 @@ def _utc(text):
 
 
 def live_rows(models_payload, prob_payload, cell_map, issued_at):
-    """Rows for the next HOURS_AHEAD hours after issued_at (UTC datetime).
-    models_payload: one response per cell (same order as cell_map) with hourly
-    precipitation_<model>; prob_payload: the same cells with hourly precipitation_probability."""
     out = []
     issued = issued_at.strftime(FMT)
     for (key, ids), mp, pp in zip(cell_map.items(), models_payload, prob_payload or [None] * len(cell_map)):
@@ -115,7 +87,6 @@ def live_rows(models_payload, prob_payload, cell_map, issued_at):
 
 
 def fetch_live(stations, now=None, session=None):
-    """Live forecast rows for every station with a position. issued_at = the hour of the request."""
     now = (now or datetime.now(timezone.utc)).replace(minute=0, second=0, microsecond=0)
     cell_map = cells(stations)
     rows = []
@@ -129,8 +100,6 @@ def fetch_live(stations, now=None, session=None):
 
 
 def backfill_rows(payload, cell_map, start, end):
-    """Rows from the Previous Runs API: for each hour and each lead day N, the
-    models' forecast made N days before (issued_at = valid_at - N days)."""
     out = []
     for (key, ids), p in zip(cell_map.items(), payload):
         h = p["hourly"]
@@ -151,7 +120,6 @@ def backfill_rows(payload, cell_map, start, end):
 
 
 def fetch_backfill(stations, start, end, session=None):
-    """Backfilled rows for valid hours start <= t < end (UTC datetimes)."""
     cell_map = cells(stations)
     rows = []
     hourly = ",".join(f"precipitation_previous_day{n}" for n in LEAD_DAYS)

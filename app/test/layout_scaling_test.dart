@@ -1,6 +1,4 @@
-// The redesigned Home saved-area card and Centres station cards at the largest
-// text size (1.3x), in high contrast, in all three languages. Any overflow
-// (clipped text) fails the test. Sample data; nothing is sent anywhere.
+// Home and Centres cards at 1.3x text, high contrast, all three languages. Any overflow fails.
 import 'package:flood_app/app/app_controller.dart';
 import 'package:flood_app/screens/centres/centres_screen.dart' show StationTelemetryCard;
 import 'package:flood_app/screens/home/home_screen.dart';
@@ -25,7 +23,7 @@ void main() {
       for (var i = 0; i < app.controller.areas.length; i++) {
         app.controller.selectArea(i);
         await tester.pumpAndSettle();
-        expect(find.byType(AreaCard), findsOneWidget);
+        expect(find.byType(AreaCard), findsWidgets); // neighbour cards are built too, for dragging
         expect(tester.takeException(), isNull);
       }
 

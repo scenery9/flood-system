@@ -6,20 +6,21 @@ import '../../app/forecast_text.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 
-/// The 3-day rain forecast for one station (Open-Meteo and MET Malaysia) and the
-/// plain reasons why the area is, or may become, high risk (JointRiskCalculator).
 class RainOutlookSection extends StatelessWidget {
   const RainOutlookSection({super.key, required this.stationId});
   final String stationId;
+
+  // Hidden because the AI does not use the rain forecast yet, so the reasons card is enough
+  static const showDayCard = false;
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final j = app.jointFor(stationId);
     final o = j?.rainOutlook ?? app.cardForecastFor(stationId)?.rainOutlook;
-    if (j == null && o == null) return const SizedBox.shrink();
+    if (j == null && (o == null || !showDayCard)) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (o != null) ...[
+      if (showDayCard && o != null) ...[
         SectionHeader(context.tr('Rain forecast, next 3 days', 'Ramalan hujan, 3 hari akan datang', '未来3天降雨预报')),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: kMargin),
@@ -52,7 +53,7 @@ class RainOutlookSection extends StatelessWidget {
         ),
       ],
       if (j != null && j.reasons.isNotEmpty) ...[
-        // "At risk" only when the river or the outlook is above Normal.
+        // "At risk" only when the river or outlook is above Normal
         SectionHeader((j.outlook ?? j.measured ?? RiskLevel.normal) == RiskLevel.normal
             ? context.tr('What could change the risk here', 'Apa yang boleh mengubah risiko di sini', '什么可能改变这里的风险')
             : context.tr('Why this area is at risk', 'Kenapa kawasan ini berisiko', '为什么该地区有风险')),
@@ -61,7 +62,6 @@ class RainOutlookSection extends StatelessWidget {
           child: _ReasonsCard(j: j, station: app.statusOf(stationId)?.station),
         ),
       ],
-      // Sources of the bands and forecasts: How the prediction works, and docs/rain-forecast-evidence.md.
       NoteText(context.tr('A forecast can be wrong. The river level now is always the measured one.',
           'Ramalan boleh silap. Paras sungai kini sentiasa bacaan sebenar.', '预报可能有误。目前河流水位始终是实测值。')),
     ]);
@@ -83,7 +83,7 @@ class _DayRow extends StatelessWidget {
         ? null
         : context.tr('${day.chancePct!.round()}% of models expect rain', '${day.chancePct!.round()}% model menjangka hujan',
             '${day.chancePct!.round()}% 的模型预计下雨');
-    // MET Malaysia writes in Malay; English and Chinese get its class in words.
+    // MET writes in Malay, so English and Chinese get its class in words
     final met = day.met == null
         ? day.metText
         : AppScope.of(context).language == AppLanguage.ms
@@ -127,7 +127,6 @@ class _DayRow extends StatelessWidget {
 
 String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
-/// The day's Open-Meteo band as a pill: icon + word, darker blue for more rain.
 class _BandPill extends StatelessWidget {
   const _BandPill({required this.band});
   final DailyRainBand band;
@@ -150,10 +149,7 @@ class _BandPill extends StatelessWidget {
   }
 }
 
-/// The "why at risk" card: the level (the verdict) first, then only the top
-/// reasons, the rest one tap away. Lindenlaub et al. 2026 (people chose about 5 items
-/// for a warning: severity, place, time first); Jansen et al. 2024 (users new to AI
-/// manage short, situated explanations better). docs/literature.md, "Showing the reasons".
+/// Verdict first, then the top reasons (Lindenlaub et al. 2026, Jansen et al. 2024, see docs/literature.md).
 class _ReasonsCard extends StatefulWidget {
   const _ReasonsCard({required this.j, this.station});
   final JointAssessment j;
@@ -224,9 +220,7 @@ class _ReasonsCardState extends State<_ReasonsCard> {
   }
 }
 
-/// Top [max] reasons, most decisive first, one per kind (the heaviest rain day,
-/// the wettest MET day), and everything else. Order: official warning, the
-/// raised outlook, the river itself, then the rain that could change it.
+/// Order is official warning, raised outlook, the river, then the rain. One reason per kind.
 (List<RiskReason>, List<RiskReason>) mainReasons(List<RiskReason> all, {int max = 3}) {
   int rank(String f) => switch (f) {
         'met_warning' => 0,
@@ -240,7 +234,6 @@ class _ReasonsCardState extends State<_ReasonsCard> {
         _ => 8,
       };
   String kind(String f) => f.replaceAll(RegExp(r'\d+$'), '');
-  // The first of a kind wins; forecast days are sorted heaviest first by their mm.
   int mm(RiskReason r) => int.tryParse(RegExp(r'(\d+) mm').firstMatch(r.text)?.group(1) ?? '') ?? 0;
   final sorted = [...all]..sort((a, b) {
       final d = rank(a.factor) - rank(b.factor);
@@ -275,8 +268,7 @@ String _reasonTitle(BuildContext c, String f) => switch (f) {
       _ => c.tr('Heavy rain forecast', 'Ramalan hujan lebat', '大雨预报'),
     };
 
-/// Says where each source's forecast is for: Open-Meteo at the station's own
-/// spot, MET Malaysia for its district (logger/jps_logger/weather.py).
+/// Open-Meteo is for the station's spot, MET Malaysia for its district.
 String _placed(BuildContext c, String text, Station? s) {
   if (s == null) return text;
   if (text.startsWith('Open-Meteo:')) {
@@ -290,8 +282,6 @@ String _placed(BuildContext c, String text, Station? s) {
 
 String metClassText(BuildContext c, MetRainClass k) => c.tr(k.labelEn, k.labelBm);
 
-/// A [RiskReason] in the app's language. English is flood_core's own sentence;
-/// Malay is built from the same numbers.
 String jointReasonText(BuildContext c, RiskReason r, JointAssessment j) {
   if (AppScope.of(c).language != AppLanguage.ms) return r.text;
   final o = j.rainOutlook;

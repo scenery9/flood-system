@@ -30,8 +30,18 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
 - With no saved areas, the card shows the **river station nearest you**, with a Save button.
 - The **AI forecast card** ("Next 3 hours") shows the expected level, a likely range, a gauge
   and a read-aloud button. *Why does the AI say this?* lists the readings that pushed the
-  forecast up or down the most.
-- A **High-risk stations** list, an alert banner, and a **Report flooding** button.
+  forecast up or down the most. A help icon beside the list title explains it in a pop-up.
+  Tapping a reading opens a page that says why it matters, charts that station's last 3 hours
+  (upstream readings show each upstream station), and lists the levels it is judged against.
+  River stations use their JPS Alert, Warning and Danger heights. Rain gauges use the MET Malaysia
+  rain classes (Light, Moderate, Heavy, Very heavy), because JPS sets no levels for rain.
+- A **High-risk stations** list and an alert banner.
+- A **location icon** beside the title, and in the corner of the Centres map. It opens a pop-up that
+  says which location is in use ("Using your phone's location, near Puchong") with a **Change location**
+  button to pick a place on the map instead of GPS, or to switch back. A chosen place is used for the forecast,
+  nearby stations, alerts and the start of routes. Headcounts, family check-ins and SOS texts only send
+  the phone's real position. With no GPS (refused, off, or failed), the app uses Android's approximate
+  location or the last known position, then the first saved area in Home's order, then a fixed point.
 - A shortcut grid: Relief centres, Alerts, **Ongoing floods**, Household, Emergency numbers and **Weather**
   (My areas stays in More and on Home's area cards).
 - **Ongoing floods:** floods JKR reported on roads, ongoing and settled shown apart, each with the
@@ -65,15 +75,19 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
 ### More
 - *Alerts near you now* covers saved areas, the nearest station and stations within 10 km.
   It also lists what the AI expects to reach Warning or Danger within 3 hours.
+  Each row shows the level as a colour icon (a key for Danger, Warning, Alert and Normal sits above
+  the list). Press and hold a row to move it, or swipe it left to remove it after a confirm pop-up.
+  A removed alert stays off the list until the river reaches a higher level, and phone notifications
+  do not change. The page shows the top 5, with *View all* for the rest.
 - **Push notifications**, which arrive even when the app is closed. You choose the
   *Notify me from* level, and can set a river-height alert for any station using its own JPS
   Alert / Warning / Danger heights.
 - Saved areas (add by State, then District), language, text size, high contrast, read aloud,
-  emergency contact, *My reports*, and pages on how the AI works.
+  emergency contact, *Choose a place on the map*, and pages on how the AI works.
 
 ### Staff side (relief centre admin: practice screens, sign-in not yet)
 - Roles: Super Admin, Coordinator (one district), Field Officer (one resource point).
-- Each role has its own access to damage reports, relief centres, stock and headcounts.
+- Each role has its own access to relief centres, stock and headcounts.
 - The rules are enforced in `flood_core` **and** by Supabase row-level security, so a modified
   app cannot get round them.
 - **Relief centre admin dashboard:** More → tap *Relief centre staff* 5 times.
@@ -563,6 +577,9 @@ You only need this to run your own live backend. Full details and history are in
    13. `supabase/shelter.sql`: capacity- and wheelchair-aware centre allocation, supplies needed vs stock
    14. `supabase/report_triage.sql`: 3 reports/hour limit, credibility score, report clusters for staff
 
+   The app no longer has flood reports, so the report parts of `public_reports.sql` and `report_triage.sql`
+   are unused. They stay in the database because the headcount functions share `public_reports.sql`.
+
    Weather and incidents (public data, read by everyone, written only by the logger):
    15. `supabase/weather.sql`: 3-day rain forecast (Open-Meteo, MET Malaysia) and the outlook
    16. `supabase/jkr.sql`: JKR disaster incidents and the JPS gauges near each one
@@ -572,6 +589,19 @@ You only need this to run your own live backend. Full details and history are in
        JKR run log `jkr_run` (after `flood_events.sql`)
    18. `supabase/relief_supplies.sql`: the relief centre supply list (same ids as the app) and
        supplies needed vs stock, with sanitary pads counted in pads (after `shelter.sql`)
+   19. `supabase/arrivals.sql`: a family's "We're coming" holds places at the centre for 6 hours
+       (Suwanno et al., 2023); staff check families in (added to occupancy) and out with
+       `confirm_headcount`; public view `centre_expected`; supplies needed are planned for everyone
+       registered and not marked as left, with the checked-in number beside it (Yin et al., 2023;
+       Zhang et al., 2026) (after `relief_supplies.sql`). Full APA entries and DOIs:
+       `docs/references.md`, refs 32-34.
+   20. `supabase/durations.sql`: how long a river has been at its JPS level (a dip under 1 hour does
+       not restart the clock) and how long it has been raining or dry, added to `jps_latest`
+       (1-hour dry gap: Molina-Sanchis et al., 2016, doi:10.1515/johh-2016-0024) (after
+       `reading_problems.sql`).
+   21. `supabase/input_safety.sql` (run last): refuses typed names and notes that hold hidden
+       control characters, text-direction tricks or `< >`, and caps staff-typed names at 80 letters
+       (OWASP Input Validation Cheat Sheet). The app blocks the same characters as you type.
 
    Then turn on Authentication → *Allow anonymous sign-ins*.
 2. **GitHub repository secrets:** `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. The secret key

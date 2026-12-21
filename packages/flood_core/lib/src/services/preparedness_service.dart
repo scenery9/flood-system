@@ -4,7 +4,6 @@ import '../models/household_profile.dart';
 import '../models/risk_level.dart';
 import 'settings_service.dart';
 
-/// One thing to do on the preparation checklist.
 class PrepItem {
   const PrepItem({
     required this.id,
@@ -17,25 +16,21 @@ class PrepItem {
     this.bring = const [],
   });
 
-  /// Unique across all levels, e.g. "alert.charge".
   final String id;
   final RiskLevel level;
   final String title;
 
-  /// One or two sentences on how to do it.
   final String howTo;
 
   /// Why this item is on the list for this household (null for everyone's items).
   final String? reason;
 
-  /// Advice to remember, not a task to tick ("Do not walk through flood
-  /// water"). Shown apart from the checklist and never counted as done.
+  /// Advice to remember, never ticked or counted
   final bool advice;
 
   /// A number the item asks the user to call (one-tap call button).
   final String? call;
 
-  /// "What to bring" for go-bag items, fitted to the household.
   final List<String> bring;
 }
 
@@ -52,7 +47,6 @@ class _Def {
   final bool advice;
   final String? call;
 
-  /// Has the go-bag "What to bring" list.
   final bool bring;
 }
 
@@ -62,17 +56,13 @@ const _en = AppLanguage.en;
 const _ms = AppLanguage.ms;
 const _zh = AppLanguage.zh;
 
-/// The personalised preparation checklist ("Prepare" tab).
-///
-/// DRAFT wording: review against official NADMA / APM advice before release.
-/// Chinese (Simplified) is a draft: have a native speaker review it.
+/// Personalised checklist. Draft wording, to review against NADMA and APM advice.
 class PreparednessService {
   const PreparednessService();
 
   static bool _needsHelp(HouseholdProfile p) => p.needsHelpToLeave;
 
   static final List<_Def> _defs = [
-    // ---------- Normal ----------
     _Def('normal.gobag', RiskLevel.normal, {
       _en: 'Pack a go-bag',
       _ms: 'Sediakan beg kecemasan',
@@ -128,7 +118,6 @@ class PreparednessService {
       _zh: '准备宠物笼或牵绳、3天的食物和水碗。',
     }, when: (p) => p.pet, reason: _Reason.pet),
 
-    // ---------- Alert ----------
     _Def('alert.charge', RiskLevel.alert, {
       _en: 'Charge phones and power bank',
       _ms: 'Cas telefon dan power bank',
@@ -193,7 +182,6 @@ class PreparednessService {
       _zh: '水灾期间自来水可能中断或不安全。',
     }),
 
-    // ---------- Warning ----------
     _Def('warning.leave', RiskLevel.warning, {
       _en: 'Leave early. Do not wait for Danger',
       _ms: 'Keluar awal. Jangan tunggu tahap Bahaya',
@@ -249,15 +237,7 @@ class PreparednessService {
       _zh: '发一条信息，写明疏散中心的名称。',
     }),
 
-    // ---------- Danger ----------
-    // Official orders first; without one, leave once Danger has held for
-    // 30 minutes (two JPS readings, 15 minutes apart). 30 minutes: an
-    // immediate-evacuation warning needs at least that much lead time because
-    // reaching a shelter takes up to about 25 minutes (Zhang et al. 2024, HESS,
-    // doi:10.5194/hess-28-5229-2024); households that wait past that are the
-    // ones still leaving after 2 hours (Wu et al. 2026, ISCRAM,
-    // doi:10.59297/88b3z432); roads near rivers flood first, so going by car
-    // gets harder each minute (Mizumura & Taguchi 2025, doi:10.1007/s44213-025-00054-7).
+    // Leave once Danger has held 30 min, since reaching a shelter takes up to 25 min (Zhang et al. 2024, doi:10.5194/hess-28-5229-2024)
     _Def('danger.watch', RiskLevel.danger, {
       _en: 'Check official instructions every 15 minutes',
       _ms: 'Semak arahan rasmi setiap 15 minit',
@@ -301,8 +281,6 @@ class PreparednessService {
       _ms: 'Jika tidak dapat keluar, hubungi 999',
       _zh: '如果无法离开，请拨打999',
     }, {
-      // The only advice card at Danger: the two flood-water cautions are part
-      // of it, not separate banners.
       _en: 'Say your address, how many people, and who needs help. '
           'Do not walk or drive through flood water: fast water 15 cm deep can knock a person down. '
           'If you are trapped, go to the highest floor with your phone and wait for rescue. Do not go into a closed attic.',
@@ -315,7 +293,6 @@ class PreparednessService {
     }, advice: true, call: '999'),
   ];
 
-  /// Go-bag contents for everyone, then for this household's needs.
   static List<String> _bring(HouseholdProfile? p, AppLanguage l) {
     String t(String en, String ms, String zh) => switch (l) { _en => en, _ms => ms, _zh => zh };
     return [
@@ -327,7 +304,6 @@ class PreparednessService {
       t('Torch with spare batteries', 'Lampu suluh dengan bateri ganti', '手电筒和备用电池'),
       t('Clothes for 3 days and a towel', 'Pakaian untuk 3 hari dan tuala', '3天的衣物和毛巾'),
       t('Toothbrush, soap and sanitary pads', 'Berus gigi, sabun dan tuala wanita', '牙刷、肥皂和卫生巾'),
-      // For everyone: the household form no longer asks about medicine or machines.
       t('Daily medicine for 7 days and a copy of the prescription, if anyone takes it', 'Ubat harian untuk 7 hari dan salinan preskripsi, jika ada yang mengambilnya',
           '如有人每日服药：7天的药物和处方副本'),
       t('Spare battery and charger for any oxygen or medical machine', 'Bateri simpanan dan pengecas untuk oksigen atau mesin perubatan, jika ada',
@@ -352,14 +328,11 @@ class PreparednessService {
 
   static String _pick(Map<AppLanguage, String> m, AppLanguage l) => m[l] ?? m[_en]!;
 
-  /// Tasks to tick for [level]. With no [profile] (setup skipped) only the
-  /// items for every household are given. Advice is not included; see [advice].
+  /// Without a [profile] only everyone's items are given. Advice is separate.
   List<PrepItem> checklist(RiskLevel level, HouseholdProfile? profile,
           {AppLanguage language = AppLanguage.en}) =>
       _items(level, profile, language, advice: false);
 
-  /// Things to remember at [level] ("Do not walk through flood water"),
-  /// shown apart from the checklist and never ticked.
   List<PrepItem> advice(RiskLevel level, HouseholdProfile? profile, {AppLanguage language = AppLanguage.en}) =>
       _items(level, profile, language, advice: true);
 
@@ -378,12 +351,10 @@ class PreparednessService {
             ),
       ];
 
-  /// Every item id that exists, for checking saved progress.
   static Set<String> get allIds => {for (final d in _defs) d.id};
 }
 
-/// Saves the household profile and checklist progress on the phone.
-/// Give it two separate [SettingsStore]s (a store's save replaces everything in it).
+/// Needs two separate [SettingsStore]s, because a save replaces everything in a store.
 class HouseholdService {
   HouseholdService({required this.profileStore, required this.progressStore});
   final SettingsStore profileStore;
@@ -393,20 +364,17 @@ class HouseholdService {
   static const _skippedKey = 'skipped';
   static const _doneKey = 'done';
 
-  /// Null until the user has saved the household form once.
   Future<HouseholdProfile?> loadProfile() async {
     final m = await profileStore.load();
     if (m[_savedKey] != 'true') return null;
     return HouseholdProfile.fromMap(m);
   }
 
-  /// True when the first-launch form was skipped and never saved.
   Future<bool> setupSkipped() async {
     final m = await profileStore.load();
     return m[_savedKey] != 'true' && m[_skippedKey] == 'true';
   }
 
-  /// Throws [ValidationException] when the number of people is out of range.
   Future<HouseholdProfile> saveProfile(HouseholdProfile p) async {
     if (p.people < HouseholdProfile.minPeople || p.people > HouseholdProfile.maxPeople) {
       throw ValidationException(
@@ -417,7 +385,7 @@ class HouseholdService {
     }
     if (p.mobility > p.people) throw ValidationException('People who need help moving cannot be more than ${p.people}');
     if (p.pets > HouseholdProfile.maxPets) throw ValidationException('At most ${HouseholdProfile.maxPets} pets');
-    // 0 = age groups not given (profiles saved by older versions); the form asks until they match.
+      // 0 means age groups not given by older versions
     if (p.grouped != 0 && !p.groupsMatch) {
       throw ValidationException('Babies, children, adults and older people must add up to ${p.people}');
     }
@@ -428,13 +396,12 @@ class HouseholdService {
     return p;
   }
 
-  /// "Skip for now" on the first-launch form. Does nothing once a profile is saved.
   Future<void> skipSetup() async {
     if (await loadProfile() != null) return;
     await profileStore.save({_skippedKey: 'true'});
   }
 
-  /// Ids of ticked checklist items. Unknown ids from older versions are dropped.
+  /// Unknown ids from older versions are dropped
   Future<Set<String>> doneItems() async {
     final raw = (await progressStore.load())[_doneKey] ?? '';
     final known = PreparednessService.allIds;
@@ -444,7 +411,6 @@ class HouseholdService {
     };
   }
 
-  /// Ticks or unticks one item. Returns the new set.
   Future<Set<String>> setDone(String id, bool done) async {
     if (!PreparednessService.allIds.contains(id)) throw ValidationException('Unknown checklist item');
     final items = await doneItems();
@@ -457,7 +423,6 @@ class HouseholdService {
     return items;
   }
 
-  /// Clears the ticks for one level ("Start again").
   Future<Set<String>> resetLevel(RiskLevel level) async {
     final items = (await doneItems())..removeWhere((id) => id.startsWith('${level.name}.'));
     await progressStore.save({_doneKey: (items.toList()..sort()).join(',')});

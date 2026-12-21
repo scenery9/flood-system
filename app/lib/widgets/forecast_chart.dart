@@ -5,9 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 
-/// River level now and the AI forecast for the next few hours: the most
-/// likely level (dotted line), the likely range (shaded) and the warning
-/// lines it is close to.
 class ForecastChart extends StatelessWidget {
   const ForecastChart({super.key, required this.current, required this.forecast, required this.thresholds, required this.semanticLabel, required this.levelNames, this.nowLabel = 'Now'});
   final String nowLabel;
@@ -63,7 +60,7 @@ class _ChartPainter extends CustomPainter {
     ];
     var lo = math.min(current, f.lowM);
     var hi = math.max(current, f.highM);
-    // Show the nearest warning line above, so people see how close it is.
+    // Show the nearest warning line above
     for (final (_, v) in lines) {
       if (v >= hi && v - hi < (hi - lo) + 0.6) hi = v;
     }
@@ -72,10 +69,8 @@ class _ChartPainter extends CustomPainter {
     hi += pad;
     double y(double v) => plot.bottom - (v - lo) / (hi - lo) * plot.height;
 
-    // Axis.
     canvas.drawLine(Offset(plot.left, plot.bottom), Offset(plot.right, plot.bottom), Paint()..color = grid);
 
-    // Warning lines (dashed) with their names.
     for (final (level, v) in lines) {
       if (v < lo || v > hi) continue;
       final p = Paint()
@@ -90,7 +85,6 @@ class _ChartPainter extends CustomPainter {
 
     final x0 = plot.left + plot.width * 0.08;
     final x1 = plot.right - 4;
-    // Likely range (shaded).
     final band = Path()
       ..moveTo(x0, y(current))
       ..lineTo(x1, y(f.highM))
@@ -98,7 +92,6 @@ class _ChartPainter extends CustomPainter {
       ..close();
     canvas.drawPath(band, Paint()..color = line.withValues(alpha: 0.14));
 
-    // Most likely level (dotted).
     final dot = Paint()
       ..color = line
       ..strokeWidth = 3
@@ -114,7 +107,6 @@ class _ChartPainter extends CustomPainter {
     }
     canvas.drawCircle(Offset(x1, y(f.predictedLevelM)), 4.5, Paint()..color = line);
 
-    // "Now" point.
     canvas.drawCircle(Offset(x0, y(current)), 6, Paint()..color = Colors.white);
     canvas.drawCircle(Offset(x0, y(current)), 6, Paint()
       ..color = line

@@ -1,21 +1,6 @@
-"""Disaster incidents from JKR's public portal (bencana.jkr.gov.my, Sistem eBencana JKR):
-floods, landslides, road collapses on public roads, with their position and status.
+"""JKR road incidents with the nearest JPS gauges and their readings. Officer details are never kept.
 
-    python -m jps_logger.jkr collect            # read the portal, store in Supabase (jkr_incident ...)
-    python -m jps_logger.jkr collect --dry-run --to-files
-                                                # no Supabase: print them and write data/incidents/
-    python -m jps_logger.jkr archive            # finished days from Supabase to data/incidents/
-
-Why: a JKR flood report is an observed flood at a known place and time, which JPS river
-levels alone do not show (e.g. 25 Nov 2026, "Ban Sungai Langat pecah", a river bund breach in
-Kuala Langat). Each incident is stored with the nearest JPS river stations and rain gauges
-and what they read at that moment, so a flood can later be matched to the readings before it.
-
-The portal lists only CURRENT incidents (GET /portal/disasters?page=N, 5 per page), so
-each run stores a snapshot; the history builds up from the runs.
-
-Privacy: the portal's records also hold the reporting officer's name, phone numbers and
-user ids. Those are never kept (only KEEP below is read).
+    python -m jps_logger.jkr collect [--dry-run --to-files] | archive
 """
 import argparse
 import math
@@ -30,8 +15,8 @@ from .archive import DATA_DIR
 BASE = "https://bencana.jkr.gov.my/portal/disasters"
 HEADERS = {"User-Agent": "fyp-flood-logger (student project; reads public incident list hourly)",
            "Accept": "application/json"}
-TIMEOUT_S = 180  # the portal can take close to a minute to answer
-CONNECT_S = 20   # but it accepts the connection at once when it is reachable at all
+TIMEOUT_S = 180  # the portal can take about a minute to answer
+CONNECT_S = 20
 TIMEOUT = (CONNECT_S, TIMEOUT_S)
 MAX_PAGES = 50
 MYT = timezone(timedelta(hours=8))
@@ -69,9 +54,7 @@ def _utc(text):
 
 
 def clean(r, seen_at):
-    """One incident without any personal details. depth_m is JKR's 'water_level_depth':
-    the flood depth for a flood; for slope or road failures JKR uses the same field for
-    the size of the failure, so only read it as water depth when type is Flood."""
+    """depth_m is water depth only for floods, because JKR uses it for failure size otherwise."""
     occurred = None
     if r.get("date"):
         occurred = _utc(f"{r['date']}T{r.get('time') or '00:00:00'}")
@@ -91,7 +74,6 @@ def clean(r, seen_at):
 
 
 def fetch(session=None, state_id=""):
-    """Every current incident (raw portal records)."""
     s = session or requests
     out, page = [], 1
     while page <= MAX_PAGES:
@@ -113,7 +95,6 @@ def distance_km(lat1, lon1, lat2, lon2):
 
 
 def nearest(incident, gauges, kind, n=NEAREST, max_km=NEAR_KM):
-    """The n closest gauges of one kind ("river" / "rain") within max_km, nearest first."""
     if incident["lat"] is None or incident["lon"] is None:
         return []
     found = []
@@ -141,8 +122,6 @@ def gauge_rows(incidents, gauges):
 
 
 def live_gauges(now, problems=None):
-    """JPS river stations and rain gauges (Selangor and Melaka) with position and latest
-    reading, read the same way as the 15-minute logger (collect.py)."""
     from . import jps
     from .collect import SOURCES, _Run, get_page
     problems = [] if problems is None else problems
@@ -170,8 +149,6 @@ def live_gauges(now, problems=None):
 
 
 def incident_points(incidents):
-    """Weather-forecast points for incidents (weather.py): one per incident with a position.
-    Ids are "JKR-<incident id>"; district and state let MET Malaysia match the area."""
     out = []
     for i in incidents:
         if i.get("lat") is None or i.get("lon") is None:
@@ -216,8 +193,7 @@ def collect(now, store=None, files_root=None, session=None, out=print):
                                             "depth_m": i["depth_m"]} for i in incidents],
                      ["incident_id", "seen_at"])
         store.insert("jkr_incident_gauges", near, ["incident_id", "seen_at", "kind", "rank"])
-        # Last: a run that read the whole list. An incident missing from it was taken down by JKR
-        # (supabase/flood_status.sql); a failed or skipped run leaves no row, so it counts as nothing.
+        # Written last, so a failed run never makes an incident look taken down
         store.insert("jkr_run", [{"ran_at": seen_at, "incidents": len(incidents)}], ["ran_at"])
     if files_root is not None:
         from .weather import write_table
@@ -227,13 +203,10 @@ def collect(now, store=None, files_root=None, session=None, out=print):
     return 0, incidents
 
 
-SEEN_COLUMNS = ["situation", "road_status", "depth_m"]  # what jkr_incident_seen keeps per hour
+SEEN_COLUMNS = ["situation", "road_status", "depth_m"]
 
 
 def run_archive(store, root, today, out=print):
-    """Finished Malaysia days (the last two again, plus any day with no file) to
-    data/incidents/jkr/ and jkr_gauges/. Each hourly sighting (jkr_incident_seen) becomes
-    one row: the incident's fixed details from jkr_incident with that hour's status."""
     from .archive import day_bounds
     from .weather import _day, write_table
     root = Path(root)

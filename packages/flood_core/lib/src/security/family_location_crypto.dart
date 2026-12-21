@@ -4,10 +4,7 @@ import 'dart:typed_data';
 import '../errors.dart';
 import 'aes_gcm.dart';
 
-/// The family's shared AES-256 key. Made on the phone that creates the
-/// family and passed on only inside the invite link's #fragment (or its QR
-/// code), so Supabase never sees it. [version] matches
-/// family_groups.key_version and goes up each time the invite is renewed.
+/// AES-256 key made on the creating phone and shared only in the invite link's #fragment.
 class FamilyKey {
   FamilyKey(List<int> bytes, this.version) : bytes = Uint8List.fromList(bytes) {
     if (bytes.length != AesGcmHelper.keyLength) throw ValidationException('Family key must be 32 bytes');
@@ -18,7 +15,6 @@ class FamilyKey {
 
   static Future<FamilyKey> generate({int version = 1}) async => FamilyKey(await AesGcmHelper.newKey(), version);
 
-  /// URL-safe base64 without padding (43 characters), for the link fragment.
   String toBase64Url() => base64Url.encode(bytes).replaceAll('=', '');
 
   static FamilyKey fromBase64Url(String text, int version) {
@@ -30,11 +26,7 @@ class FamilyKey {
   }
 }
 
-/// `floodready://family/join?code=ABC123&v=1#key=<base64url>`.
-///
-/// The key is in the fragment (after `#`): a fragment is never sent in an
-/// HTTP request, so if the link is opened in a browser or previewed by a chat
-/// app, the server still only learns the invite code.
+/// The key is always after `#`, which is never sent to a server. The web form puts the code there too.
 class FamilyInvite {
   FamilyInvite(this.code, this.key);
   final String code;
@@ -42,35 +34,47 @@ class FamilyInvite {
 
   static final _code = RegExp(r'^[A-Za-z0-9_-]{8,32}$');
 
-  Uri toUri() => Uri(
-        scheme: 'floodready',
-        host: 'family',
-        path: '/join',
-        queryParameters: {'code': code, 'v': '${key.version}'},
-        fragment: 'key=${key.toBase64Url()}',
-      );
+  Uri toUri({Uri? web}) => web == null
+      ? Uri(
+          scheme: 'floodready',
+          host: 'family',
+          path: '/join',
+          queryParameters: {'code': code, 'v': '${key.version}'},
+          fragment: 'key=${key.toBase64Url()}',
+        )
+      : Uri(
+          scheme: web.scheme,
+          host: web.host,
+          port: web.hasPort ? web.port : null,
+          path: _norm(web.path),
+          fragment: 'code=$code&v=${key.version}&key=${key.toBase64Url()}',
+        );
 
-  /// Reads an invite link. Throws [ValidationException] if any part is missing
-  /// or if the key was put in the query (where servers would see it).
-  static FamilyInvite parse(Uri uri) {
-    if (uri.scheme != 'floodready' || uri.host != 'family' || uri.path != '/join') {
-      throw ValidationException('Not a FloodReady family invite');
-    }
+  static String _norm(String path) => path.endsWith('/') ? path : '$path/';
+
+  /// Web links only from [web]. Throws if a part is missing or the key is in the query.
+  static FamilyInvite parse(Uri uri, {Uri? web}) {
     if (uri.queryParameters.containsKey('key')) {
       throw ValidationException('Unsafe invite: the key must not be in the link query');
     }
-    final code = uri.queryParameters['code'] ?? '';
+    final Map<String, String> params;
+    if (uri.scheme == 'floodready' && uri.host == 'family' && uri.path == '/join') {
+      params = {...uri.queryParameters, ...Uri.splitQueryString(uri.fragment)};
+    } else if (web != null && uri.scheme == 'https' && uri.host == web.host && _norm(uri.path) == _norm(web.path)) {
+      params = Uri.splitQueryString(uri.fragment);
+    } else {
+      throw ValidationException('Not a FloodReady family invite');
+    }
+    final code = params['code'] ?? '';
     if (!_code.hasMatch(code)) throw ValidationException('The invite code is missing or damaged');
-    final version = int.tryParse(uri.queryParameters['v'] ?? '');
+    final version = int.tryParse(params['v'] ?? '');
     if (version == null || version < 1) throw ValidationException('The invite version is missing');
-    final fragment = Uri.splitQueryString(uri.fragment);
-    final key = fragment['key'];
+    final key = params['key'];
     if (key == null || key.isEmpty) throw ValidationException('The invite key is missing');
     return FamilyInvite(code, FamilyKey.fromBase64Url(key, version));
   }
 }
 
-/// What a phone shares: where it is, battery and when.
 class SharedLocation {
   SharedLocation({required this.lat, required this.lon, required this.at, this.batteryPct}) {
     if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) {
@@ -99,8 +103,6 @@ class SharedLocation {
   }
 }
 
-/// A family member's location as stored in family_locations: only base64
-/// ciphertext and IV, which Supabase cannot read.
 class EncryptedLocation {
   const EncryptedLocation({required this.ciphertext, required this.iv, required this.keyVersion});
   final String ciphertext;
@@ -108,12 +110,7 @@ class EncryptedLocation {
   final int keyVersion;
 }
 
-/// Encrypts locations end to end with the family key (AES-256-GCM).
-///
-/// The associated data binds each ciphertext to its group, member and key
-/// version: a database admin who copies one member's row onto another
-/// member, or replays it under a renewed key, makes decryption fail instead
-/// of showing a false pin.
+/// AES-256-GCM. Associated data binds each row to its group, member and key version, so a copied row fails to decrypt.
 class FamilyLocationCrypto {
   FamilyLocationCrypto._();
 
@@ -128,8 +125,6 @@ class FamilyLocationCrypto {
         ciphertext: sealed.ciphertextBase64, iv: sealed.ivBase64, keyVersion: key.version);
   }
 
-  /// The location, or [DecryptionException] for a wrong key, a row moved to
-  /// another member, an old key version or any changed byte.
   static Future<SharedLocation> decrypt(EncryptedLocation e, FamilyKey key,
       {required String groupId, required String memberId}) async {
     if (e.keyVersion != key.version) throw DecryptionException();

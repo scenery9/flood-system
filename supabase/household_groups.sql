@@ -1,16 +1,10 @@
--- =====================================================================
--- Headcount by age group, pets and health needs.
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it once, AFTER public_reports.sql.
--- Same rules as packages/flood_core (public_reports_service.dart).
--- =====================================================================
+-- Headcount by age group, pets and needs. Run after public_reports.sql.
 
 alter table public.headcounts
   add column children integer not null default 0 check (children >= 0),
   add column adults integer not null default 0 check (adults >= 0),
   add column pets integer not null default 0 check (pets between 0 and 20),
   add column daily_medicine boolean not null default false,
-  -- Someone uses oxygen or another machine that needs power.
   add column power_machine boolean not null default false,
   add constraint headcounts_groups_within_total
     check (babies + children + adults + elderly <= total);
@@ -30,7 +24,6 @@ as $$
   where h.household_id = p_household
 $$;
 
--- Same as in public_reports.sql, now with the age groups, pets and needs.
 create or replace function public.submit_headcount(p jsonb) returns json
 language plpgsql security invoker set search_path = ''
 as $$

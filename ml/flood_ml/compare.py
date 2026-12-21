@@ -1,25 +1,6 @@
-"""Compare many forecasting methods on the SAME data, inputs and time split.
+"""Compares many methods on the same inputs, split and metrics. Writes <out>/comparison.json.
 
-Every method predicts the change in river level over the next 3 hours from the
-same inputs (FEATURES that have at least one value in the training rows: the
-weather-forecast inputs are empty without logged forecasts), is trained on the same oldest 80% of hours and is
-scored on the same newest 20%, with the same metrics:
-MAE, RMSE, NSE, Willmott's d, persistence index, bias and peak error (metrics.py),
-plus skill vs "no change" on MAE.
-
-Methods:
-  baselines   no change; FloodWatch straight-line trend
-  classical   ridge regression; SVR; k-nearest neighbours
-  ensembles   random forest; extra trees; histogram gradient boosting
-  neural      MLP; LSTM and GRU (only when PyTorch is installed)
-  members     XGBoost, LightGBM, CatBoost, random forest, each on its own
-  ours        their weighted ensemble (the model the app uses, explained with TreeSHAP)
-
-Practice data (numbers are NOT results):
-    python -m flood_ml.compare --practice
-Real readings:
     python -m flood_ml.compare --stations stations_klang.json --readings readings.csv
-Writes <out>/comparison.json.
 """
 import argparse
 import json
@@ -37,7 +18,7 @@ from .train import high_water_metrics, linear_trend_prediction, regression_metri
 HERE = Path(__file__).resolve().parent.parent
 SEED = 7
 OURS = "Weighted tree ensemble + TreeSHAP (FloodReady)"
-SEQ_HOURS = 12  # LSTM/GRU look at the last 12 hourly input rows of the station
+SEQ_HOURS = 12
 
 
 def _sklearn_models(fast):
@@ -50,8 +31,7 @@ def _sklearn_models(fast):
     from sklearn.preprocessing import StandardScaler
     from sklearn.svm import SVR
 
-    # Upstream inputs are empty for stations without upstream stations, so
-    # models that cannot take NaN get 0 plus a "was missing" flag.
+    # Models that cannot take NaN get 0 plus a "was missing" flag
     def imputed(est):
         return make_pipeline(SimpleImputer(strategy="constant", fill_value=0, add_indicator=True), est)
 
@@ -77,11 +57,9 @@ def _sklearn_models(fast):
 
 
 def _sequences(feats_all, rows, mean, std, cols):
-    """For each row, the last SEQ_HOURS rows of the same station (scaled, NaN -> 0),
-    zero-padded at the start when there is less history. Rows of one station are
-    consecutive and in time order in build_features' output."""
+    """Last SEQ_HOURS rows of the same station per row, zero-padded at the start."""
     x = ((feats_all[cols] - mean) / std).fillna(0.0).to_numpy(dtype=np.float32)
-    first = feats_all.groupby("station_id").cumcount().to_numpy()  # position within station
+    first = feats_all.groupby("station_id").cumcount().to_numpy()
     out = np.zeros((len(rows), SEQ_HOURS, len(cols)), dtype=np.float32)
     for k, i in enumerate(rows.index.to_numpy()):
         n = min(SEQ_HOURS, first[i] + 1)
@@ -132,12 +110,11 @@ def _score(name, kind, pred, test, stations, seconds):
 
 
 def compare(feats_all, stations, fast=False):
-    """feats_all: build_features() output. Returns the comparison dict."""
-    feats_all = feats_all.reset_index(drop=True)  # row labels = positions, for _sequences
+    feats_all = feats_all.reset_index(drop=True)  # positions as labels, for _sequences
     train, test, cutoff = time_split(feats_all)
     if len(train) < 200 or len(test) < 50:
         raise SystemExit(f"Not enough data to compare (train={len(train)}, test={len(test)} rows)")
-    cols = [f for f in FEATURES if train[f].notna().any()]  # some methods cannot take an all-empty input
+    cols = [f for f in FEATURES if train[f].notna().any()]
     results = [
         _score("No change (persistence)", "baseline", np.zeros(len(test)), test, stations, 0.0),
         _score("Straight-line trend (FloodWatch)", "baseline", linear_trend_prediction(test)[0],
@@ -157,7 +134,7 @@ def compare(feats_all, stations, fast=False):
         t0 = time.perf_counter()
         pred = _recurrent(kind, train, test, feats_all, fast, cols)
         results.append(_score(kind, "neural", pred, test, stations, time.perf_counter() - t0))
-    for name in MEMBERS:  # each ensemble member on its own
+    for name in MEMBERS:
         t0 = time.perf_counter()
         m = make_member(name, fast).fit(train[cols], train[TARGET])
         results.append(_score(f"{MEMBER_NAMES[name]} (single model)", "ensemble member",

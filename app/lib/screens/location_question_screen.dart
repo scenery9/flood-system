@@ -3,9 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/app_controller.dart';
 import '../theme/app_theme.dart';
 
-/// "Use your location?": FloodReady explains why before the phone's own
-/// pop-up appears. Shown when the app opens until the user allows location
-/// or ticks "Don't ask me again" (answers kept by LocationConsentService).
+/// Explains why before the phone's own pop-up appears.
 class LocationQuestionScreen extends StatefulWidget {
   const LocationQuestionScreen({super.key});
 
@@ -54,9 +52,9 @@ class _LocationQuestionScreenState extends State<LocationQuestionScreen> {
                 '找到最近的开放疏散中心及路线。')),
             const SizedBox(height: 4),
             Text(
-                context.tr('Your location is used on this phone. It is only sent when you ask for a route or send a report or headcount.',
-                    'Lokasi anda digunakan dalam telefon ini. Ia hanya dihantar apabila anda meminta laluan atau menghantar laporan atau kiraan.',
-                    '您的位置只在此手机上使用，仅在您查询路线或发送报告、人数登记时才会发送。'),
+                context.tr('Your location is used on this phone. It is only sent when you ask for a route or send a headcount.',
+                    'Lokasi anda digunakan dalam telefon ini. Ia hanya dihantar apabila anda meminta laluan atau menghantar kiraan.',
+                    '您的位置只在此手机上使用，仅在您查询路线或发送人数登记时才会发送。'),
                 style: context.text.bodyMedium),
             const SizedBox(height: 24),
             FilledButton(

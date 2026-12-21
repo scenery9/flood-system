@@ -1,11 +1,6 @@
 name: Publish AI forecast
 
-# Every hour, after the :22 JPS logger run: export all readings since the
-# logger started, retrain, forecast from now, sign, and upload forecast.json
-# and forecast.json.sig to Supabase Storage (bucket "forecasts"). The app
-# shows a forecast only when its signature checks out and it is under 2 hours
-# old, so a failed run simply falls back to the practice forecast.
-# Setup and rollback: docs/forecast-switch-plan.md.
+# Hourly after the :22 logger run. Started by Supabase pg_cron (forecast_schedule.sql) because GitHub's own schedule is unreliable.
 on:
   schedule:
     - cron: '30 * * * *'
@@ -46,13 +41,15 @@ jobs:
           python - <<'EOF'
           import json, sys
           m = json.load(open("output/metrics.json"))
-          ok = (m["skill_vs_baseline"] or 0) > 0 and (m["skill_vs_linear_trend"] or 0) > 0 and m["test_rows"] >= 50
-          print(json.dumps({k: m[k] for k in ("mae_m", "skill_vs_baseline", "skill_vs_linear_trend", "test_rows", "band_m")}))
+          # Publish only states that beat "no change", otherwise keep the old file
+          ok = len(m.get("published_states") or []) > 0
+          print(json.dumps({k: m.get(k) for k in ("mae_m", "skill_vs_baseline", "skill_vs_linear_trend", "test_rows", "band_m", "published_states")}))
+          print(json.dumps({s: {k: v[k] for k in ("test_rows", "mae_m", "baseline_mae_m", "linear_trend_mae_m", "passes")} for s, v in m["by_state"].items()}))
           sys.exit(0 if ok else 1)
           EOF
       - name: Upload forecast.json and its signature
         run: |
-          test -s ml/output/forecast.json.sig   # never publish an unsigned file
+          test -s ml/output/forecast.json.sig
           for f in forecast.json forecast.json.sig; do
             curl -fsS -X POST "$SUPABASE_URL/storage/v1/object/forecasts/$f" \
               -H "apikey: $SUPABASE_SECRET_KEY" -H "Authorization: Bearer $SUPABASE_SECRET_KEY" \

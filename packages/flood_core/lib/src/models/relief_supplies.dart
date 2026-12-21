@@ -1,27 +1,21 @@
-/// The standard relief-centre supply list, with the study behind each item.
-/// Items with an [ReliefSupply.amount] are counted against the people at a
-/// centre (see ResourceService.supplyCheck); the rest are tracked as stock only.
+/// Relief-centre supply list with the study behind each item. Items without an amount are stock only.
 library;
 
-/// How an amount is counted.
 enum SupplyPer {
-  personDay, // each person, each day (water, rice)
-  person, // each person, once per stay (blanket, mattress)
-  padUser, // each person who needs sanitary pads, once per stay; people who did not register count as half
-  elderlyDay, // each person aged 60+, each day (soft food)
-  babyDay, // each baby or toddler (0-3), each day (diapers, infant cereal)
-  family, // each family that asked for it, once per stay (paracetamol)
-  mobility, // each person who uses a wheelchair or walking aid
+  personDay,
+  person, // once per stay
+  padUser, // once per stay
+  elderlyDay, // aged 60+
+  babyDay, // aged 0-3
+  family, // families that asked for it
+  mobility,
 }
 
 enum SupplyGroup { water, food, softFood, bedding, hygiene, baby, health, clothing, mobility }
 
-/// How a centre feeds people. Cooked: the kitchen cooks from dry food
-/// (rice, canned food, oil...). Meal packs: cooked meals are delivered.
-/// Only the food for the chosen way gets a target.
+/// Only the food for the chosen plan gets a target.
 enum FoodPlan { cook, mealPacks }
 
-/// A published source. [doi] is printed as given by the publisher.
 class Evidence {
   const Evidence(this.key, this.cite, this.doi, this.finding);
   final String key;
@@ -30,10 +24,9 @@ class Evidence {
   final String finding;
 }
 
-/// A pack the supply usually comes in, e.g. a 10 kg bag of rice.
 class PackSize {
   const PackSize(this.size, this.name, this.nameMs);
-  final double size; // in the supply's unit
+  final double size;
   final String name;
   final String nameMs;
 }
@@ -47,20 +40,17 @@ class ReliefSupply {
   final String unit;
   final SupplyGroup group;
 
-  /// Amount needed per [per]. Null: tracked as stock only, no target.
+  /// Null means stock only, no target
   final double? amount;
   final SupplyPer? per;
 
-  /// Keys into [ReliefSupplies.evidence].
   final List<String> why;
 
-  /// Handling advice from the studies, shown to staff.
   final String? note;
 
-  /// Packs it comes in; the dashboard shows the need in packs too.
   final List<PackSize> packs;
 
-  /// Food counted only for this way of feeding people (null: always).
+  /// Null means always counted
   final FoodPlan? plan;
 
   bool get counted => amount != null;
@@ -124,12 +114,11 @@ class ReliefSupplies {
     ReliefSupply('water', 'Drinking water', 'Air minuman', 'litre', SupplyGroup.water,
         amount: 3, per: SupplyPer.personDay, why: ['sphere2018', 'goel2026', 'radzuan2025psy'],
         packs: [PackSize(1.5, '1.5 L bottle', 'botol 1.5 L'), PackSize(0.5, '500 ml bottle', 'botol 500 ml'), PackSize(5, '5 L bottle', 'botol 5 L')]),
-    // Meal packs: when cooked meals are delivered (three a day, Radzuan 2025).
+    // Three a day (Radzuan 2025)
     ReliefSupply('meal', 'Cooked meal packs', 'Makanan bermasak (bungkus)', 'pack', SupplyGroup.food,
         amount: 3, per: SupplyPer.personDay, plan: FoodPlan.mealPacks, why: ['radzuan2025ops', 'sakamoto2024'],
         note: 'Check each pack has fish, egg or meat: shelter meals have been short of protein.'),
-    // Cooking at the centre. Rice: 2,100 kcal a day (Sphere) with about 60% from rice
-    // = about 1,260 kcal = 350 g of uncooked rice (3.6 kcal per g).
+    // 2,100 kcal a day (Sphere), about 60% from rice, so about 350 g uncooked
     ReliefSupply('rice', 'Rice', 'Beras', 'kg', SupplyGroup.food,
         amount: 0.35, per: SupplyPer.personDay, plan: FoodPlan.cook, packs: _rice, why: ['sphere2018', 'sakamoto2024', 'goel2026'],
         note: '350 g uncooked rice per person a day: a 10 kg bag feeds about 28 people for a day, a 5 kg bag about 14.'),
@@ -147,7 +136,6 @@ class ReliefSupplies {
         packs: [PackSize(1, '1 kg pack', 'pek 1 kg')], note: '20 g per person a day, for drinks and porridge.'),
     ReliefSupply('biscuits', 'Biscuits (plain, cream crackers)', 'Biskut (kosong, krim)', 'pack', SupplyGroup.food,
         amount: 1, per: SupplyPer.personDay, why: ['goel2026'], note: 'A snack between meals, and food for the first hours before the kitchen runs.'),
-    // Soft food: elderly, sick and babies.
     ReliefSupply('porridge', 'Soft food: rice porridge or instant oats (elderly, sick)', 'Makanan lembut: bubur nasi atau oat segera (warga emas, sakit)',
         'pack', SupplyGroup.softFood, amount: 2, per: SupplyPer.elderlyDay, why: ['sakamoto2024', 'sato2025'],
         note: '2 packs a day for each person aged 60+, and for anyone sick or with swallowing problems. Cook it soft; add egg, fish or milk for protein.'),
@@ -159,7 +147,6 @@ class ReliefSupplies {
         note: '2 a day for each baby or toddler 6 months to 3 years. Right age, not ultra-processed; prepare with clean water. Babies under 6 months: breastfeed.'),
     ReliefSupply('ors', 'Oral rehydration salts (diarrhoea, fever)', 'Garam pemulihan oral (cirit-birit, demam)', 'sachet', SupplyGroup.softFood,
         why: ['radzuan2025ops', 'goel2026'], note: 'For people sick from dirty water: give with clean water and soft food.'),
-    // Bedding.
     ReliefSupply('blanket', 'Blanket', 'Selimut', 'piece', SupplyGroup.bedding,
         amount: 1, per: SupplyPer.person, why: ['radzuan2025ops', 'radzuan2025psy']),
     ReliefSupply('mattress', 'Mattress or bedding roll', 'Tilam atau gulung tidur', 'piece', SupplyGroup.bedding,
@@ -167,21 +154,18 @@ class ReliefSupplies {
     ReliefSupply('mat', 'Sleeping mat', 'Tikar', 'piece', SupplyGroup.bedding, why: ['radzuan2025ops']),
     ReliefSupply('tent', 'Family tent', 'Khemah keluarga', 'piece', SupplyGroup.bedding,
         why: ['radzuan2025ops', 'radzuan2025psy'], note: 'One per family gives privacy.'),
-    // Hygiene.
     ReliefSupply('toiletries', 'Toiletries (soap, toothbrush, toothpaste)', 'Kelengkapan mandi (sabun, berus gigi, ubat gigi)', 'kit',
         SupplyGroup.hygiene, amount: 1, per: SupplyPer.person, why: ['radzuan2025ops', 'almamun2025']),
-    // shortcut: people who did not register count as half needing pads (12 each); drop once every evacuee is registered.
+    // People who did not register count as half needing pads
     ReliefSupply('sanitary_pads', 'Sanitary pads', 'Tuala wanita', 'pad', SupplyGroup.hygiene,
         amount: 24, per: SupplyPer.padUser, why: ['almamun2025', 'safajou2023'],
         packs: [PackSize(24, 'pack of 24', 'pek 24')],
         note: '24 pads (one pack) per person who needs them, from the families\' answers. People who did not register count as half (12 pads = half a pack). Record stock in pads. Give privately, not in the public queue.'),
-    // Babies.
     ReliefSupply('diapers', 'Baby diapers', 'Lampin bayi', 'piece', SupplyGroup.baby,
         amount: 6, per: SupplyPer.babyDay, why: ['radzuan2025ops'], note: '6 a day is a planning figure: change it to local use.'),
     ReliefSupply('formula', 'Baby formula', 'Susu formula bayi', 'tin', SupplyGroup.baby,
         why: ['safajou2023', 'kennedy2026', 'bilgin2024'],
         note: 'Only after a health check of the baby, from one source, and record who got it: free handouts led mothers to stop breastfeeding.'),
-    // Health, clothing, mobility.
     ReliefSupply('first_aid', 'First aid kit', 'Kit pertolongan cemas', 'kit', SupplyGroup.health, why: ['radzuan2025ops']),
     ReliefSupply('paracetamol', 'Paracetamol (500 mg, strip of 10)', 'Parasetamol (500 mg, jalur 10)', 'strip', SupplyGroup.health,
         amount: 1, per: SupplyPer.family, why: ['radzuan2025ops', 'goel2026'],

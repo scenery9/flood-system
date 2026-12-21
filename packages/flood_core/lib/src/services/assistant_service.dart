@@ -8,7 +8,7 @@ import 'monitoring_service.dart';
 import 'station_list_service.dart';
 import 'warning_service.dart';
 
-enum AssistantIntent { emergency, evacuation, reportDamage, whatToDo, stationStatus, warnings, unknown }
+enum AssistantIntent { emergency, evacuation, whatToDo, stationStatus, warnings, unknown }
 
 class AssistantAnswer {
   AssistantAnswer(this.intent, this.text, this.sources);
@@ -20,9 +20,7 @@ class AssistantAnswer {
   static const String disclaimer = 'This is not an official warning.';
 }
 
-/// "Ask the Assistant": a free, rule-based helper. It does not use a paid AI
-/// service; it recognises keywords (English and Malay) and answers only from
-/// the app's own data, always listing its sources.
+/// Rule-based keyword helper (English and Malay) that answers only from app data. No paid AI.
 class AssistantService {
   AssistantService({required this.monitoring, required this.evacuation});
   final MonitoringService monitoring;
@@ -32,7 +30,6 @@ class AssistantService {
 
   static const _emergency = ['emergency', 'kecemasan', '999', 'trapped', 'terperangkap', 'tolong', 'sos'];
   static const _evacuation = ['evacuat', 'shelter', 'relief', 'pps', 'pemindahan', 'where to go', 'pusat'];
-  static const _report = ['report', 'lapor', 'damage', 'kerosakan'];
   static const _whatToDo = ['what to do', 'what should', 'prepare', 'safe', 'apa perlu', 'nak buat', 'selamat', 'sedia'];
   static const _warnings = ['warning', 'amaran', 'high risk', 'berisiko', 'which area', 'kawasan mana', 'flood now'];
   static const _ignore = {'sungai', 'stesen', 'hujan', 'ladang', 'kampung', 'station', 'river'};
@@ -49,12 +46,6 @@ class AssistantService {
           ['Emergency number 999']);
     }
     if (has(_evacuation)) return _evacuationAnswer(userLocation);
-    if (has(_report)) {
-      return AssistantAnswer(AssistantIntent.reportDamage,
-          'Open "Report Flood Damage", pick the place on the map, then choose the date, damage type '
-          'and severity. Leave water depth blank if you are unsure. Track it under "My reports".',
-          ['App guide: Report Flood Damage']);
-    }
 
     final statuses = await monitoring.loadStatuses(userLocation: userLocation);
     final station = _matchStation(q, statuses);
@@ -111,10 +102,9 @@ class AssistantService {
 
   AssistantAnswer _unknown() => AssistantAnswer(AssistantIntent.unknown,
       'I can help with: a station\'s status (e.g. "Kajang"), current warnings, the nearest relief '
-      'centre, what to do, and how to report damage.', const []);
+      'centre, and what to do.', const []);
 
-  /// Finds the station the question is about, by words from its name or
-  /// district. If several match equally (e.g. a district), the riskiest wins.
+  /// If several stations match equally, the riskiest wins
   StationStatus? _matchStation(String q, List<StationStatus> statuses) {
     var best = 0;
     final hits = <StationStatus>[];

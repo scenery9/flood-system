@@ -4,9 +4,9 @@ import '../app/app_controller.dart';
 import '../app/platform.dart';
 import '../screens/more/info_screens.dart';
 import '../theme/app_theme.dart';
+import 'result_dialog.dart';
 
-/// SOS: hold for 2 seconds to call 999. A plain tap opens a sheet with a
-/// "Call 999 now" button, for people who cannot hold a press.
+/// Hold 2 seconds to call 999. A tap opens a sheet for people who cannot hold.
 class SosButton extends StatefulWidget {
   const SosButton({super.key, this.holdTime = const Duration(seconds: 2)});
   final Duration holdTime;
@@ -85,17 +85,15 @@ class _SosButtonState extends State<SosButton> with SingleTickerProviderStateMix
   }
 }
 
-/// Opens the phone dialer with 999, then offers to text the location.
 Future<void> callEmergency(BuildContext context) async {
   final app = AppScope.read(context);
   final ok = await app.deps.opener.open(phoneUri('999'));
   if (!context.mounted) return;
   if (!ok) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(context.tr('Could not open the phone app. Dial 999 yourself.',
-            'Aplikasi telefon tidak dapat dibuka. Dail 999 sendiri.'))));
+    await showProblem(context, context.tr('Could not open the phone app. Dial 999 yourself.',
+        'Aplikasi telefon tidak dapat dibuka. Dail 999 sendiri.', '无法打开电话应用。请自己拨打999。'));
   }
-  await _showAfterCall(context);
+  if (context.mounted) await _showAfterCall(context);
 }
 
 Future<void> showSosSheet(BuildContext context) => showModalBottomSheet<void>(
@@ -163,12 +161,18 @@ Future<void> _showAfterCall(BuildContext context) {
               FilledButton.icon(
                 key: const ValueKey('sos-sms'),
                 onPressed: () async {
-                  final p = app.userLocation;
-                  final text = sheet.tr(
-                      'I need help. My location: https://maps.google.com/?q=${p.lat},${p.lon}',
-                      'Saya perlukan bantuan. Lokasi saya: https://maps.google.com/?q=${p.lat},${p.lon}', '我需要帮助。我的位置：https://maps.google.com/?q=${p.lat},${p.lon}');
+                  // Only the real phone position goes to a rescuer, never a chosen place
+                  final p = await app.gpsPoint();
+                  if (!sheet.mounted) return;
+                  final text = p == null
+                      ? sheet.tr('I need help. My phone could not find my location.', 'Saya perlukan bantuan. Telefon saya tidak dapat mengesan lokasi saya.',
+                          '我需要帮助。我的手机无法取得我的位置。')
+                      : sheet.tr('I need help. My location: https://maps.google.com/?q=${p.lat},${p.lon}',
+                          'Saya perlukan bantuan. Lokasi saya: https://maps.google.com/?q=${p.lat},${p.lon}', '我需要帮助。我的位置：https://maps.google.com/?q=${p.lat},${p.lon}');
+                  final host = dialogHost(sheet);
+                  final fail = sheet.tr('Could not open messages. Call 999 instead.', 'Mesej tidak dapat dibuka. Hubungi 999.', '无法打开短信。请拨打999。');
                   Navigator.of(sheet).pop();
-                  await app.deps.opener.open(smsUri(contact, text));
+                  if (!await app.deps.opener.open(smsUri(contact, text)) && host.mounted) await showProblem(host, fail);
                 },
                 icon: const Icon(Icons.sms),
                 label: Text(sheet.tr('Text my location', 'Hantar lokasi saya')),

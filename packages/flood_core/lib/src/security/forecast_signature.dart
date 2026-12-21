@@ -4,24 +4,14 @@ import 'package:cryptography/cryptography.dart';
 
 import '../services/forecast_service.dart' show ForecastSource;
 
-/// Public keys the app trusts for forecast.json, by key id (base64, 32 bytes).
-///
-/// Made once (docs/forecast-switch-plan.md, step 2b); the private half is the GitHub secret
-/// FORECAST_SIGNING_KEY with FORECAST_KEY_ID = the id below. A file signed by any other key is
-/// rejected and the app keeps the practice forecast, which is the safe default.
-///
-/// To rotate: add the new key here, release the app, then switch the GitHub
-/// secret to the new private key; remove the old id one release later.
+/// Trusted Ed25519 public keys by key id. To rotate, add the new key, release, then switch the GitHub secret.
 const Map<String, String> trustedForecastKeys = {
   'fr-2026-1': 'YteH9yPdcTWIfFI8QUDS235a8/l2FM+pdnX74EulP/Q=',
 };
 
-/// Signed messages start with this, so a signature made by the forecast key
-/// can never be reused for anything other than forecast.json (domain
-/// separation). The Python signer (ml/flood_ml/sign.py) uses the same bytes.
+/// Prefix so the key cannot sign anything else. Same bytes as ml/flood_ml/sign.py.
 const forecastSignaturePrefix = 'FloodReady forecast.json v1\n';
 
-/// The forecast.json bytes do not match a trusted signature.
 class ForecastSignatureException implements Exception {
   ForecastSignatureException(this.message);
   final String message;
@@ -29,12 +19,7 @@ class ForecastSignatureException implements Exception {
   String toString() => 'ForecastSignatureException: $message';
 }
 
-/// Checks [body] (forecast.json exactly as downloaded) against [signatureFile]
-/// (forecast.json.sig: `{"alg": "Ed25519", "key_id": "...", "signature": "<base64>"}`).
-///
-/// Throws [ForecastSignatureException] when the file is malformed, the key id
-/// is not in [trustedKeys], or the signature does not verify. Returns normally
-/// only for a valid signature by a trusted key.
+/// Throws [ForecastSignatureException] unless the signature is valid and from a trusted key.
 Future<void> verifyForecastSignature(String body, String signatureFile,
     {Map<String, String> trustedKeys = trustedForecastKeys}) async {
   final Object? j;
@@ -71,13 +56,7 @@ List<int> _base64(Object? v, int length, String what) {
   return bytes;
 }
 
-/// forecast.json from [body], returned only when [signature] (forecast.json.sig)
-/// proves it was made by the forecast job. Anything else throws, so a
-/// [FallbackForecastSource] around it falls back to the practice forecast
-/// instead of showing a tampered or spoofed warning.
-///
-/// The two files are uploaded one after the other, so for a moment they can
-/// disagree; the app then shows the fallback until its next refresh.
+/// Throws on a bad signature, so [FallbackForecastSource] shows the practice forecast instead.
 class SignedForecastSource implements ForecastSource {
   SignedForecastSource(this.body, this.signature, {this.trustedKeys = trustedForecastKeys});
   final ForecastSource body;

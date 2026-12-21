@@ -1,33 +1,7 @@
-"""Writes a stations file for ml/ with every Selangor and Melaka river station that
-can be used for training: its JPS thresholds, and (optionally) only stations whose
-logged readings look sound.
+"""Stations file for ml/ with JPS thresholds. --data also drops stuck, mostly offline or badly-set stations.
 
-    python -m jps_logger.stations_file --base ../ml/stations_klang.json --out ../ml/stations_training.json
-    python -m jps_logger.stations_file --base ../ml/stations_klang.json --data ../data \
-        --out ../ml/stations_training.json
-
-Thresholds come from the public JPS sites the logger reads (no key needed): the
-Selangor feed, then the Melaka site and publicinfobanjir for Melaka, with the same
-station codes the logger stores readings under. A station is
-left out when a threshold is missing, is 0 (JPS gives 0 for a level it has not
-set, e.g. normal 9.26, alert 0, warning 12), or the thresholds are not in order.
-Entries in --base (e.g. the Klang stations with their upstream links) are kept as
-they are, so their upstream inputs still work; other stations get no upstream.
-
-With --add-positions, an existing stations file only gets map positions (lat, lon)
-added, for the weather forecast (weather.py); nothing else in it changes:
-
+    python -m jps_logger.stations_file --base ../ml/stations_klang.json [--data ../data] --out ../ml/stations_training.json
     python -m jps_logger.stations_file --add-positions ../ml/stations_training.json
-
-A station the JPS sites give no position for gets the average position of the
-stations in its district (or, failing that, its state), with "position": "district"
-or "state", so it is clear the forecast is for the area, not the exact spot.
-
-With --data, the archive files are read too, and a station is also left out when:
-  * it has fewer than --min-readings level readings (offline most of the time),
-  * its level never moves by MIN_RANGE_M (a stuck sensor), or
-  * its usual (median) level is at or above Alert (the thresholds do not fit
-    the readings, so every hour would count as a flood).
 """
 import argparse
 import json
@@ -44,7 +18,7 @@ MIN_RANGE_M = 0.05
 
 
 def thresholds_ok(row):
-    """All four thresholds given, alert/warning/danger not 0, and normal < alert <= warning <= danger."""
+    """JPS gives 0 for a level it has not set, so 0 is rejected."""
     normal, alert, warning, danger = (row.get(src) for _, src in THRESHOLDS)
     if None in (normal, alert, warning, danger) or 0 in (alert, warning, danger):
         return False
@@ -52,7 +26,6 @@ def thresholds_ok(row):
 
 
 def readings_ok(stats, alert, min_readings):
-    """stats: {"n", "min", "max", "median"} of a station's logged levels."""
     if stats is None or stats["n"] < min_readings:
         return False
     return stats["max"] - stats["min"] >= MIN_RANGE_M and stats["median"] < alert
@@ -77,9 +50,7 @@ def _mean_position(points):
 
 
 def add_positions(stations, station_rows):
-    """Adds lat/lon to stations file entries from jps_stations rows (by code).
-    Entries with no position of their own get their district's (else state's)
-    average position and "position": "district" / "state". Returns (entries, missing ids)."""
+    """Stations without a position get their district (else state) average, marked in "position"."""
     pos = {r["station_code"]: (r["lat"], r["lon"]) for r in station_rows
            if r.get("lat") is not None and r.get("lon") is not None}
     out, by_district, by_state = [], {}, {}
@@ -112,9 +83,6 @@ def write_stations(path, stations):
 
 
 def build(station_rows, base=(), reading_stats=None, min_readings=0):
-    """Stations file entries: base entries unchanged, then the other usable river
-    stations by code. station_rows: jps_stations rows (jps.station_rows).
-    reading_stats: {station_code: stats} from level_stats, or None to skip that check."""
     base = list(base)
     taken = {s["id"] for s in base}
     out = []
@@ -130,16 +98,12 @@ def build(station_rows, base=(), reading_stats=None, min_readings=0):
 
 
 def fetch_station_rows(fetch, now):
-    """jps_stations rows of the Selangor river stations, with the river basin from the station list."""
     payloads = [fetch(f"StationRiverLevels/GetWLAllStationData/{d}") for d in jps.DISTRICT_IDS]
     return jps.station_rows(payloads, [], fetch("StationRiverLevels"), [], now)
 
 
 def fetch_melaka_rows(fetch_page, now, problems=None):
-    """jps_stations rows of the Melaka river stations, read the same way as the logger:
-    the Melaka site first, then the stations only publicinfobanjir lists. Stations that
-    publicinfobanjir lists under another code keep the Melaka site's code."""
-    from .collect import _Run  # the logger's own readers, so codes match the stored readings
+    from .collect import _Run  # same readers as the logger, so codes match
     problems = [] if problems is None else problems
     run = _Run(None, fetch_page, None, now, problems)
     site = run.read("Melaka", "river", "melaka-site")
@@ -151,7 +115,6 @@ def fetch_melaka_rows(fetch_page, now, problems=None):
 
 
 def level_stats(levels):
-    """{station_code: {"n", "min", "max", "median"}} from level rows."""
     if not levels:
         return {}
     df = pd.DataFrame(levels).drop_duplicates(["station_code", "observed_at"])

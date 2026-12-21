@@ -1,10 +1,4 @@
-"""TP101 forecast.json signer: same bytes and signature as the app expects.
-
-The fixtures were made by Node's own Ed25519 (an independent implementation)
-from a fixed TEST key and are the ones the Dart verifier is tested with
-(packages/flood_core/test/fixtures/signed), so this proves Python signs
-exactly what the app checks.
-"""
+"""TP101 signer matches the Node-made fixtures that the Dart verifier is tested with."""
 import base64
 import json
 import sys
@@ -24,7 +18,7 @@ SIG = json.loads((FIX / "forecast.json.sig").read_text())
 
 
 def test_same_signature_as_the_app_fixture():
-    # Ed25519 is deterministic: same key and bytes give the same signature.
+    # Ed25519 is deterministic
     assert public_key_b64(KEYS["test_seed"]) == KEYS["test_public_key"]
     assert sign_bytes(BODY, KEYS["test_seed"]) == SIG["signature"]
 

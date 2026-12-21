@@ -1,6 +1,5 @@
 import '../util/geo.dart';
 
-/// A relief centre (PPS).
 class EvacuationPoint {
   EvacuationPoint({
     required this.id,
@@ -14,37 +13,40 @@ class EvacuationPoint {
     this.phone,
     this.locationChecked = true,
     this.capacityEstimated = false,
+    this.expected = 0,
   });
   final String id;
   final String name;
   final GeoPoint location;
   final int capacity;
+  /// Checked in by staff
   final int occupancy;
+
+  /// Families on the way whose places are still held
+  final int expected;
+
+  int get taken => occupancy + expected;
+
+  int get spacesLeft => capacity - taken < 0 ? 0 : capacity - taken;
   final bool isOpen;
 
-  /// The resource point (warehouse) that supplies this centre.
   final String? resourcePointId;
 
-  /// One of [allDistricts] (Selangor or Melaka). Null only for rows made before districts existed.
   final String? district;
 
-  /// The centre's phone number, when known (shows a Call button).
   final String? phone;
 
-  /// False when nobody has checked the map position yet (places/centres.csv):
-  /// the app lists the centre but gives no pin, no road route and never
-  /// suggests it as the nearest centre.
+  /// Unchecked centres get no pin or route and are never suggested
   final bool locationChecked;
 
-  /// True when [capacity] is a guess, not an official figure.
   final bool capacityEstimated;
 
-  bool get isFull => occupancy >= capacity;
+  bool get isFull => taken >= capacity;
   bool get isAvailable => isOpen && !isFull;
 
-  EvacuationPoint copyWith({int? occupancy, bool? isOpen}) => EvacuationPoint(
+  EvacuationPoint copyWith({int? occupancy, bool? isOpen, int? expected}) => EvacuationPoint(
       id: id, name: name, location: location, capacity: capacity,
       resourcePointId: resourcePointId, district: district, phone: phone,
       locationChecked: locationChecked, capacityEstimated: capacityEstimated,
-      occupancy: occupancy ?? this.occupancy, isOpen: isOpen ?? this.isOpen);
+      occupancy: occupancy ?? this.occupancy, isOpen: isOpen ?? this.isOpen, expected: expected ?? this.expected);
 }

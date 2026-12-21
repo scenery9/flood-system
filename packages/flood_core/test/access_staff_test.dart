@@ -14,9 +14,7 @@ void main() {
       expect(AccessControl.can(StaffRole.coordinator, Permission.managePoints), isTrue);
       expect(AccessControl.can(StaffRole.coordinator, Permission.mapInventory), isTrue);
     });
-    test('Field Officer: day-to-day work only (sees reports, does not review them)', () {
-      expect(AccessControl.can(StaffRole.fieldOfficer, Permission.viewReports), isTrue);
-      expect(AccessControl.can(StaffRole.fieldOfficer, Permission.reviewReports), isFalse);
+    test('Field Officer: day-to-day work only', () {
       expect(AccessControl.can(StaffRole.fieldOfficer, Permission.updateStock), isTrue);
       expect(AccessControl.can(StaffRole.fieldOfficer, Permission.managePoints), isFalse);
       expect(AccessControl.can(StaffRole.fieldOfficer, Permission.mapInventory), isFalse);

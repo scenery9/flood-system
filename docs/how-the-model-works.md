@@ -27,14 +27,54 @@ Using future data by mistake is called **data leakage**, and tests check that it
 | River level now | Level above the station's JPS Normal level |
 | Recent change | Level at *t* minus level at *t-1*, *t-2*, *t-3*: how fast the river is moving |
 | Longer level history | Level at *t* minus level at *t-6*, *t-9* … *t-24* (or up to *t-36*), every 3 hours |
-| Tide / daily cycle | What the river did in the 3 hours after the same moment 12 h ago (about one tide) and 25 h ago (about one lunar day) |
+| Tide / daily cycle | What the river did in the 3 hours after the same moment 12 h ago (about one tide) and 25 h ago (about one lunar day). The 3-hour flood chance only uses these at tidal rivers (tide strength 0.3 or more, see below) |
 | Rain | Rain totals over the last 1, 3, 6, 24 and 72 h |
 | Rain history | Wet hours in the last 24 h, current run of rainy hours, wet days in the last 3, and **API** |
 | Upstream | Average level change and rain at the stations upstream (from `stations.json`) |
 | Weather forecast | Open-Meteo and MET Malaysia rain forecast for the next 1-3 days |
+| Rain nearby (option, see below) | Average and heaviest rain over the last 1 and 3 h at other gauges within 15 km |
+| River jumpiness (not used, see below) | How fast this river usually rises after heavy rain, and how much it usually moves in an hour |
+
+**Rain nearby (`nearby_rain()` in `features.py`, added 14 Dec 2026).** A storm often hits gauges around
+a river before it reaches the river's own gauge. For the three floods the model missed, nearby gauges
+logged heavy rain 1 to 5 hours early. So each station gets the average 3-hour rain, the heaviest 1-hour
+rain and the heaviest 3-hour rain at other gauges within 15 km (straight-line distance). Stations with
+no gauge that close get empty values. Like every input, it only uses hours up to now, and it can only
+raise a flood chance. It is offered as an input option ("measured + rain nearby"), but it is not part of
+the default inputs, because it did not catch more floods yet. There are still too few logged floods for
+the model to learn what heavy nearby rain means. Full result in `development-log.md` ("Rain nearby tried").
+
+**River jumpiness (`jumpiness()` in `features.py`, added 14 Dec 2026).** Two facts that describe each
+river, worked out from its own JPS logs. Both are shares of the gap from Normal to Danger, so rivers
+that measure from different zero points can be compared.
+
+- **Rain response:** the middle value (median) of how far the river rose in the 3 hours after a
+  heavy-rain hour (at least 10 mm in the last 3 hours). 0.2 means it usually climbs a fifth of the
+  way to Danger. It stays empty until the river has seen at least 6 heavy-rain hours (about two storms).
+- **Flashiness:** the average size of an hourly change. It is the Richards-Baker flashiness index
+  (Baker et al., 2004) adapted from daily water flow to hourly water level. Rivers near the sea move
+  with the tide, so this one can look high there even without rain, which is why rain response is the
+  main fact. It stays empty for the first 72 hours.
+
+Each value at hour *t* uses only readings up to *t*, so it never peeks at the future, and it settles as
+more storms are logged. **Taken out of the input choices on 14 Dec 2026** because it cut the real-flood
+test from 2 floods caught to 1. Full result in `development-log.md` ("River jumpiness tried and taken
+out"). The code stays for a retest after the monsoon. The districts with the most flood hotspots in the news (Klang, Petaling, Hulu Langat,
+Melaka Tengah, Alor Gajah, Jasin) are scored separately in `metrics.json` under `by_district`, only to
+check the results. News is never a model input.
 
 The MET Malaysia rain radar and 3-hour nowcast on the app's Weather page are **not** model inputs. They are pictures
 for people to look at, with no data the model can read.
+
+**Tide strength (`tide_strength()` in `features.py`, added 15 Dec 2026).** How well a 12.42-hour and a
+23.93-hour wave fit the river's level over the last 14 days, from 0 (no tide) to 1 (pure tide), updated
+once a day. Tide gates near Kuala Selangor and Klang score 0.8 or more, and the rain-fed flood rivers
+score under 0.1. It is not a model input (that was tried and hurt the storm floods). It only decides
+which rivers keep the tide inputs in the 3-hour flood chance (`gate_cycle()` in `probability.py`).
+
+**Storm rise (`storm_rise()`, added 19 Dec 2026, switched off).** The typical rise from just before heavy
+rain to the peak at each river. It caught fewer real floods (3 of 5 fell to 1 of 5), so
+`USE_STORM_RISE = False`.
 
 **API (antecedent precipitation index):** rain over the last 7 days, where each older day counts
 0.85 times as much as the day after it. It measures how soaked the ground already is: wet ground
@@ -46,7 +86,8 @@ sends more rain into the river.
 |---|---|---|
 | Next hour (t+1) | Level at *t+1* minus level at *t* | `next_1h` in `forecast.json` |
 | Next 3 hours (t+3) | Level at *t+3* minus level at *t* | the main forecast in the app |
-| 24 h flood chance | Does the highest level in the next 24 h reach Alert / Warning / Danger? | `flood_chance` (%) |
+| 3 h flood chance (**main alert**) | Does the level reach Alert / Warning / Danger in the next 3 h? Headline: **Danger**, alert at 50% | `flood_chance_3h` (%) |
+| 24 h flood chance (hidden in the app for now) | Does the highest level in the next 24 h reach Alert / Warning / Danger? | `flood_chance` (%) |
 
 The model predicts the **change**, then adds it to the current level. This works for every station
 even though each gauge measures from its own zero point (one reads 2 m on a normal day, another 20 m).
@@ -91,7 +132,11 @@ only the rain *forecast* has not yet earned a place.
 - **Reasons (SHAP values).** How many metres each input pushed the forecast up or down, for example
   "rose 0.4 m in the last 3 h: +0.12 m". For tree models these are exact (*TreeSHAP*): base value +
   all reasons = the forecast, and a test checks it.
-- **Flood chance** for the next 24 h, **calibrated**: a stated 40% should happen about 40% of the time.
+- **Flood chance**, **calibrated**: a stated 40% should happen about 40% of the time. Calibration
+  (Platt scaling) is fitted on the newest days that together hold at least 20 crossings, up to 7 days,
+  so one quiet day cannot push every chance down. The **3-hour
+  chance of reaching Danger** is the main alert (alert at 50%); its Warning % and the 24-hour chance
+  are not shown in the app, because they missed every real flash flood tested (section 7b).
 - **Rain outlook** for the next 3 days, as the model saw it.
 - **Digital signature** (Ed25519, `sign.py`). The app ignores an unsigned or altered file.
 
@@ -105,6 +150,51 @@ Chance = reached / hours. The river's own history is used when it has at least 3
 cell, otherwise all rivers together. For a place, the app takes every river gauge within 10 km and
 shows the most likely one. Limits: 11 days of logs; neighbouring hours are not independent; it says
 "a river near you reaches Danger", not "your street floods" (that needs flood maps).
+
+## 7b. Flood warning test on real floods (`replay.py`, `warnscore.py`)
+
+Each real flood week is held out of training at every station; the frozen model then runs hour by
+hour through it. A flood event is the first hour at a JPS level after at least 6 hours below it.
+A warning is the 3-hour chance of that level at 50% or more while the river is still below it.
+Hit = a warning 1-3 hours before the event; miss = none; false alarm = a warning not followed by
+the level within 3 hours. Scores: detection rate (POD), false alarm rate (FAR), CSI, lead time and
+Brier skill, compared with a simple rule (warn when the river is already one JPS level below).
+
+Result (8 Dec 2026, 4 floods: Dengkil, Jenderam Hilir, Batu 9 and Pekan Meru, 24 Nov - 1 Dec 2026,
+with the weather forecast): Danger POD 50%, FAR 33%, CSI 0.40 (simple rule 0.25), Brier skill
++0.17, warned 1-3 h ahead. Warning: POD 0%, Brier skill -0.03; the river was flat, then passed
+Warning in the same hour as a 35-50 mm downpour, so nothing in the inputs showed it coming. More
+warning time needs radar rain nowcasts (FYP2). Four floods is a small test.
+
+Latest result (20 Dec 2026, data to 18 Dec, 5 floods with Taman Desa Kemuning in Klang added): Danger
+3 of 5 caught (Dengkil 74%, Pekan Meru 75%, Kemuning 93%), no false alarms, CSI 0.60 (simple rule
+0.375), Brier skill +0.18, warned 1-3 h ahead. Still missed: Jenderam Hilir (rose from halfway to
+Danger in one hour) and Batu 9 (no rain at its gauge until it flooded). The steps that got here are in
+`development-log.md`.
+
+## 7c. 15-minute flash flood check (`flash.py`, tested 21 Dec 2026, not used)
+
+A separate check on the 15-minute readings, next to the hourly model, aimed at the two floods it misses.
+Three rules were tested, each with cut-offs chosen on days outside the 5 test floods and then frozen.
+- **Fast rise:** the river rose 10% of its Normal-to-Danger gap in about 30 minutes, with 20 mm or more of
+  rain in the last hour here or within 15 km, while at least halfway to Alert.
+- **Heavy rain nearby (Watch):** 50 mm or more in the last hour at a gauge within 15 km.
+- **Long steady rain:** rain kept going for 2 to 6 hours and dropped 20 to 80 mm, while the river was
+  rising. No setting caught any Danger crossing.
+
+A catch here needs a flag 15 minutes to 3 hours before Danger, because flash floods give little time.
+
+| Rule | False share of alerts, other days | Test floods caught |
+|---|---|---|
+| Fast rise | 0.92 | Kemuning only (already caught by the hourly model) |
+| Watch | 0.99 | Jenderam Hilir, 131 min ahead |
+| Long steady rain | no alerts that reached Danger | none |
+
+It failed both pass marks set before the run: the hourly model plus the check still catches 3 of 5, and
+the fast rise false share is far above 0.5. Only 18 of 133 Danger crossings on the other days followed
+heavy rain (the rest were tides), and every flood followed a short storm, with the longest rain spell
+before any flood at 2.5 h. Batu 9 had under 12 mm at gauges within 15 km. The code and tests stay as an
+experiment for when more storm floods are logged.
 
 ## 7. How the forecast is scored (`metrics.py`)
 

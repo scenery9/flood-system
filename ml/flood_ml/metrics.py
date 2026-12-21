@@ -1,29 +1,7 @@
-"""Prediction metrics for the water-level forecast.
+"""Water-level forecast scores (MAE, RMSE, NSE, Willmott d, PI, bias, peak error).
 
-The model predicts a water LEVEL (in metres), so it is judged as a forecast of a
-continuous value, not as a yes/no detector (no accuracy, precision, recall, F1, AUC).
-Each metric compares the predicted level with the level the river really reached.
-
-  MAE    mean absolute error, metres. The typical size of a miss.
-  RMSE   root mean square error, metres. Like MAE but big misses count more.
-  NSE    Nash-Sutcliffe efficiency (Nash & Sutcliffe 1970). 1 = perfect;
-         0 = no better than guessing each station's average level; below 0 = worse.
-  d      Willmott's index of agreement (Willmott 1981). 0 to 1; 1 = predicted and
-         actual curves agree exactly. Sensitive to misses in timing and size.
-  PI     persistence index (Kitanidis & Bras 1980). 1 = perfect; 0 = no better than
-         "the river stays where it is now"; below 0 = worse. The hard test for a
-         short-term river forecast, where "no change" is already a good guess.
-  bias   mean error, metres. Above 0 = the model predicts too high on average.
-  peak   peak error, metres: at each station's highest actual level in the period,
-         |predicted - actual|, averaged over stations. A flood forecast must get the
-         peaks right, which the averages above can hide.
-
-Why NSE and d are worked out within each station: a river level is measured from a
-local datum (one station reads 2 m at normal, another 20 m), so pooling stations
-around one overall average would give NSE near 1 for any model. Each station's
-actual levels are compared with that station's own average over the period instead.
-Legates & McCabe (1999) recommend reporting a relative measure (NSE or d) together
-with absolute errors (MAE, RMSE), which is the set used here.
+Sources: Corona & Hogue 2025 (doi:10.5194/hess-29-2521-2025), Nash & Sutcliffe 1970 for NSE,
+Lomboli et al. 2026 (doi:10.1038/s41598-026-51831-1) for PI against "no change".
 """
 import numpy as np
 import pandas as pd
@@ -56,6 +34,7 @@ def forecast_metrics(pred_change, rows, target):
     err = pred - actual
     sse = float(np.sum(err ** 2))
     station = rows["station_id"].to_numpy()
+    # Each station's own mean, because every station reads from its own datum
     mean_obs = pd.Series(actual).groupby(station).transform("mean").to_numpy()
     dev_obs = actual - mean_obs
     sst = float(np.sum(dev_obs ** 2))

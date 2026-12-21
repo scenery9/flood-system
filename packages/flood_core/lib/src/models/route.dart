@@ -1,6 +1,5 @@
 import '../util/geo.dart';
 
-/// One turn-by-turn instruction.
 class RouteStep {
   RouteStep({
     required this.instruction,
@@ -12,27 +11,22 @@ class RouteStep {
     this.wayPoint,
   });
 
-  /// openrouteservice's own wording (one language only). The app builds its
-  /// own words from [type], [name] and [exitNumber] when [type] is known.
+  /// Server wording in one language. The app builds its own when [type] is known.
   final String instruction;
   final double distanceM;
   final double durationS;
 
-  /// openrouteservice step type (0 = turn left ... 10 = arrive, 11 = depart,
-  /// 12 = keep left, 13 = keep right). Null on routes saved before it was kept.
+  /// openrouteservice step type. Null on older saved routes.
   final int? type;
 
-  /// Street name, or null when the road has no name ("-" in the reply).
   final String? name;
 
-  /// Roundabout exit to take.
   final int? exitNumber;
 
-  /// Index in [RoutePlan.path] where this step starts.
+  /// Index in [RoutePlan.path] where this step starts
   final int? wayPoint;
 }
 
-/// A road route with steps and the line to draw on the map.
 class RoutePlan {
   RoutePlan({
     required this.from,
@@ -72,7 +66,6 @@ class RoutePlan {
         'path': [for (final p in path) [p.lat, p.lon]],
       };
 
-  /// Throws if the saved data is damaged.
   factory RoutePlan.fromJson(Map<String, dynamic> j) {
     GeoPoint pt(dynamic v) => GeoPoint((v[0] as num).toDouble(), (v[1] as num).toDouble());
     return RoutePlan(

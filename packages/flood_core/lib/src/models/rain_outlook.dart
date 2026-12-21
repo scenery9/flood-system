@@ -1,20 +1,11 @@
-/// A station's rain outlook for the next 3 days, from two sources:
-///  * Open-Meteo: rain in mm and the share of 8 weather models that expect rain
-///  * MET Malaysia: the official forecast text per district and day, and warnings
-///
-/// Read from the Supabase table `weather_outlook` (logger/jps_logger/outlook.py)
-/// or from the `rain_outlook` block in forecast.json (schema 2). Windows count from
-/// the time the outlook was made: day 1 = the next 24 hours, day 2 = 24-48 h,
-/// day 3 = 48-72 h.
+/// 3-day rain outlook per station from Open-Meteo and MET Malaysia. Day 1 is the next 24 h.
 library;
 
-/// Daily rain thresholds (mm in 24 h), the ETCCDI climate indices (docs/references.md):
-/// a rain day (R1mm), a heavy rain day (R10mm), a very heavy rain day (R20mm).
+/// ETCCDI daily rain thresholds R1mm, R10mm and R20mm.
 const double rainDayMm = 1.0;
 const double heavyDayMm = 10.0;
 const double veryHeavyDayMm = 20.0;
 
-/// The daily band of an Open-Meteo rain amount.
 enum DailyRainBand {
   dry('Dry', 'Kering'),
   rainDay('Rain', 'Hujan'),
@@ -34,7 +25,6 @@ enum DailyRainBand {
   }
 }
 
-/// MET Malaysia's forecast, as a class (logger/jps_logger/metmalaysia.py).
 enum MetRainClass {
   none('no rain', 'tiada hujan'),
   somePlaces('rain in some places', 'hujan di beberapa tempat'),
@@ -50,7 +40,7 @@ enum MetRainClass {
       n == null || n < 0 || n > 4 ? null : MetRainClass.values[n.round()];
 }
 
-/// MET Malaysia warning tiers (continuous rain); thunderstorm warnings count as 1.
+/// Thunderstorm warnings count as 1.
 enum MetWarningLevel {
   none('None', 'Tiada'),
   waspada('Alert (Waspada)', 'Waspada'),
@@ -76,29 +66,24 @@ class DayRain {
     this.metThunder,
   });
 
-  /// 1, 2 or 3.
   final int day;
 
-  /// Open-Meteo: mm in this 24-hour window (8-model mean).
+  /// 8-model mean
   final double? mm;
 
-  /// Open-Meteo: highest share of models (%) expecting a wet hour in the window.
   final double? chancePct;
 
-  /// Open-Meteo's own probability of precipitation (live only).
   final double? openMeteoChancePct;
   final MetRainClass? met;
 
-  /// MET Malaysia's own words, e.g. "Ribut petir di beberapa tempat".
   final String? metText;
   final bool? metThunder;
 
   DailyRainBand? get band => DailyRainBand.fromMm(mm);
 
-  /// Do the two sources agree on rain / no rain? Null when one is missing.
+  /// Null when one source is missing
   bool? get sourcesAgree => mm == null || met == null ? null : (mm! >= rainDayMm) == (met!.index >= 1);
 
-  /// "the next 24 hours", "24-48 hours from now", "48-72 hours from now".
   String get windowEn => switch (day) {
         1 => 'the next 24 hours',
         2 => '24-48 hours from now',
@@ -125,10 +110,8 @@ class RainOutlook {
   final double? next3hMm;
   final double? next3hChancePct;
 
-  /// Always 3 entries: day 1, 2 and 3.
   final List<DayRain> days;
 
-  /// How many of the next 3 days are forecast rain days (>= 1 mm).
   final int? rainDays3d;
   final double? total3dMm;
   final MetWarningLevel warning;
@@ -141,8 +124,7 @@ class RainOutlook {
   static double? _d(Object? v) => v is num && v.isFinite ? v.toDouble() : null;
   static DateTime? _t(Object? v) => v is String ? DateTime.tryParse(v)?.toUtc() : null;
 
-  /// From a `weather_outlook` row or a forecast.json `rain_outlook` block
-  /// (the same names; forecast.json has no MET text or times).
+  /// forecast.json uses the same names but has no MET text or times
   factory RainOutlook.fromJson(String stationId, Map j) {
     return RainOutlook(
       stationId: stationId,

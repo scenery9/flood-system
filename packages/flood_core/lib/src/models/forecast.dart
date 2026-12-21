@@ -20,11 +20,7 @@ class LevelChance {
   final double? chance;
 }
 
-/// Chance of a flood within [horizonHours] (ml/flood_ml/probability.py). "Flood" is the
-/// river reaching [headlineLevel] (JPS Warning, Amaran); [levels] also holds Alert and
-/// Danger. A higher level never has a higher chance than a lower one.
-/// [factors] are the headline model's exact TreeSHAP values in log-odds: positive raises
-/// the chance. [inputsNow] are the readings behind the reasons (rain hours, mm, ...).
+/// Chance of reaching [headlineLevel] within [horizonHours]. [factors] are TreeSHAP log-odds, positive raises it.
 class FloodChance {
   FloodChance({
     required this.horizonHours,
@@ -39,19 +35,17 @@ class FloodChance {
   final int horizonHours;
   final RiskLevel headlineLevel;
 
-  /// The river is at [headlineLevel] or above now.
   final bool already;
 
   /// 0-1 for [headlineLevel]; null when [already] or not known.
   final double? chance;
   final Map<RiskLevel, LevelChance> levels;
 
-  /// Same shape as the level forecast's factors; impactM holds the log-odds impact.
+  /// impactM holds the log-odds impact here
   final List<ForecastFactor> factors;
   final Map<String, double> inputsNow;
 
-  /// The headline chance was lowered to the Alert chance (a river must pass Alert first),
-  /// so the factors add up to a little more than it.
+  /// Lowered to the Alert chance, so the factors add up to a little more
   final bool capped;
 
   bool get alreadyAtAlert => levels[RiskLevel.alert]?.already ?? (headlineLevel == RiskLevel.alert && already);
@@ -71,16 +65,18 @@ class ChanceCheck {
 
 /// The next-hour forecast (t+1) from the separate 1-hour model (`next_1h` in forecast.json).
 class NextHourForecast {
-  NextHourForecast({required this.validAt, required this.predictedLevelM, required this.lowM, required this.highM});
+  NextHourForecast(
+      {required this.validAt, required this.predictedLevelM, required this.lowM, required this.highM, this.rangeCoverage});
 
-  /// One hour after the reading the forecast started from.
   final DateTime validAt;
   final double predictedLevelM;
   final double lowM;
   final double highM;
+
+  /// Share of test hours inside [lowM]..[highM], null when unconfirmed
+  final double? rangeCoverage;
 }
 
-/// One station's entry in forecast.json, exactly as the model wrote it.
 class RawStationForecast {
   RawStationForecast({
     required this.stationId,
@@ -94,6 +90,7 @@ class RawStationForecast {
     this.floodChance,
     this.floodChance3h,
     this.nextHour,
+    this.rangeCoverage,
   });
   final String stationId;
   final DateTime basedOn;
@@ -103,15 +100,16 @@ class RawStationForecast {
   final double highM;
   final List<ForecastFactor> factors;
 
-  /// Schema 2: the 3-day rain outlook the model saw (null in schema 1 or when none was logged).
+  /// Null in schema 1 or when no outlook was logged
   final RainOutlook? rainOutlook;
   final FloodChance? floodChance;
 
-  /// The same chance within 3 hours (`flood_chance_3h`), from a second model.
   final FloodChance? floodChance3h;
 
-  /// Null when the file has no (valid) `next_1h` for this station.
   final NextHourForecast? nextHour;
+
+  /// Share of test hours inside [lowM]..[highM], null when unconfirmed
+  final double? rangeCoverage;
 }
 
 class ForecastFile {
@@ -133,7 +131,6 @@ class ForecastFile {
   final bool isPracticeData;
   final Map<String, RawStationForecast> stations;
 
-  /// Whether the model was trained with weather-forecast inputs (chosen on validation).
   final bool weatherForecastUsed;
   final ChanceCheck? chanceCheck;
   final ChanceCheck? chanceCheck3h;
@@ -141,7 +138,6 @@ class ForecastFile {
 
 enum Trend { rising, steady, falling }
 
-/// What the UI shows for one station: the forecast line and the "Why?" reasons.
 class StationForecast {
   StationForecast({
     required this.stationId,
@@ -165,51 +161,49 @@ class StationForecast {
     this.floodChance3h,
     this.chanceCheck3h,
     this.nextHour,
+    this.rangeCoverage,
+    this.otherImpactM = 0,
   });
   final String stationId;
   final int horizonHours;
 
-  /// The time the forecast is for.
   final DateTime validAt;
+
+  /// Metres from every input not in [factors], so the shown reasons plus this equal [changeM]
+  final double otherImpactM;
   final double predictedLevelM;
   final double lowM;
   final double highM;
   final double changeM;
   final Trend trend;
 
-  /// Null for stations without thresholds.
   final RiskLevel? predictedRisk;
 
   /// Risk level if the river reaches the top of the likely range.
   final RiskLevel? worstCaseRisk;
 
-  /// One line, e.g. "Expected to rise to Warning level in about 3 hours".
   final String summary;
 
-  /// Up to three plain-language reasons ("Kenapa?").
   final List<String> reasons;
   final bool isPracticeData;
 
-  /// Risk level of the current reading the forecast started from (null without thresholds).
   final RiskLevel? currentRisk;
 
-  /// The inputs behind [reasons], in the same order, so the app can word
-  /// them in other languages.
+  /// Inputs behind [reasons], same order, so the app can translate them
   final List<ForecastFactor> factors;
 
-  /// The 3-day rain outlook the forecast was made with, if any.
   final RainOutlook? rainOutlook;
 
-  /// Chance of reaching Alert within 24 hours, and how trustworthy it was on its check day.
   final FloodChance? floodChance;
   final ChanceCheck? chanceCheck;
 
-  /// The same within 3 hours, shown beside the 3-hour level forecast.
   final FloodChance? floodChance3h;
   final ChanceCheck? chanceCheck3h;
 
-  /// The level in one hour (t+1), when the model gave one.
   final NextHourForecast? nextHour;
+
+  /// Share of test hours inside [lowM]..[highM], null when unconfirmed
+  final double? rangeCoverage;
 
   static const String disclaimer = 'This is a computer prediction, not an official warning.';
 }

@@ -1,23 +1,4 @@
--- =====================================================================
--- Push alerts: phones register, choose stations, and get a notification
--- when the river reaches their level, even with the app closed.
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it once, AFTER schema.sql, readings.sql and staff_districts.sql.
--- Then follow supabase/alerts_schedule.sql to check every 15 minutes.
---
--- Who can do what:
---   a phone (signed in anonymously) = sees and changes only its own token and rules
---   anon                            = reads the latest readings (public JPS data)
---   service_role (Edge Function send-alerts) = runs the check and records what was sent
---
--- The alert rules are the same as packages/flood_core AlertRules:
---   first time true -> notify; river moves up a level -> notify again;
---   at Danger -> repeat every 45 min; gone for 60 min -> starts again;
---   height alerts have a 0.10 m buffer once they have fired;
---   readings older than 3 hours (or from the future) change nothing.
--- =====================================================================
-
--- ---------- latest reading per station (also used by the app) ----------
+-- Push alerts by station and level. Run after schema.sql, readings.sql and staff_districts.sql, then alerts_schedule.sql.
 
 create view public.jps_latest with (security_invoker = on) as
 select s.station_code, s.name, s.district, s.river_basin, s.lat, s.lon,
@@ -33,9 +14,7 @@ left join lateral (select hourly_mm, observed_at from public.jps_rainfall x
                    order by observed_at desc limit 1) f on true;
 grant select on public.jps_latest to anon, authenticated, service_role;
 
--- Risk level from the river level and the station's thresholds
--- (same as flood_core RiskCalculator). Null when thresholds are missing or
--- do not rise.
+-- Same as flood_core RiskCalculator. Null when thresholds are missing or do not rise.
 create function public.river_risk(lvl double precision, normal double precision,
     alert double precision, warning double precision, danger double precision)
 returns text language sql immutable set search_path = ''
@@ -53,10 +32,7 @@ create function public.risk_rank(level text) returns int
 language sql immutable set search_path = ''
 as $$ select case level when 'alert' then 1 when 'warning' then 2 when 'danger' then 3 else 0 end $$;
 
--- ---------- tables ----------
-
--- One row per phone (anonymous user). fcm_token holds the phone's Firebase
--- Installation ID (FID), which replaced Firebase's old registration tokens.
+-- fcm_token holds the Firebase Installation ID
 create table public.device_tokens (
   user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
   fcm_token text not null unique check (length(fcm_token) between 20 and 4096),
@@ -80,7 +56,7 @@ create table public.alert_rules (
 );
 create index alert_rules_station_idx on public.alert_rules (station_code) where enabled;
 
--- What has been sent for each rule. Only the server reads and writes it.
+-- Only the server reads and writes this table
 create table public.alert_state (
   rule_id uuid primary key references public.alert_rules (id) on delete cascade,
   last_level text check (last_level in ('normal', 'alert', 'warning', 'danger')),
@@ -88,7 +64,6 @@ create table public.alert_state (
   below_since timestamptz
 );
 
--- At most 20 rules per phone.
 create function public.alert_rules_limit() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -101,7 +76,7 @@ end $$;
 create trigger alert_rules_limit before insert on public.alert_rules
   for each row execute function public.alert_rules_limit();
 
--- A changed rule starts fresh (same as flood_core AlertService).
+-- A changed rule starts fresh
 create function public.alert_rules_changed() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -124,16 +99,12 @@ create policy dt_own on public.device_tokens for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy ar_own on public.alert_rules for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
--- alert_state: no policy, so the API cannot reach it (service_role bypasses).
 
 grant select, insert, update, delete on public.device_tokens, public.alert_rules to authenticated;
 grant select, insert, update, delete on public.device_tokens, public.alert_rules, public.alert_state
   to service_role;
 
--- ---------- what the app calls ----------
-
--- Saves this phone's Firebase token. A token belongs to one phone only:
--- if the app was reinstalled (new anonymous user), the old row is removed.
+-- After a reinstall the old row for this token is removed
 create function public.register_device(p_token text, p_platform text, p_language text)
 returns void
 language plpgsql security definer set search_path = ''
@@ -149,11 +120,7 @@ begin
         language = excluded.language, updated_at = now();
 end $$;
 
--- Replaces this phone's whole set of rules in one step.
--- p_rules: [{"station_code": "...", "kind": "risk", "min_level": "warning"},
---           {"station_code": "...", "kind": "level", "level_m": 4.2}]
--- Rules that did not change keep what was already sent (no repeat alert).
--- Stations the server does not know are skipped. Returns the number saved.
+-- Replaces all rules at once. Unchanged rules keep what was already sent.
 create function public.sync_alert_rules(p_rules jsonb) returns int
 language plpgsql security definer set search_path = ''
 as $$
@@ -185,7 +152,6 @@ begin
   return n;
 end $$;
 
--- Removes this phone's token and rules (notifications turned off).
 create function public.unregister_device() returns void
 language sql security definer set search_path = ''
 as $$
@@ -200,11 +166,7 @@ grant execute on function public.register_device(text, text, text) to authentica
 grant execute on function public.sync_alert_rules(jsonb) to authenticated;
 grant execute on function public.unregister_device() to authenticated;
 
--- ---------- what the server calls (Edge Function send-alerts) ----------
-
--- Works out which notifications are due now and updates the "gone since"
--- times. Does NOT mark anything as sent: call alerts_mark_sent for the ones
--- Firebase accepted, so a failed send is tried again next time.
+-- Does not mark anything as sent, so a failed send is retried next time
 create function public.alerts_tick(p_now timestamptz default now())
 returns table (rule_id uuid, user_id uuid, fcm_token text, language text,
                station_code text, station_name text, kind text, level text,
@@ -229,7 +191,6 @@ begin
     left join public.alert_state st on st.rule_id = a.id
     where a.enabled
   loop
-    -- Old, missing or future readings: change nothing.
     if x.level_m is null or x.level_at < p_now - interval '3 hours'
        or x.level_at > p_now + interval '5 minutes' then
       continue;
@@ -272,7 +233,6 @@ begin
   end loop;
 end $$;
 
--- Records that these rules were notified at [p_now], at these levels.
 create function public.alerts_mark_sent(p_rule_ids uuid[], p_levels text[],
     p_now timestamptz default now())
 returns void
@@ -287,7 +247,6 @@ as $$
         below_since = null
 $$;
 
--- Removes tokens that Firebase says no longer exist (app uninstalled).
 create function public.alerts_drop_tokens(p_tokens text[]) returns int
 language sql security definer set search_path = ''
 as $$

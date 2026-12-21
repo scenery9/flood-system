@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flood_core/flood_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,11 +7,11 @@ import '../../app/app_controller.dart';
 import '../../app/forecast_text.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/result_dialog.dart';
 import '../../widgets/share_sheet.dart';
 import 'area_chance.dart';
 import 'forecast_why_screen.dart';
 
-/// One station: level, reading, rain, forecast, save and copy.
 class StationDetailScreen extends StatefulWidget {
   const StationDetailScreen({super.key, required this.stationId});
   final String stationId;
@@ -31,35 +33,53 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
     }
   }
 
+  /// Short "Saved" or "Removed" on the button itself, then its normal label
+  String? _flash;
+  Timer? _flashTimer;
+
+  void _show(String text) {
+    _flashTimer?.cancel();
+    setState(() => _flash = text);
+    _flashTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _flash = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _flashTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _toggle() async {
     final app = AppScope.read(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final saved = context.tr('Saved to your areas', 'Disimpan ke kawasan anda');
-    final removed = context.tr('Removed from your areas', 'Dibuang daripada kawasan anda');
+    final host = dialogHost(context);
+    final saved = context.tr('Saved ✓', 'Disimpan ✓', '已保存 ✓');
+    final removed = context.tr('Removed ✓', 'Dibuang ✓', '已移除 ✓');
     if (_followed == true) {
       await app.unfollow(widget.stationId);
-      if (mounted) setState(() => _followed = false);
-      messenger.showSnackBar(SnackBar(content: Text(removed)));
+      if (!mounted) return;
+      setState(() => _followed = false);
+      _show(removed);
     } else {
       final limit = context.tr('You can save up to ${FollowedAreasService.maxAreas} areas. Remove one first.',
           'Anda boleh simpan sehingga ${FollowedAreasService.maxAreas} kawasan. Buang satu dahulu.',
           '最多只能保存 ${FollowedAreasService.maxAreas} 个地区，请先移除一个。');
       final gone = context.tr('This station no longer exists.', 'Stesen ini tiada lagi.', '此测站已不存在。');
       final error = await app.follow(widget.stationId);
-      if (mounted) setState(() => _followed = error == null);
-      messenger.showSnackBar(SnackBar(content: Text(switch (error) {
-        null => saved,
-        FollowError.limit => limit,
-        FollowError.unknown => gone,
-      })));
+      if (!mounted) return;
+      setState(() => _followed = error == null);
+      if (error == null) {
+        _show(saved);
+      } else if (host.mounted) {
+        await showProblem(host, error == FollowError.limit ? limit : gone);
+      }
     }
   }
 
-  /// "Alert me at a river level": the station's own Alert, Warning and
-  /// Danger heights as buttons. Nothing to type or guess.
+  /// The station's own heights as buttons, nothing to type
   Future<void> _chooseLevel(StationStatus s) async {
     final app = AppScope.read(context);
-    final messenger = ScaffoldMessenger.of(context);
     final current = app.heights[s.station.id];
     final choice = await showModalBottomSheet<_LevelPick>(
       context: context,
@@ -68,29 +88,38 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
       builder: (_) => _LevelSheet(status: s, currentM: current),
     );
     if (choice == null || !mounted) return;
+    final id = s.station.id;
+    Future<void> putBack() async => current == null ? app.removeHeightAlert(id) : app.setHeightAlert(id, current);
     if (choice.remove) {
-      await app.removeHeightAlert(s.station.id);
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text(context.tr('Alert removed', 'Amaran dibuang', '已移除警报'))));
+      await saveAndShow(context,
+          action: () => app.removeHeightAlert(id),
+          done: context.tr('River alert removed.', 'Amaran sungai dibuang.', '已移除河流警报。'),
+          detail: s.station.name,
+          undo: putBack);
       return;
     }
-    final error = await app.setLevelAlert(s.station.id, choice.level!);
+    final error = await app.setLevelAlert(id, choice.level!);
     if (!mounted) return;
-    final m = app.heights[s.station.id] ?? 0;
-    messenger.showSnackBar(SnackBar(
-        content: Text(switch (error) {
-      null => context.tr('You will be alerted at ${context.levelName(choice.level)} (${metres(m)})',
-          'Anda akan diberitahu pada tahap ${context.levelName(choice.level)} (${metres(m)})',
-          '水位达到${context.levelName(choice.level)}（${metres(m)}）时将通知您'),
+    final m = app.heights[id] ?? 0;
+    if (error == null) {
+      await saveAndShow(context,
+          action: () async {},
+          done: context.tr('River alert saved.', 'Amaran sungai disimpan.', '已保存河流警报。'),
+          detail: context.tr('We will tell you when ${s.station.name} reaches ${context.levelName(choice.level)} (${metres(m)}).',
+              'Kami akan beritahu apabila ${s.station.name} sampai ${context.levelName(choice.level)} (${metres(m)}).',
+              '${s.station.name}达到${context.levelName(choice.level)}（${metres(m)}）时会通知您。'),
+          undo: putBack);
+      return;
+    }
+    await showProblem(context, switch (error) {
       HeightError.invalid => context.tr('This station has no river levels to choose from.', 'Stesen ini tiada paras sungai untuk dipilih.',
           '此测站没有可选的河流水位。'),
       HeightError.limit => context.tr('You can set up to ${HeightAlertStore.maxHeights} river-level alerts. Remove one first.',
           'Anda boleh tetapkan sehingga ${HeightAlertStore.maxHeights} amaran paras sungai. Buang satu dahulu.',
           '最多可设置 ${HeightAlertStore.maxHeights} 个河流水位警报，请先移除一个。'),
-    })));
+    });
   }
 
-  /// Button text: "River-level alert: Warning (8.20 m)", or the height alone
-  /// for one typed in an older version.
   String _alertLabel(BuildContext context, StationStatus s, double m) {
     final level = levelAtHeight(s.station.thresholds, m);
     return level == null
@@ -126,12 +155,13 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
               _Line(context.tr('River level', 'Paras sungai'), s.riverLevel == null ? '—' : metres(s.riverLevel!)),
               if (s.percentToTarget != null && s.targetLevel != null && s.level != RiskLevel.danger)
                 _Line(context.tr('Towards ${context.levelName(s.targetLevel)}', 'Menuju ${context.levelName(s.targetLevel)}', '接近${context.levelName(s.targetLevel)}'),
-                    // Same height in brackets as the River list: "91% (8.20 m)".
                     '${s.percentToTarget!.round()}%${lineHeight(s, s.targetLevel) == null ? '' : ' (${lineHeight(s, s.targetLevel)})'}'),
+              if (s.levelSpell case final sp?)
+                _Line(context.tr('At ${context.levelName(s.level)} for', 'Pada tahap ${context.levelName(s.level)} selama', '处于“${context.levelName(s.level)}”'),
+                    '${spellLength(context, DateTime.now().difference(sp.since), atLeast: sp.atLeast)} (${context.tr('since', 'sejak', '自')} ${dayClock(context, sp.since)})'),
               _Line(context.tr('Rainfall', 'Hujan'), s.rainfall == null ? '—' : '${s.rainfall!.toStringAsFixed(1)} mm/h'),
-              _Line(context.tr('Updated', 'Dikemas kini'), formatAge(context, s.age)),
+              if (rainSpellText(context, s, DateTime.now()) case final r?) _Line(context.tr('Rain so far', 'Hujan setakat ini', '降雨情况'), r),
               const SizedBox(height: 8),
-              // A data problem stays in normal text; the usual one-line reason is supporting text (grey).
               Text(dataIssueText(context, s) ?? s.mainCause,
                   key: const ValueKey('station-cause'),
                   style: dataIssueText(context, s) == null ? context.text.bodyMedium!.copyWith(color: context.colors.textMuted) : context.text.bodyMedium),
@@ -141,6 +171,8 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
                 const SizedBox(height: 16),
                 AreaChanceBlock(chance),
               ],
+              const SizedBox(height: 12),
+              SourceLine(s),
             ]),
           ),
         ),
@@ -170,7 +202,7 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
               key: const ValueKey('follow'),
               onPressed: _followed == null ? null : _toggle,
               icon: Icon(_followed == true ? Icons.star : Icons.star_border),
-              label: Text(_followed == true ? context.tr('Remove from my areas', 'Buang dari kawasan saya') : context.tr('Save to my areas', 'Simpan ke kawasan saya')),
+              label: Text(_flash ?? (_followed == true ? context.tr('Remove from my areas', 'Buang dari kawasan saya') : context.tr('Save to my areas', 'Simpan ke kawasan saya'))),
             ),
             const SizedBox(height: kGap),
             OutlinedButton.icon(
@@ -179,7 +211,6 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
               icon: const Icon(Icons.share),
               label: Text(context.tr('Share status', 'Kongsi status', '分享状态')),
             ),
-            // Only stations with official levels: the user picks a level, never types a height.
             if (s.station.thresholds != null) ...[
               const SizedBox(height: kGap),
               OutlinedButton.icon(
@@ -212,12 +243,11 @@ class _Line extends StatelessWidget {
   final String value;
   @override
   Widget build(BuildContext context) {
-    // Label quieter than the value, so the numbers stand out.
     final l = Text(label, style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted));
     final v = Text(value, style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600, fontFeatures: AppText.tabular));
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      // Large text: label above value. Otherwise label left, value right.
+      // Large text puts the label above the value
       child: largeText(context)
           ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [l, v])
           : Row(children: [Expanded(child: l), const SizedBox(width: 12), Flexible(child: v)]),
@@ -225,7 +255,6 @@ class _Line extends StatelessWidget {
   }
 }
 
-/// What was picked on the level sheet.
 class _LevelPick {
   const _LevelPick.level(RiskLevel this.level) : remove = false;
   const _LevelPick.remove()
@@ -235,8 +264,6 @@ class _LevelPick {
   final bool remove;
 }
 
-/// "Alert me when the river here reaches…": one big button per level,
-/// with the height it starts at. Warning is marked as the suggested choice.
 class _LevelSheet extends StatelessWidget {
   const _LevelSheet({required this.status, required this.currentM});
   final StationStatus status;
@@ -289,20 +316,32 @@ class _LevelSheet extends StatelessWidget {
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: chosen == ch.level ? c.primary : c.divider, width: 2),
                     ),
+                    // Same-width icon column, so every height lines up
                     child: Row(children: [
-                      RiskBadge(ch.level),
-                      const SizedBox(width: 12),
+                      ExcludeSemantics(child: RiskDot(ch.level, label: context.levelName(ch.level))),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(
-                              ch.recommended
-                                  ? context.tr('From ${metres(ch.metres)} · suggested', 'Dari ${metres(ch.metres)} · dicadangkan', '${metres(ch.metres)} 起 · 建议')
-                                  : context.tr('From ${metres(ch.metres)}', 'Dari ${metres(ch.metres)}', '${metres(ch.metres)} 起'),
+                          Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                            Text(context.levelName(ch.level),
+                                style: context.text.titleMedium!.copyWith(color: RiskStyle.of(ch.level).onTint, fontWeight: FontWeight.w700)),
+                            if (ch.recommended)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(color: c.primaryTint, borderRadius: BorderRadius.circular(10)),
+                                child: Text(context.tr('Suggested', 'Dicadangkan', '建议'),
+                                    style: context.text.bodySmall!.copyWith(color: c.primary, fontWeight: FontWeight.w600)),
+                              ),
+                          ]),
+                          Text(context.tr('From ${metres(ch.metres)}', 'Dari ${metres(ch.metres)}', '${metres(ch.metres)} 起'),
                               style: context.text.titleMedium!.copyWith(fontFeatures: AppText.tabular)),
-                          Text(meaning(ch.level), style: context.text.bodyMedium),
+                          const SizedBox(height: 2),
+                          Text(meaning(ch.level), style: context.text.bodyMedium!.copyWith(color: c.textMuted)),
                         ]),
                       ),
-                      if (chosen == ch.level) Icon(Icons.check, color: c.primary),
+                      const SizedBox(width: 8),
+                      // Space kept when unticked, so the text width never jumps
+                      SizedBox(width: 24, child: chosen == ch.level ? Icon(Icons.check_circle, color: c.primary) : null),
                     ]),
                   ),
                 ),

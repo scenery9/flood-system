@@ -6,11 +6,10 @@ import '../../security/household_lock_gate.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/choices.dart';
 import '../../widgets/common.dart';
+import '../../widgets/result_dialog.dart';
 import '../prepare/household_setup_screen.dart' show HouseholdGroups;
 
-/// "Tell this centre we're coming": how many people and what they need, so
-/// relief staff can prepare. Filled in from the household details (behind the
-/// household lock); only buttons, except an optional "Other" note.
+/// Buttons only, except an optional "Other" note.
 class HeadcountScreen extends StatelessWidget {
   const HeadcountScreen({super.key, required this.centre});
   final EvacuationPoint centre;
@@ -37,19 +36,15 @@ class _HeadcountBody extends StatefulWidget {
 }
 
 class _HeadcountBodyState extends State<_HeadcountBody> {
-  /// Who is coming, in the same groups as the household details
-  /// (people = everyone coming).
   HouseholdProfile _p = const HouseholdProfile(people: 1);
 
-  /// Same questions as the household form, plus what staff prepare for.
-  /// Wheelchair and pets have their own rows; staff still get them as needs.
+  /// Wheelchair and pets have their own rows
   static const _chipNeeds = [SpecialNeed.babyFormula, SpecialNeed.diapers, SpecialNeed.paracetamol, SpecialNeed.other];
   Set<SpecialNeed> _needs = {};
   final _other = TextEditingController();
   bool _ready = false;
   bool _sending = false;
 
-  /// True while editing again after a headcount was sent.
   bool _editing = false;
 
   @override
@@ -72,7 +67,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
       _needs = {...h.needs}..retainAll(_chipNeeds);
       _other.text = h.otherNeed;
     } else if (app.profile != null) {
-      // Starts from the household details, so both show the same numbers.
+      // Starts from household details, so both show the same numbers
       final p = app.profile!;
       _p = HouseholdProfile(
           people: p.people.clamp(1, PublicReportsService.maxPeople),
@@ -82,7 +77,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
           elderly: p.elderly,
           mobility: p.mobility,
           pets: p.pets,
-          padUsers: p.padUsers); // medicine and machine: the household form no longer asks, so they start off here
+          padUsers: p.padUsers);
       _needs = {};
     }
     _fit();
@@ -94,21 +89,37 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
     super.dispose();
   }
 
-  /// Keeps the four groups and wheelchair users within the total.
   void _fit() {
     _p = _p.copyWith(people: _p.people.clamp(1, PublicReportsService.maxPeople)).fitted();
   }
 
+  /// Rebuilds what was sent before, so Undo can send it again
+  HeadcountDraft _again(AppController app, MyHeadcount h) => HeadcountDraft(
+      total: h.total,
+      babies: h.babies,
+      children: h.children,
+      adults: h.adults,
+      elderly: h.elderly,
+      reducedMobility: h.reducedMobility,
+      pets: h.pets,
+      padUsers: h.padUsers,
+      dailyMedicine: h.dailyMedicine,
+      powerMachine: h.powerMachine,
+      needs: h.needs,
+      otherNeed: h.otherNeed,
+      centreId: h.centreId ?? widget.centre.id,
+      location: app.usingGps ? app.userLocation : widget.centre.location,
+      status: h.status == HeadcountStatus.arrived ? HeadcountStatus.arrived : HeadcountStatus.onTheWay);
+
   Future<void> _send() async {
     final app = AppScope.read(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final sentText = context.tr('Sent. ${widget.centre.name} knows you are coming.', 'Dihantar. ${widget.centre.name} tahu anda akan datang.',
-        '已发送。${widget.centre.name} 已知道您正前往。');
-    final failText = context.tr('Could not send. Check your internet and try again.', 'Tidak dapat dihantar. Semak internet dan cuba lagi.',
-        '无法发送，请检查网络后重试。');
+    final before = app.headcount?.isCurrent(DateTime.now()) == true ? app.headcount : null;
     setState(() => _sending = true);
-    try {
-      await app.sendHeadcount(HeadcountDraft(
+    final kept = await saveAndShow(context,
+        done: context.tr('Sent to ${widget.centre.name}.', 'Dihantar ke ${widget.centre.name}.', '已发送到${widget.centre.name}。'),
+        detail: context.tr('They know ${_p.people} of you are coming.', 'Mereka tahu ${_p.people} orang akan datang.', '他们知道你们 ${_p.people} 人正前往。'),
+        undo: () => before == null ? app.removeHeadcount() : app.sendHeadcount(_again(app, before)).then((_) {}),
+        action: () => app.sendHeadcount(HeadcountDraft(
           total: _p.people,
           babies: _p.babies,
           children: _p.children,
@@ -120,17 +131,13 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
           needs: {..._needs, if (_p.mobility > 0) SpecialNeed.wheelchair, if (_p.pets > 0) SpecialNeed.pet},
           otherNeed: _other.text,
           centreId: widget.centre.id,
-          location: app.locationIssue == null ? app.userLocation : widget.centre.location,
-          status: app.headcount?.status == HeadcountStatus.arrived ? HeadcountStatus.arrived : HeadcountStatus.onTheWay));
-      messenger.showSnackBar(SnackBar(content: Text(sentText)));
-      if (mounted) setState(() => _editing = false);
-    } on ValidationException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
-    } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(failText)));
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
+          location: app.usingGps ? app.userLocation : widget.centre.location,
+          status: app.headcount?.status == HeadcountStatus.arrived ? HeadcountStatus.arrived : HeadcountStatus.onTheWay)));
+    if (!mounted) return;
+    setState(() {
+      _sending = false;
+      if (kept) _editing = false;
+    });
   }
 
   Future<void> _remove() async {
@@ -150,7 +157,13 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
         ],
       ),
     );
-    if (ok == true) await app.removeHeadcount();
+    if (ok != true || !mounted) return;
+    final before = app.headcount;
+    await saveAndShow(context,
+        action: app.removeHeadcount,
+        done: context.tr('Headcount removed.', 'Kiraan dibuang.', '已移除人数登记。'),
+        detail: context.tr('${widget.centre.name} will not count you now.', '${widget.centre.name} tidak lagi mengira anda.', '${widget.centre.name}不再计算您。'),
+        undo: before == null ? null : () => app.sendHeadcount(_again(app, before)).then((_) {}));
   }
 
   String _needName(SpecialNeed n) => switch (n) {
@@ -189,7 +202,10 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
   List<Widget> _sentView(BuildContext context, MyHeadcount h, bool here) {
     final c = context.colors;
     final people = context.tr('${h.total} ${h.total == 1 ? 'person' : 'people'}', '${h.total} orang', '${h.total} 人');
-    final hoursLeft = h.expiresAt.difference(DateTime.now()).inHours.clamp(0, 72);
+    final now = DateTime.now();
+    final held = now.isBefore(h.expiresAt);
+    // Rounded up, so "1 more hour" shows until the hold ends
+    final hoursLeft = (h.expiresAt.difference(now).inMinutes / 60).ceil().clamp(0, holdPlacesFor.inHours);
     return [
       const SizedBox(height: kGap),
       Padding(
@@ -218,34 +234,48 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
               Text([for (final n in _chipNeeds) if (h.needs.contains(n)) n == SpecialNeed.other && h.otherNeed.isNotEmpty ? h.otherNeed : _needName(n)].join(', '),
                   style: context.text.bodyMedium),
             const SizedBox(height: 16),
-            CardLabel(context.tr('Where are you now?', 'Di mana anda sekarang?', '您现在在哪里？')),
-            const SizedBox(height: 8),
-            ChoiceBoxes<HeadcountStatus>(
-              keyPrefix: 'headcount-status',
-              values: HeadcountStatus.values,
-              selected: {h.status},
-              label: (s) => switch (s) {
-                HeadcountStatus.onTheWay => context.tr('On the way', 'Dalam perjalanan', '在路上'),
-                HeadcountStatus.arrived => context.tr('Arrived', 'Sudah tiba', '已到达'),
-                HeadcountStatus.left => context.tr('Left the centre', 'Sudah keluar dari pusat', '已离开中心'),
-              },
-              onTap: (s) async {
-                final messenger = ScaffoldMessenger.of(context);
-                final fail = context.tr('Could not update. Check your internet.', 'Tidak dapat dikemas kini. Semak internet anda.', '无法更新，请检查网络。');
-                try {
-                  await AppScope.read(context).setHeadcountStatus(s);
-                } catch (_) {
-                  messenger.showSnackBar(SnackBar(content: Text(fail)));
-                }
-              },
-            ),
-            const SizedBox(height: 8),
+            CardLabel(context.tr('Status', 'Status', '状态')),
+            const SizedBox(height: 4),
             Text(
-                h.status == HeadcountStatus.left
-                    ? context.tr('You are no longer counted at this centre.', 'Anda tidak lagi dikira di pusat ini.', '您已不再计入此中心人数。')
-                    : context.tr('Counted for $hoursLeft more hours. Send again to keep it longer.',
-                        'Dikira untuk $hoursLeft jam lagi. Hantar semula untuk melanjutkannya.', '还会计入 $hoursLeft 小时，重新发送可延长。'),
+                key: const ValueKey('headcount-status'),
+                switch (h.status) {
+                  HeadcountStatus.onTheWay when !held => context.tr('Not checked in', 'Belum didaftar masuk', '未登记入住'),
+                  HeadcountStatus.onTheWay => context.tr('On the way', 'Dalam perjalanan', '在路上'),
+                  HeadcountStatus.arrived => context.tr('Checked in at the centre', 'Sudah didaftar masuk di pusat', '已在中心登记入住'),
+                  HeadcountStatus.left => context.tr('Left the centre', 'Sudah keluar dari pusat', '已离开中心'),
+                },
+                style: context.text.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+                switch (h.status) {
+                  HeadcountStatus.onTheWay when !held => context.tr(
+                      'Your places were held for 6 hours and have been given back. Send again if you are still coming.',
+                      'Tempat anda telah ditahan selama 6 jam dan kini dilepaskan. Hantar semula jika anda masih akan datang.',
+                      '您的位置已保留 6 小时，现已释放。如仍要前往，请重新发送。'),
+                  HeadcountStatus.onTheWay => context.tr(
+                      'Places held for you for $hoursLeft more ${hoursLeft == 1 ? 'hour' : 'hours'}. When you arrive, centre staff will check you in.',
+                      'Tempat ditahan untuk anda selama $hoursLeft jam lagi. Apabila tiba, kakitangan pusat akan mendaftar masuk anda.',
+                      '为您保留位置 $hoursLeft 小时。到达后，中心工作人员会为您登记。'),
+                  HeadcountStatus.arrived => context.tr('Please tell the centre staff when you leave.',
+                      'Sila maklumkan kakitangan pusat apabila anda keluar.', '离开时请告知中心工作人员。'),
+                  HeadcountStatus.left => context.tr('You are no longer counted at this centre.', 'Anda tidak lagi dikira di pusat ini.', '您已不再计入此中心人数。'),
+                },
                 style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
+            if (h.status == HeadcountStatus.onTheWay && held) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(
+                key: const ValueKey('headcount-not-coming'),
+                onPressed: () async {
+                  final app = AppScope.read(context);
+                  await saveAndShow(context,
+                      action: () => app.setHeadcountStatus(HeadcountStatus.left),
+                      done: context.tr('Your places are given back.', 'Tempat anda telah dilepaskan.', '您的位置已释放。'),
+                      detail: context.tr('The centre knows you are not coming.', 'Pusat tahu anda tidak datang.', '中心知道您不来了。'),
+                      undo: () => app.setHeadcountStatus(HeadcountStatus.onTheWay));
+                },
+                child: Text(context.tr("We're not coming", 'Kami tidak jadi datang', '我们不来了')),
+              ),
+            ],
             const SizedBox(height: 16),
             FilledButton.tonal(
               key: const ValueKey('headcount-edit'),
@@ -338,6 +368,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
             key: const ValueKey('need-other-text'),
             controller: _other,
             maxLength: PublicReportsService.maxOtherNeed,
+            inputFormatters: safeText(PublicReportsService.maxOtherNeed),
             style: context.text.bodyLarge,
             decoration: InputDecoration(
               labelText: context.tr('Other need (optional)', 'Keperluan lain (pilihan)', '其他需要（可选）'),

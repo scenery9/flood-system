@@ -61,6 +61,7 @@ void main() {
       await openTab(tester, 'Centres');
       expect(find.text('Relief centres near you'), findsOneWidget);
       await openTab(tester, 'More');
+      await reveal(tester, find.text('Easy to read')); // below the new Family row
       expect(find.text('Easy to read'), findsOneWidget);
       await openTab(tester, 'Home');
       expect(find.text('Go to relief centre'), findsOneWidget);
@@ -104,7 +105,8 @@ void main() {
       expect(app.controller.areaIndex, 0);
       await tapIt(tester, find.bySemanticsLabel(RegExp('3 of 3')));
       expect(app.controller.areaIndex, 2);
-      expect(find.bySemanticsLabel('Next area'), findsNothing); // last area: no next arrow
+      await tapIt(tester, find.bySemanticsLabel('Next area'));
+      expect(app.controller.areaIndex, 0, reason: '3 or more areas loop back to the first');
     });
 
     testWidgets('swiping left shows the next area', (tester) async {
@@ -124,7 +126,8 @@ void main() {
       expect(find.text(awat), findsWidgets);
       await tapIt(tester, find.byKey(const ValueKey('save-nearest')));
       expect(await app.followedStore.load(), ['JHR-AWAT']);
-      expect(find.textContaining('Saved area'), findsOneWidget);
+      expect(find.text('Nearest to you'), findsNothing, reason: 'saved areas have no tag');
+      expect(editAreaButton(), findsOneWidget);
     });
 
     testWidgets('no saved areas and no location: invites the user to add one', (tester) async {
@@ -139,7 +142,7 @@ void main() {
     testWidgets('Change area: tapping an area shows it on Home', (tester) async {
       final app = TestApp();
       await app.start(tester);
-      await tapIt(tester, find.byKey(const ValueKey('change-area')));
+      await tapIt(tester, editAreaButton());
       await tapIt(tester, find.text(buloh));
       expect(app.controller.areaIndex, 1);
       expect(inAreaCard('8.00 m'), findsOneWidget);
@@ -148,7 +151,7 @@ void main() {
     testWidgets('remove an area', (tester) async {
       final app = TestApp();
       await app.start(tester);
-      await tapIt(tester, find.byKey(const ValueKey('change-area')));
+      await tapIt(tester, editAreaButton());
       await tapIt(tester, find.byKey(const ValueKey('remove-SGR-KAJANG')));
       expect(await app.followedStore.load(), ['JHR-AWAT', 'JHR-BULOH']);
     });
@@ -156,7 +159,7 @@ void main() {
     testWidgets('add an area by searching', (tester) async {
       final app = TestApp();
       await app.start(tester);
-      await tapIt(tester, find.byKey(const ValueKey('change-area')));
+      await tapIt(tester, editAreaButton());
       await tapIt(tester, find.byKey(const ValueKey('add-area')));
       await tester.enterText(find.byKey(const ValueKey('area-search')), 'segamat kecil');
       await tester.pumpAndSettle();
@@ -167,7 +170,7 @@ void main() {
 
     testWidgets('Add is turned off at 5 saved areas', (tester) async {
       await TestApp(followed: const ['JHR-AWAT', 'JHR-BULOH', 'JHR-SEGKECIL', 'JHR-CHAAH', 'SGR-KAJANG']).start(tester);
-      await tapIt(tester, find.byKey(const ValueKey('change-area')));
+      await tapIt(tester, editAreaButton());
       await reveal(tester, find.text('Add an area'));
       final add = tester.widget<FilledButton>(find.ancestor(of: find.text('Add an area'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
       expect(add.onPressed, isNull);
@@ -195,26 +198,27 @@ void main() {
     });
 
     testWidgets('flood chance: %, what flood means, other levels and plain reasons', (tester) async {
-      // The AI's flood chance is on the Why page; Home shows the chance from past readings (TP106).
+      // The AI's flood chance is on the Why page; Home shows the 3-hour area chance (TP106).
       await TestApp(followed: const ['JHR-BULOH']).start(tester);
       await tapIt(tester, find.text('Why does the AI say this?').first);
-      // 3-hour tab first: the 3-hour chance beside the level forecast
-      await reveal(tester, find.textContaining('chance of flood in the next 3 hours: 12%'));
-      expect(find.text('Alert: reached · Danger 2%'), findsOneWidget);
-      await tapIt(tester, find.text('Next 24 hours'));
-      await reveal(tester, find.text('High chance of flood in the next 24 hours: 35%'));
-      expect(find.text('Flood here means the river reaching the JPS Warning level'), findsOneWidget);
-      expect(find.text('Alert: reached · Danger 8%'), findsOneWidget);
-      await reveal(tester, find.text('Moderate rain without a break for 7 hours (96 mm in the last 24 hours)'));
+      // 3-hour tab: the main alert, the 3-hour Danger chance; the Warning % is hidden
+      await reveal(tester, find.textContaining('chance of flood in the next 3 hours: 2%'));
+      expect(find.text('Flood here means the river reaching the JPS Danger level'), findsOneWidget);
+      expect(find.text('Alert: reached'), findsOneWidget);
+      expect(find.textContaining('Warning 12%'), findsNothing);
+      // Reasons sit behind the card's arrow
+      expect(find.text('Upstream river rose 0.41 m in 3 hours'), findsNothing);
+      await tapIt(tester, find.byKey(const ValueKey('expand-toggle')).first);
       await reveal(tester, find.text('Upstream river rose 0.41 m in 3 hours'));
-      await reveal(tester, find.text('Little rain forecast for the next 24 hours (3 mm)'));
+      // The 24-hour view is hidden for now: no tab, and no 24-hour chance anywhere
+      expect(find.text('Next 24 hours'), findsNothing);
+      expect(find.textContaining('chance of flood in the next 24 hours'), findsNothing);
     });
 
     testWidgets('a river already past Warning: the headline names the level reached', (tester) async {
       await TestApp().start(tester);
       await tapIt(tester, find.text('Why does the AI say this?').first);
-      await tapIt(tester, find.text('Next 24 hours'));
-      await reveal(tester, find.text('River is at Danger level now: flooding is possible')); // JHR-AWAT
+      await reveal(tester, find.text('River is at Danger level now: flooding is possible')); // JHR-AWAT, 3-hour tab
       expect(find.textContaining('chance of flood'), findsNothing);
     });
 
@@ -261,8 +265,7 @@ void main() {
       // The safety cards come first at Danger, so scroll to the checklist.
       await reveal(tester, find.text('When river is at Danger'));
       expect(find.text('When river is at Danger'), findsOneWidget);
-      // Danger: 3 tasks to tick (check official instructions, leave after 30 minutes, help the
-      // older person); the safety tips are cards, not counted.
+      // Danger has 3 tasks to tick. Safety tips are cards, not counted.
       expect(find.text('0 of 3 done'), findsOneWidget);
       expect(find.text('Check official instructions every 15 minutes'), findsOneWidget);
       await reveal(tester, find.text('Help the older or less mobile person out first'));
@@ -421,13 +424,14 @@ void main() {
     testWidgets('choosing a centre in the list or on the map updates the card', (tester) async {
       await TestApp().start(tester);
       await openTab(tester, 'Centres');
-      await tapIt(tester, find.text('Dewan Jementah'));
-      expect(find.text('Opens only if the district calls for it'), findsOneWidget);
-      // The map only builds pins inside its current view, and at test screen
-      // size this one is outside it (a user would pan), so use the map's pin action.
+      await tapIt(tester, find.byKey(const ValueKey('centre-PPS-SEGAMAT')));
+      await reveal(tester, find.text('60 of 300 spaces taken'));
+      expect(find.text('60 of 300 spaces taken'), findsOneWidget);
+      // The pin is outside the test view, so use the map's pin action
       await reveal(tester, find.byType(AppMap));
       tester.widget<AppMap>(find.byType(AppMap)).onPinTap!('PPS-AWAT');
       await tester.pumpAndSettle();
+      await reveal(tester, find.text('No space left. Choose another centre.')); // card is below the list
       expect(find.text('No space left. Choose another centre.'), findsOneWidget);
     });
 
@@ -450,12 +454,11 @@ void main() {
       // How close to the next line is on the station page, not the list card.
       expect(find.textContaining('% to Warning'), findsNothing);
       expect(find.descendant(of: find.byType(StationTelemetryCard), matching: find.byType(LinearProgressIndicator)), findsNothing);
-      expect(find.descendant(of: find.byType(StationTelemetryCard), matching: find.textContaining(RegExp(r'^Updated since \d\d:\d\d \('))),
+      expect(find.descendant(of: find.byType(StationTelemetryCard), matching: find.textContaining(RegExp(r'^Updated since ([A-Z][a-z]{2} \d{1,2} )?\d\d:\d\d \('))),
           findsWidgets);
       // Level now with the AI arrow, kept together on one line.
       expect(find.text('8.00\u00A0m\u00A0↑'), findsOneWidget);
-      // At test screen size this pin sits outside the visible part of the map
-      // (a user would pan to it), so call its tap action directly.
+      // The pin is outside the test view, so call its tap action directly
       tester.widget<GestureDetector>(find.byKey(const ValueKey('pin-JHR-AWAT'))).onTap!();
       await tester.pumpAndSettle();
       expect(find.text('River level'), findsOneWidget); // station page
@@ -602,7 +605,8 @@ void main() {
       await tapIt(tester, find.byKey(const ValueKey('call-994')));
       expect(app.opener.opened.last.toString(), 'tel:994');
 
-      await tester.enterText(find.byKey(const ValueKey('contact-field')), 'abc');
+      await tester.enterText(find.byKey(const ValueKey('contact-field')), 'abc<script>123');
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('contact-field'))).controller!.text, '123');
       await tapIt(tester, find.byKey(const ValueKey('contact-save')));
       expect(find.text('Enter a phone number with 7 to 15 digits.'), findsOneWidget);
       await waitForSnackBar(tester);

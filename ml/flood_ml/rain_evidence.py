@@ -1,25 +1,7 @@
-"""Evidence, from the real logs only, for using the 3-day rain forecast in the flood forecast.
+"""Evidence from real logs for using the 3-day rain forecast (skill, river response, with/without, TreeSHAP).
 
     python -m flood_ml.rain_evidence --readings readings.csv --stations stations_training.json \
         --archive ../data --forecast ../data/forecast --out output --doc ../docs/rain-forecast-evidence.md
-
-readings.csv comes from `python -m jps_logger.export --no-database` (the JPS archive).
-Nothing here uses practice data. Four parts:
-
-1. Forecast skill: Open-Meteo's daily rain (made 1, 2 and 3 days ahead) against
-   the JPS rain gauge at the same station, per Malaysia day. Rain day >= 1 mm,
-   heavy >= 10 mm, very heavy >= 20 mm (ETCCDI). Hits, misses, false alarms, POD,
-   FAR, CSI, bias, MAE, Brier score. MET Malaysia is scored the same way once
-   its logged forecasts overlap the JPS archive.
-2. Does more forecast rain go with a bigger river rise? One sample per station
-   per day (forecast made at 08:00 Malaysia time, so samples are not hour-by-hour
-   copies of each other): the share of station-days in each forecast band whose
-   river rose >= 0.3 m, or reached Alert, in the next 24 h / 72 h. 95% Wilson intervals.
-3. With / without the weather forecast: the same tree ensemble, same time split,
-   for 3 h, 24 h and 72 h ahead. MAE, RMSE, NSE, Willmott's d, persistence index (metrics.py).
-   95% interval of the MAE difference by resampling whole station-days (bootstrap).
-4. TreeSHAP: the share of the forecast explained by each group of inputs.
-The numbers are whatever the data give; with only a few days logged, the intervals are wide.
 """
 import argparse
 import json
@@ -40,7 +22,7 @@ MYT = "Asia/Kuala_Lumpur"
 THRESHOLDS_MM = {"rain day (>= 1 mm)": 1.0, "heavy (>= 10 mm)": 10.0, "very heavy (>= 20 mm)": 20.0}
 BANDS = [(0, 1, "< 1 mm (dry)"), (1, 10, "1-10 mm"), (10, 20, "10-20 mm (heavy)"), (20, np.inf, ">= 20 mm (very heavy)")]
 RISE_M = 0.3
-MIN_GAUGE_READINGS = 72  # of 96 quarter-hours: a gauge-day with fewer is left out
+MIN_GAUGE_READINGS = 72  # of 96 quarter-hours
 SEED = 7
 
 GROUPS = {
@@ -61,7 +43,6 @@ GROUPS = {
 
 
 def wilson(k, n, z=1.96):
-    """95% Wilson score interval for k successes in n trials (None if n = 0)."""
     if n == 0:
         return None, None
     p = k / n
@@ -71,11 +52,7 @@ def wilson(k, n, z=1.96):
     return round(float(c - h), 4), round(float(c + h), 4)
 
 
-# ---------- 1. forecast skill against the gauges ----------
-
 def gauge_days(archive_root):
-    """Observed rain per JPS gauge per Malaysia day: the day's last today_mm
-    (rain since midnight), for days with at least MIN_GAUGE_READINGS readings."""
     paths = sorted(Path(archive_root).glob("[0-9][0-9][0-9][0-9]/*/*.csv.gz"))
     df = pd.concat([pd.read_csv(p, compression="gzip", dtype={"station_code": str}) for p in paths],
                    ignore_index=True)
@@ -91,8 +68,7 @@ def gauge_days(archive_root):
 
 
 def openmeteo_days(om):
-    """Forecast rain per station per Malaysia day and lead (1-3 days): the 24 hourly
-    values of that day, each from the latest forecast made that many days before."""
+    """Each day's forecast rain from the latest forecast made 1, 2 or 3 days before."""
     if om is None or om.empty:
         return pd.DataFrame(columns=["station_code", "day", "lead", "fc_mm", "fc_prob"])
     df = om.copy()
@@ -100,7 +76,7 @@ def openmeteo_days(om):
     df["lead"] = np.ceil(lead_h / 24).astype(int)
     df = df[df["lead"].between(1, 3)]
     df = df.sort_values("issued_at").drop_duplicates(["station_code", "valid_at", "lead"], keep="last")
-    # valid_at is the END of the hour: the hour ending 00:00 belongs to the day before
+    # valid_at is the end of the hour, so the hour ending 00:00 belongs to the day before
     df["day"] = (df["valid_at"] - pd.Timedelta(minutes=1)).dt.tz_convert(MYT).dt.strftime("%Y-%m-%d")
     g = df.groupby(["station_code", "day", "lead"])
     out = pd.DataFrame({"fc_mm": g["precip_mm"].sum(), "fc_prob": g["prob_pct"].max(), "hours": g.size()})
@@ -146,7 +122,6 @@ def forecast_skill(gauges, fdays):
 
 
 def met_skill(gauges, met):
-    """MET Malaysia class (>= 1 = rain expected) against the gauge rain day, per lead day."""
     if met is None or met.empty:
         return {"pairs": 0, "note": "no MET Malaysia forecasts logged yet"}
     m = met.copy()
@@ -164,8 +139,6 @@ def met_skill(gauges, met):
     return out
 
 
-# ---------- 2. forecast rain band vs river response ----------
-
 def band_label(mm):
     for lo, hi, name in BANDS:
         if lo <= mm < hi:
@@ -174,7 +147,7 @@ def band_label(mm):
 
 
 def response_table(feats, stations):
-    """One row per station per day: the hour 00:00 UTC (08:00 Malaysia time)."""
+    """One sample per station per day, at 08:00 Malaysia time."""
     alert = {s["id"]: s["alert"] for s in stations}
     x = feats[feats["time"].dt.hour == 0].copy()
     x["alert"] = x["station_id"].map(alert)
@@ -199,7 +172,6 @@ def response_table(feats, stations):
         rho = float(y[col].corr(y[target], method="spearman")) if len(y) > 2 else None
         tables[name] = {"forecast_input": col, "outcome": target, "station_days": int(len(y)),
                         "spearman_r": None if rho is None else round(rho, 3), "bands": rows}
-    # rain days: how many of the next 3 days are forecast rain days
     y = x.dropna(subset=["fc_rain_days_3d", PEAK_TARGETS[72]])
     rows = []
     for k in (0, 1, 2, 3):
@@ -213,10 +185,8 @@ def response_table(feats, stations):
     return tables
 
 
-# ---------- 3. with / without the forecast, 4. TreeSHAP ----------
-
 def _bootstrap_mae_diff(err_a, err_b, blocks, n=1000):
-    """95% interval of MAE(a) - MAE(b), resampling whole blocks (station-days)."""
+    """95% interval of MAE(a) - MAE(b), resampling whole station-days."""
     rng = np.random.default_rng(SEED)
     codes, idx = np.unique(blocks, return_inverse=True)
     sa = np.bincount(idx, np.abs(err_a))
@@ -230,7 +200,7 @@ def _bootstrap_mae_diff(err_a, err_b, blocks, n=1000):
     return [round(float(np.quantile(diffs, 0.025)), 4), round(float(np.quantile(diffs, 0.975)), 4)]
 
 
-FOLDS = {HORIZON_H: 4, 24: 3, 72: 2}  # test days per horizon (rolling origin)
+FOLDS = {HORIZON_H: 4, 24: 3, 72: 2}
 
 
 def _blocks(rows):
@@ -242,9 +212,7 @@ def _ci_diff(err_a, err_b, blocks):
 
 
 def ablation(feats, stations, fast=True):
-    """Rolling origin by day: for each of the last FOLDS[h] days, every candidate is trained
-    on the rows whose target ends before that day and tested on that day. Scores are pooled
-    over the test days (and given per day)."""
+    """Rolling origin by day. Each candidate is trained on rows before that day and tested on it."""
     out = {}
     specs = [(f"{HORIZON_H} h (level change)", TARGET, HORIZON_H)] + \
             [(f"{h} h (highest level ahead)", t, h) for h, t in PEAK_TARGETS.items()]
@@ -318,9 +286,6 @@ def ablation(feats, stations, fast=True):
 
 
 def chance_check(feats, test_days=3, level="alert"):
-    """Rolling origin for the 24 h chance of reaching one JPS level: for each of the newest
-    days, a ChanceModel fitted (and calibrated) only on earlier rows states a chance for every
-    row of that day; pooled, the stated chances are compared with what happened."""
     labelled = add_label(feats, level)
     day = labelled["time"].dt.tz_convert(MYT).dt.normalize()
     ps, ys, clim, folds = [], [], [], []
@@ -345,8 +310,6 @@ def chance_check(feats, test_days=3, level="alert"):
             "brier_skill": round(1 - b / bc, 3) if bc > 0 else None,
             "reliability": reliability(p_, y)}
 
-
-# ---------- report ----------
 
 def _p(v, pct=True):
     if v is None:

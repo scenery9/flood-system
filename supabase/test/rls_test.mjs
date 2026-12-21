@@ -1,10 +1,8 @@
-// Tests supabase/schema.sql and staff_districts.sql on a local Postgres (PGlite), with a small
-// stand-in for Supabase Auth. Run:  npm install && npm test
+// Tests schema.sql and staff_districts.sql on PGlite. Run with npm test
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 
 const db = new PGlite();
-// Stand-in for what Supabase provides: roles, auth.users, auth.uid().
 await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
   create schema auth;
@@ -16,7 +14,7 @@ await db.exec(`
 await db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
 await db.exec(readFileSync(new URL('../readings.sql', import.meta.url), 'utf8'));
 await db.exec(readFileSync(new URL('../staff_districts.sql', import.meta.url), 'utf8'));
-// Loaded too, to check every file applies cleanly in the documented order.
+// Loaded to check every file applies cleanly in order
 await db.exec(readFileSync(new URL('../alerts.sql', import.meta.url), 'utf8'));
 await db.exec(readFileSync(new URL('../routing.sql', import.meta.url), 'utf8'));
 
@@ -25,7 +23,6 @@ const [ADMIN, COORD, OFFICER, ALICE, BOB, EXSTAFF] = [1, 2, 3, 4, 5, 6].map(U);
 const RP = U(100), EV = U(200), CU = U(300), ITEM = U(400);
 const RP2 = U(101), EV2 = U(201), ITEM2 = U(401);
 
-// Seed as the database owner (like the Supabase SQL Editor).
 await db.exec(`
   insert into auth.users select ('00000000-0000-0000-0000-' || lpad(g::text, 12, '0'))::uuid from generate_series(1, 6) g;
   -- Test stations (made-up positions) so new damage reports get a district.
@@ -46,7 +43,6 @@ await db.exec(`
     ('${ITEM}', '${RP}', 'Water 1.5L', 10), ('${ITEM2}', '${RP2}', 'Rice', 4);
 `);
 
-// Run SQL as a given role + user. Returns { rows, count } or { error }.
 async function as(role, uid, sql) {
   await db.exec(`set role ${role}; set request.jwt.claim.sub = '${uid ?? ''}';`);
   try {

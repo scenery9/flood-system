@@ -1,8 +1,8 @@
-// TP110: Home's "Ongoing floods" tile lists JKR floods; ongoing and settled
-// are shown apart; a flood opens with its status and nearby rivers.
+// TP110: Ongoing floods list, ongoing and settled shown apart.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flood_app/widgets/common.dart';
 import 'helpers.dart';
 
 void main() {
@@ -16,7 +16,8 @@ void main() {
     expect(find.text('Ongoing (1)'), findsOneWidget);
     expect(find.byKey(const ValueKey('flood-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('flood-2')), findsNothing);
-    expect(find.text('River peak: Danger'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('flood-peak'))).data, 'Danger'); // beside the place
+    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'River peak: Danger'), findsOneWidget); // read aloud in full
 
     // Settled: only the settled one, with why.
     await tapIt(tester, find.text('Settled (1)'));
@@ -31,5 +32,7 @@ void main() {
     expect(find.text('Settles by'), findsOneWidget);
     expect(find.text('Sungai Langat (sample) · 1.3 km'), findsOneWidget);
     expect(find.text('Highest 4.40 m'), findsOneWidget);
+    expect(find.text('Now 3.50 m'), findsOneWidget);
+    expect(find.byType(StatusPill), findsOneWidget); // one level tag per river: Now's
   });
 }

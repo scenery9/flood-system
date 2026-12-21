@@ -1,32 +1,8 @@
--- =====================================================================
--- Ongoing and settled floods: one row per JKR flood spot (flood_events.sql)
--- with whether it is still going on, and the nearby rivers.
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it after flood_events.sql. Safe to run again.
---
--- A flood counts as SETTLED at the earliest of:
---   1. JKR marks every report of it "Completed";
---   2. JKR took the notice down: a later logger run read the whole list and it
---      was not there (jkr_run holds the runs that worked, so a laptop that was
---      off or a failed run never looks like a removal);
---   3. 8 days after the nearby rivers fell back from Danger/Warning to Alert or
---      lower and stayed there. Nearby rivers = the JPS stations the logger found
---      within 15 km of the reports. The clock starts at the report time when no
---      nearby river was at Warning or above, and goes back to zero whenever one
---      rises to Warning again.
--- Why 8 days: floods last about 8 days at the middle of the range worldwide,
--- longer in the tropics (Campo et al. 2026, Reviews of Geophysics,
--- doi:10.1029/2025RG000885), about 10 days on average (Munasinghe et al. 2023,
--- Communications Earth & Environment, doi:10.1038/s43247-023-01129-1); water
--- can stay on the floodplain after the river drops (Tull & Passalacqua 2025,
--- Water Resources Research, doi:10.1029/2024WR038582), so the river falling
--- is the start of the wait, not the end of the flood.
---
--- Limit: river readings are kept in Supabase for 30 days (readings.sql); older
--- floods use the levels the logger saved with each JKR sighting.
--- =====================================================================
+-- Ongoing or settled per flood spot. Run after flood_events.sql.
+-- Settled when JKR marks it Completed, removes the notice, or 8 days after nearby rivers fall to Alert
+-- (8 days from Campo et al. 2026, doi:10.1029/2025RG000885 and Munasinghe et al. 2023, doi:10.1038/s43247-023-01129-1)
 
--- One row per logger run that read the whole JKR list (written last in a run).
+-- One row per logger run that read the whole JKR list
 create table if not exists public.jkr_run (
   ran_at    timestamptz primary key,
   incidents integer not null check (incidents >= 0)
@@ -55,7 +31,6 @@ jkr as (
          (array_agg(road_status order by last_seen_at desc, incident_id))[1] as road_status
   from inc group by spot_id
 ),
--- the nearby river stations, with JPS's own lines when known
 river as (
   select i.spot_id, g.station_code,
          max(g.station_name) as station_name, min(g.distance_km) as distance_km,
@@ -67,8 +42,6 @@ river as (
   left join public.jps_stations st on st.station_code = g.station_code
   group by i.spot_id, g.station_code
 ),
--- every moment a nearby river was at Warning or above (from a day before the
--- report), plus the report time itself as the start of the clock
 high as (
   select s.spot_id, s.occurred_at as t from spot s where s.occurred_at is not null
   union
@@ -86,7 +59,7 @@ high as (
 gap as (
   select spot_id, t, lead(t) over (partition by spot_id order by t) as next_t from high
 ),
--- the clock starts at the first high moment followed by 8 quiet days (or by nothing yet)
+-- The clock starts at the first high moment followed by 8 quiet days
 clock as (
   select spot_id, min(t) as rivers_fell_at
   from gap where next_t is null or next_t - t >= interval '8 days'
@@ -144,7 +117,3 @@ join status st using (spot_id)
 left join rivers rv using (spot_id);
 
 grant select on public.jkr_flood_event to anon, authenticated, service_role;
-
--- ---------- examples ----------
--- Ongoing floods:  select * from public.jkr_flood_event where status = 'ongoing' order by occurred_at desc;
--- Settled floods:  select * from public.jkr_flood_event where status = 'settled' order by settled_at desc;

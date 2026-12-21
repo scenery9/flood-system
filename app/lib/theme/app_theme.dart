@@ -1,8 +1,7 @@
 import 'package:flood_core/flood_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Colours, type scale and spacing for the whole app.
-/// Spacing follows an 8-point grid: 4 for fine steps, then 8, 12, 16, 24, 32.
+/// 8-point spacing grid.
 class AppColors {
   const AppColors({
     required this.background,
@@ -23,7 +22,6 @@ class AppColors {
   final Color primary;
   final Color primaryTint;
 
-  /// Null in the normal theme (cards have no border); a strong border in high contrast.
   final Color? cardBorder;
 
   static const normal = AppColors(
@@ -48,17 +46,16 @@ class AppColors {
     cardBorder: Color(0xFF111418),
   );
 
-  /// SOS red: white text on it is 6.5:1.
+  /// White text on it is 6.5:1
   static const sos = Color(0xFFB3261E);
-  static const chevron = Color(0xFFAEB8C4); // decorative only
+  static const chevron = Color(0xFFAEB8C4);
 }
 
-/// How each risk level looks. Colour is never used alone: every badge also
-/// has an icon and a word.
+/// Every badge also has an icon and a word, never colour alone.
 class RiskStyle {
   const RiskStyle(this.color, this.onTint, this.tint, this.icon);
-  final Color color; // text or pin colour on white (all >= 5:1)
-  final Color onTint; // text colour on [tint] (all >= 5:1)
+  final Color color; // all >= 5:1 on white
+  final Color onTint; // all >= 5:1 on [tint]
   final Color tint;
   final IconData icon;
 
@@ -71,30 +68,24 @@ class RiskStyle {
       };
 }
 
-/// Text sizes. Body text is 17 (Apple's default body size).
+/// Body text is 17.
 class AppText {
   static const tabular = [FontFeature.tabularFigures()];
 
   static TextTheme textTheme(AppColors c) => TextTheme(
-        // Display: the big risk word on the status card.
         displayMedium: TextStyle(fontSize: 64, height: 1.05, fontWeight: FontWeight.w700, letterSpacing: -1.5, color: c.text),
-        // Headline: screen titles and big readings.
         headlineLarge: TextStyle(fontSize: 34, height: 1.2, fontWeight: FontWeight.w700, letterSpacing: -0.5, color: c.text),
         headlineSmall: TextStyle(fontSize: 28, height: 1.2, fontWeight: FontWeight.w700, color: c.text),
-        // Title: card headings.
         titleLarge: TextStyle(fontSize: 20, height: 1.3, fontWeight: FontWeight.w600, color: c.text),
         titleMedium: TextStyle(fontSize: 17, height: 1.3, fontWeight: FontWeight.w600, color: c.text),
-        // Body.
         bodyLarge: TextStyle(fontSize: 17, height: 1.35, color: c.text),
         bodyMedium: TextStyle(fontSize: 15, height: 1.35, color: c.textMuted),
-        // Label: buttons and section labels.
         labelLarge: const TextStyle(fontSize: 17, height: 1, fontWeight: FontWeight.w600),
         labelMedium: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: c.textMuted),
         labelSmall: TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w600, color: c.textMuted),
       );
 }
 
-/// Extra theme values the widgets read.
 class AppThemeExt extends ThemeExtension<AppThemeExt> {
   const AppThemeExt(this.colors);
   final AppColors colors;
@@ -156,6 +147,6 @@ ThemeData buildTheme({required bool highContrast}) {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(minimumSize: const Size(kMinTap, kMinTap), foregroundColor: c.primary, textStyle: AppText.textTheme(c).labelLarge),
     ),
-    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating, showCloseIcon: true),
   );
 }

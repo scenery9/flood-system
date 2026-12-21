@@ -4,13 +4,10 @@ import '../models/station_reading.dart';
 import '../models/station_status.dart';
 import '../util/geo.dart';
 
-/// Turns a station and its latest reading into a [StationStatus].
-/// Rule-based for now (river level vs thresholds). The AI prediction is a
-/// separate, later feature and will not change this class.
+/// Rule-based risk from river level against thresholds.
 class RiskCalculator {
   const RiskCalculator({this.staleAfter = const Duration(hours: 3)});
 
-  /// Readings older than this are marked stale ("Lapuk").
   final Duration staleAfter;
 
   StationStatus assess(
@@ -22,7 +19,7 @@ class RiskCalculator {
     Duration? age;
     if (reading != null) {
       final diff = now.difference(reading.time);
-      age = diff.isNegative ? Duration.zero : diff; // clock skew: never negative
+      age = diff.isNegative ? Duration.zero : diff; // clock skew
     }
     final isStale = age != null && age > staleAfter;
 
@@ -70,8 +67,7 @@ class RiskCalculator {
     );
   }
 
-  /// Which plain message explains a missing or unusable river level. A JPS
-  /// problem comes first: it says why no newer reading arrived.
+  /// A JPS problem comes first, because it says why no newer reading arrived
   static DataIssue issueOf(StationReading? reading, Thresholds? t, bool isStale) {
     if (reading == null) return DataIssue.noReading;
     if (reading.problem != null) return DataIssue.jpsProblem;

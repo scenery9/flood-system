@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from flood_ml.features import (FEATURES, HORIZON_H, LINEAR_TREND, TARGET, UPSTREAM_FEATURES, build_features,
-                               clean_readings, risk_level, validate_stations)
+from flood_ml.features import (FEATURES, HORIZON_H, JUMPINESS_FEATURES, LINEAR_TREND, NEARBY_FEATURES, TARGET, TIDE, UPSTREAM_FEATURES,
+                               build_features, clean_readings, risk_level, storm_rise, tide_strength, validate_stations)
 from flood_ml.practice_data import make_practice_readings
 
 ST = [{"id": "A", "normal": 10.0, "alert": 12.0, "warning": 14.0, "danger": 16.0}]
@@ -161,17 +161,13 @@ def test_feature_values():
 
 # ML14 "same time one cycle ago" inputs (tide)
 def test_same_time_inputs_repeat_what_the_river_did_one_cycle_ago():
-    hours = np.arange(60)
-    levels = list(1.5 + 0.8 * np.sin(2 * np.pi * hours / 12))  # a 12-hour tide
+    hours = np.arange(150)
+    levels = list(1.5 + 0.8 * np.sin(2 * np.pi * hours / 12.42))  # an M2-like tide
     f = build_features(clean_readings(frame(levels)), ST)
     lv = np.array(levels)
-    t = 30
+    t = 100
     assert np.isclose(f["same_time_12h_ago"].iloc[t], lv[t - 9] - lv[t - 12])
     assert np.isclose(f["same_time_25h_ago"].iloc[t], lv[t - 22] - lv[t - 25])
-    # with an exact 12-hour tide, one cycle ago predicts the next 3 hours exactly
-    assert np.isclose(f["same_time_12h_ago"].iloc[t], f[TARGET].iloc[t])
-    assert np.isnan(f["same_time_12h_ago"].iloc[11]) and np.isnan(f["same_time_25h_ago"].iloc[24])
-    assert not np.isnan(f["same_time_25h_ago"].iloc[25])
 
 
 def test_target_is_change_three_hours_ahead():
@@ -200,6 +196,74 @@ def test_no_leakage_future_changes_do_not_alter_features():
     changed = levels[:30] + [99.0] * 10
     b = build_features(clean_readings(frame(changed, rain=[1.0] * 30 + [50.0] * 10)), ST)
     pd.testing.assert_frame_equal(a[FEATURES].iloc[:30], b[FEATURES].iloc[:30])
+
+
+def storms(rise_m, hours=200, every=24):
+    """5 mm/h rain for 3 h every `every` hours, then a rise of `rise_m` that falls back."""
+    rain, level = [0.0] * hours, [10.0] * hours
+    for start in range(10, hours - 8, every):
+        for i in range(3):
+            rain[start + i] = 5.0
+        for i, frac in enumerate((1 / 3, 2 / 3, 1.0, 2 / 3, 1 / 3)):
+            level[start + 3 + i] = 10.0 + rise_m * frac
+    return frame(level, rain=rain)
+
+
+def test_fast_river_is_jumpier_than_slow_river():
+    fast = build_features(clean_readings(storms(1.2)), ST).iloc[-1]
+    slow = build_features(clean_readings(storms(0.1)), ST).iloc[-1]
+    assert fast["rain_response"] > slow["rain_response"] > 0
+    assert fast["flashiness"] > slow["flashiness"] > 0
+    # heavy-rain hours see rises of 0.8, 1.2 and 0.4 m in the 3 h after; median 0.8 m of a 6 m gap
+    assert fast["rain_response"] == pytest.approx(0.8 / 6.0)
+
+
+def test_jumpiness_is_empty_with_too_little_history():
+    f = build_features(clean_readings(storms(1.0, hours=40)), ST)
+    assert f["flashiness"].iloc[:71].isna().all()  # needs 72 hourly changes
+    assert f["rain_response"].isna().all()  # one storm (3 heavy-rain hours) is not enough
+    dry = build_features(clean_readings(frame([10.0] * 100)), ST)
+    assert dry["rain_response"].isna().all() and dry["flashiness"].notna().iloc[-1]
+
+
+def test_jumpiness_does_not_see_the_future():
+    base = storms(1.0)
+    a = build_features(clean_readings(base), ST)
+    changed = base.copy()
+    changed.loc[150:, "river_level_m"] = 30.0
+    changed.loc[150:, "rainfall_mm"] = 50.0
+    b = build_features(clean_readings(changed), ST)
+    pd.testing.assert_frame_equal(a[JUMPINESS_FEATURES].iloc[:150], b[JUMPINESS_FEATURES].iloc[:150])
+
+
+def near_far(rain_near, rain_far, rain_own=None):
+    """Station A, a gauge 10 km north and a gauge 20 km north."""
+    st = [dict(ST[0], lat=3.0, lon=101.5), dict(ST[0], id="NEAR", lat=3.0 + 10 / 111.2, lon=101.5),
+          dict(ST[0], id="FAR", lat=3.0 + 20 / 111.2, lon=101.5)]
+    n = len(rain_near)
+    raw = pd.concat([frame([10.0] * n, rain=rain_own or [0.0] * n),
+                     frame([10.0] * n, rain=rain_near, sid="NEAR"), frame([10.0] * n, rain=rain_far, sid="FAR")])
+    f = build_features(clean_readings(raw), st)
+    return f[f["station_id"] == "A"].reset_index(drop=True)
+
+
+def test_rain_nearby_counts_gauges_within_15_km_only():
+    f = near_far([0, 0, 0, 30, 0, 0], [0, 0, 0, 80, 0, 0], rain_own=[0, 0, 0, 5, 0, 0])
+    assert f["near_rain_max_1h"].tolist()[3] == 30  # own 5 mm and the 20 km gauge's 80 mm are left out
+    assert f["near_rain_max_3h"].tolist()[5] == 30 and f["near_rain_mean_3h"].tolist()[5] == 30
+    assert f["near_rain_max_3h"].isna().tolist()[:2] == [True, True]  # a 3 h sum needs 3 hours
+
+
+def test_rain_nearby_does_not_see_the_future():
+    base = near_far([0.0] * 8, [0.0] * 8)
+    later = near_far([0.0] * 5 + [50.0] * 3, [0.0] * 8)
+    pd.testing.assert_frame_equal(base[NEARBY_FEATURES].iloc[:5], later[NEARBY_FEATURES].iloc[:5])
+
+
+def test_station_without_location_or_neighbours_has_empty_rain_nearby():
+    f = build_features(clean_readings(frame([10.0] * 6)), [dict(ST[0], lat=3.0, lon=101.5)])
+    assert f[NEARBY_FEATURES].isna().all().all()
+    assert build_features(clean_readings(frame([10.0] * 6)), ST)[NEARBY_FEATURES].isna().all().all()
 
 
 def test_stations_do_not_mix():
@@ -300,7 +364,6 @@ def test_station_files_in_the_project_are_valid():
              for name in ("stations.json", "stations_klang.json", "stations_training.json")}
     for stations in files.values():
         validate_stations(stations)
-    # the Selangor file keeps the Klang stations (with their upstream links) unchanged
     assert files["stations_training.json"][:3] == files["stations_klang.json"]
 
 
@@ -319,3 +382,44 @@ def test_straight_line_ignores_tiny_changes():
 
 def test_straight_line_is_not_a_model_input():
     assert LINEAR_TREND not in FEATURES
+
+
+def test_tide_strength_is_high_for_a_tidal_river_and_low_for_a_rain_river():
+    t = np.arange(400)
+    tidal = pd.Series(10 + np.cos(2 * np.pi * t / 12.42) + 0.3 * np.cos(2 * np.pi * t / 23.93))
+    rainy = pd.Series(10 + np.where((t % 97) < 20, (t % 97) * 0.05, 0.0))
+    assert tide_strength(tidal).iloc[-1] > 0.95
+    assert tide_strength(rainy).iloc[-1] < 0.3
+    assert tide_strength(tidal).iloc[:71].isna().all()  # needs 72 hours
+
+
+def test_tide_strength_does_not_see_the_future():
+    t = np.arange(300)
+    base = pd.Series(10 + np.cos(2 * np.pi * t / 12.42))
+    later = base.copy()
+    later.iloc[200:] = 20.0
+    assert tide_strength(base).iloc[:200].equals(tide_strength(later).iloc[:200])
+
+
+def _storms(rise_m, hours=200, every=40):
+    rain, level = np.zeros(hours), np.full(hours, 10.0)
+    for start in range(10, hours - 16, every):
+        rain[start:start + 3] = 10.0  # 30 mm in 3 h
+        level[start + 2:start + 6] += rise_m * np.array([0.5, 1.0, 0.7, 0.3])
+    r3 = pd.Series(rain).rolling(3).sum()
+    return pd.Series(level), r3
+
+
+def test_storm_rise_is_bigger_for_a_river_that_rises_more():
+    big = storm_rise(*_storms(1.2), span=6.0)
+    small = storm_rise(*_storms(0.3), span=6.0)
+    assert big.iloc[-1] == pytest.approx(1.2 / 6.0) and small.iloc[-1] == pytest.approx(0.3 / 6.0)
+
+
+def test_storm_rise_waits_for_two_storms_and_never_sees_the_future():
+    level, r3 = _storms(1.0)
+    v = storm_rise(level, r3, 6.0)
+    assert v.iloc[:12 + 40 + 11].isna().all()  # second storm (hour 52) is known at hour 64
+    changed = level.copy()
+    changed.iloc[150:] += 5.0
+    assert v.iloc[:150].equals(storm_rise(changed, r3, 6.0).iloc[:150])

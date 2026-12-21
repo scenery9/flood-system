@@ -1,5 +1,4 @@
-// Tests supabase/routing.sql (route limits) on a local Postgres (PGlite).
-// Run:  npm install && npm test
+// Tests routing.sql on PGlite. Run with npm test
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 
@@ -35,7 +34,6 @@ function check(name, ok, detail = '') {
   ok ? pass++ : fail++;
   console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : '  -> ' + JSON.stringify(detail)}`);
 }
-// Past requests, added as the database owner.
 async function past(uid, n, minutesAgo) {
   await db.exec(`insert into public.route_requests (user_id, at)
                  select '${uid}', now() - interval '${minutesAgo} minutes' from generate_series(1, ${n})`);

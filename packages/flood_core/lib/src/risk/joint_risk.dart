@@ -2,29 +2,24 @@ import '../models/rain_outlook.dart';
 import '../models/risk_level.dart';
 import '../models/station_status.dart';
 
-/// How strongly the weather forecast points to heavy rain.
 enum RainSignal {
-  /// Nothing heavy forecast.
   none,
 
-  /// Only one source sees heavy rain (shown, but the outlook is not raised).
+  /// One source only, shown but not raising the outlook
   possible,
 
-  /// Open-Meteo forecasts very heavy rain with a high chance AND MET Malaysia
-  /// also expects rain (or has a warning out).
+  /// Open-Meteo very heavy rain with high chance, and MET also expects rain
   likely,
 
-  /// MET Malaysia has a Buruk or Bahaya warning in force for the district.
+  /// MET Buruk or Bahaya warning for the district
   official,
 }
 
-/// One reason in the "why" list: what was measured or forecast, in plain words.
-/// [source] names the entry in docs/references.md that backs the threshold used.
+/// [source] names the docs/references.md entry behind the threshold.
 class RiskReason {
   const RiskReason(this.factor, this.text, {this.source});
 
-  /// Stable key, so the app can word it in other languages, e.g. "river_level",
-  /// "forecast_day1", "met_warning".
+  /// Stable key so the app can translate it
   final String factor;
   final String text;
   final String? source;
@@ -40,36 +35,23 @@ class JointAssessment {
     this.rainOutlook,
   });
 
-  /// From the river reading alone (RiskCalculator): never changed by a forecast.
+  /// Never changed by a forecast
   final RiskLevel? measured;
 
-  /// Measured level, raised by one when heavy rain is [RainSignal.likely] or
-  /// [RainSignal.official] and the river is already high.
+  /// One level higher when rain is likely or official and the river is already high
   final RiskLevel? outlook;
   final RainSignal signal;
 
-  /// Which day (1-3) the strongest rain signal is for.
   final int? signalDay;
 
-  /// Plain reasons, the river first, then the forecast, then the conclusion.
   final List<RiskReason> reasons;
 
-  /// The outlook this was worked out from (null: none for this station).
   final RainOutlook? rainOutlook;
 
   bool get raised => measured != null && outlook != null && outlook!.index > measured!.index;
 }
 
-/// Joins the measured river level with the 3-day rain outlook (Open-Meteo and
-/// MET Malaysia). Rule, in order:
-///  1. The measured level is kept as it is.
-///  2. Per day: very heavy rain (>= [veryHeavyDayMm] mm, ETCCDI R20mm) from Open-Meteo
-///     with >= [minChancePct]% of models expecting rain is "likely" when MET Malaysia
-///     also forecasts rain or has any warning out, and only "possible" otherwise.
-///     A MET Buruk/Bahaya warning is "official" by itself.
-///  3. If the signal is likely or official and the river is at Alert or above, or at
-///     least [nearAlertPercent]% of the way to Alert, the outlook is one level higher.
-/// Thresholds come from docs/rain-forecast-evidence.md and docs/references.md.
+/// Raises the measured level by one when very heavy rain is likely or official and the river is near Alert. See docs/rain-forecast-evidence.md.
 class JointRiskCalculator {
   const JointRiskCalculator({this.minChancePct = 70, this.nearAlertPercent = 80});
 

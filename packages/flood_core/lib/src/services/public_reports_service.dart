@@ -2,175 +2,13 @@ import 'dart:convert';
 
 import '../data/supabase_api.dart';
 import '../errors.dart';
-import '../models/damage_report.dart';
+import '../models/headcount.dart';
 import '../util/geo.dart';
 import 'settings_service.dart';
 
-// =====================================================================
-// Public flood reports ("Flooding here now" or "Damage") and the
-// household's "We're coming" headcount for a relief centre.
 // Same rules as supabase/public_reports.sql, which is what counts live.
-// =====================================================================
 
-/// "Flooding here now" (a sighting) or damage that has happened.
-enum ReportKind {
-  floodingNow('sighting'),
-  damage('damage');
 
-  const ReportKind(this.code);
-
-  /// Name used by the server.
-  final String code;
-
-  static ReportKind? fromCode(Object? v) {
-    for (final k in values) {
-      if (k.code == v) return k;
-    }
-    return null;
-  }
-}
-
-/// Water depth by body height, so nobody has to measure or type centimetres.
-enum DepthBand {
-  ankle(0.15),
-  knee(0.5),
-  waist(1.0),
-  chest(1.3),
-  unsure(null);
-
-  const DepthBand(this.metres);
-
-  /// Rough depth sent to staff with the band (null = not sure).
-  final double? metres;
-
-  static DepthBand fromName(Object? v) {
-    for (final d in values) {
-      if (d.name == v) return d;
-    }
-    return unsure;
-  }
-}
-
-/// What the user filled in on "Report flooding".
-class FloodReportDraft {
-  FloodReportDraft({
-    required this.kind,
-    required this.location,
-    required this.occurredAt,
-    required this.clientRef,
-    this.depth = DepthBand.unsure,
-    this.type,
-    this.severity,
-    this.description = '',
-  });
-  final ReportKind kind;
-  final GeoPoint location;
-  final DateTime occurredAt;
-
-  /// Made once per form, so sending again after a network failure cannot
-  /// create a second report.
-  final String clientRef;
-  final DepthBand depth;
-
-  /// Damage reports only.
-  final DamageType? type;
-  final DamageSeverity? severity;
-  final String description;
-
-  Map<String, Object?> toJson() => {
-        'kind': kind.code,
-        'lat': location.lat,
-        'lon': location.lon,
-        'occurred_at': occurredAt.toUtc().toIso8601String(),
-        'client_ref': clientRef,
-        'depth_band': depth.name,
-        'depth_m': depth.metres,
-        if (kind == ReportKind.damage) 'type': type?.name,
-        if (kind == ReportKind.damage) 'severity': severity?.name,
-        'description': description.trim(),
-      };
-}
-
-/// One of the user's own reports ("My reports").
-class MyReport {
-  MyReport({
-    required this.id,
-    required this.kind,
-    required this.occurredAt,
-    required this.status,
-    this.type,
-    this.severity,
-    this.depth = DepthBand.unsure,
-    this.staffNote,
-  });
-  final String id;
-  final ReportKind kind;
-  final DateTime occurredAt;
-  final ReportStatus status;
-  final DamageType? type;
-  final DamageSeverity? severity;
-  final DepthBand depth;
-
-  /// Note from the officer (always given when a report is rejected).
-  final String? staffNote;
-
-  Map<String, Object?> toJson() => {
-        'id': id,
-        'kind': kind.code,
-        'occurred_at': occurredAt.toUtc().toIso8601String(),
-        'status': status.name,
-        'type': type?.name,
-        'severity': severity?.name,
-        'depth_band': depth.name,
-        'staff_note': staffNote,
-      };
-
-  /// Null for a row the app cannot read (skipped, never an error).
-  static MyReport? fromJson(Object? j) {
-    try {
-      final m = j as Map;
-      T? pick<T extends Enum>(List<T> values, Object? name) {
-        for (final v in values) {
-          if (v.name == name) return v;
-        }
-        return null;
-      }
-
-      final kind = ReportKind.fromCode(m['kind']) ?? ReportKind.damage;
-      final note = m['staff_note'];
-      return MyReport(
-          id: '${m['id']}',
-          kind: kind,
-          occurredAt: DateTime.parse('${m['occurred_at']}').toLocal(),
-          status: pick(ReportStatus.values, m['status']) ?? ReportStatus.pending,
-          type: pick(DamageType.values, m['type']),
-          severity: pick(DamageSeverity.values, m['severity']),
-          depth: DepthBand.fromName(m['depth_band']),
-          staffNote: note is String && note.trim().isNotEmpty ? note.trim() : null);
-    } catch (_) {
-      return null;
-    }
-  }
-}
-
-/// Where the household is on its way to the relief centre.
-enum HeadcountStatus {
-  onTheWay('on_the_way'),
-  arrived('arrived'),
-  left('left');
-
-  const HeadcountStatus(this.code);
-  final String code;
-
-  static HeadcountStatus fromCode(Object? v) {
-    for (final s in values) {
-      if (s.code == v) return s;
-    }
-    return onTheWay;
-  }
-}
-
-/// Things the household will need at the centre (chips, no typing).
 enum SpecialNeed {
   wheelchair('wheelchair'),
   power('power'),
@@ -192,7 +30,6 @@ enum SpecialNeed {
   }
 }
 
-/// "Tell this centre we're coming".
 class HeadcountDraft {
   HeadcountDraft({
     required this.total,
@@ -213,11 +50,10 @@ class HeadcountDraft {
   });
   final int total;
 
-  /// People coming who need sanitary pads (at most adults + older people).
+  /// At most adults plus older people
   final int padUsers;
 
-  /// Babies or toddlers, children, adults and older people: together never
-  /// more than [total].
+  /// Age groups never add up to more than [total]
   final int babies;
   final int children;
   final int adults;
@@ -230,12 +66,9 @@ class HeadcountDraft {
   final bool powerMachine;
   final Set<SpecialNeed> needs;
 
-  /// Only sent when [SpecialNeed.other] is chosen.
   final String otherNeed;
 
-  /// The centre the user chose. When it is not a centre the server knows
-  /// (e.g. sample centres), the server picks the nearest open centre with
-  /// space from [location]. The location itself is not stored.
+  /// If the server does not know this centre it picks the nearest open one. The location is not stored.
   final String? centreId;
   final GeoPoint? location;
   final HeadcountStatus status;
@@ -260,7 +93,6 @@ class HeadcountDraft {
       };
 }
 
-/// The household's headcount as the centre sees it.
 class MyHeadcount {
   MyHeadcount({
     required this.total,
@@ -296,8 +128,7 @@ class MyHeadcount {
   final HeadcountStatus status;
   final DateTime updatedAt;
 
-  /// After this the count is no longer included in the centre's numbers,
-  /// so people who forget to tap "Left" are not counted for ever.
+  /// After this the count stops, so forgotten "Left" taps do not count for ever
   final DateTime expiresAt;
   final String? centreId;
   final String? centreName;
@@ -324,7 +155,6 @@ class MyHeadcount {
         'pad_users': padUsers,
       };
 
-  /// Null for a reply the app cannot read.
   static MyHeadcount? fromJson(Object? j) {
     try {
       final m = j as Map;
@@ -359,56 +189,33 @@ class MyHeadcount {
   }
 }
 
-/// Where reports and headcounts go.
 abstract class PublicReportsBackend {
-  /// True when relief staff will see what is sent (Supabase). False for the
-  /// phone-only version used without Supabase, so the app can say so.
+  /// False for the phone-only version, so the app can say staff will not see it
   bool get reachesStaff;
 
-  Future<void> submitReport(FloodReportDraft draft);
-  Future<List<MyReport>> myReports();
   Future<MyHeadcount> submitHeadcount(HeadcountDraft draft);
   Future<MyHeadcount?> myHeadcount();
   Future<MyHeadcount> setHeadcountStatus(HeadcountStatus status);
   Future<void> removeHeadcount();
 }
 
-/// Checks the forms before anything is sent. Throws [ValidationException]
-/// with a message the app can show.
+/// Headcounts sent to relief centres. Checks forms before sending. Throws [ValidationException].
 class PublicReportsService {
-  PublicReportsService(this.backend, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  PublicReportsService(this.backend);
   final PublicReportsBackend backend;
-  final DateTime Function() _clock;
 
-  static const maxDescription = 500;
   static const maxOtherNeed = 200;
   static const maxPeople = 30;
   static const maxPets = 20;
 
-  /// Reports older than this are refused (match the server).
-  static const oldestReport = Duration(days: 60);
-
-  /// A headcount stops counting this long after it was last sent.
-  static const headcountLasts = Duration(hours: 72);
+  /// Same as supabase/arrivals.sql
+  static DateTime headcountExpiry(HeadcountStatus s, DateTime now) => switch (s) {
+        HeadcountStatus.onTheWay => now.add(holdPlacesFor),
+        HeadcountStatus.arrived => now.add(const Duration(days: 30)),
+        HeadcountStatus.left => now,
+      };
 
   bool get reachesStaff => backend.reachesStaff;
-
-  void checkReport(FloodReportDraft d) {
-    final now = _clock();
-    if (d.occurredAt.isAfter(now.add(const Duration(minutes: 5)))) {
-      throw ValidationException('The time cannot be in the future');
-    }
-    if (d.occurredAt.isBefore(now.subtract(oldestReport))) {
-      throw ValidationException('Reports can be up to 60 days old');
-    }
-    if (d.kind == ReportKind.damage && (d.type == null || d.severity == null)) {
-      throw ValidationException('Choose what was damaged and how bad it is');
-    }
-    if (d.description.trim().length > maxDescription) {
-      throw ValidationException('Description is too long (max $maxDescription characters)');
-    }
-    if (d.clientRef.trim().isEmpty) throw ValidationException('Missing report reference');
-  }
 
   void checkHeadcount(HeadcountDraft d) {
     if (d.total < 1 || d.total > maxPeople) {
@@ -417,7 +224,7 @@ class PublicReportsService {
     if (d.babies < 0 || d.children < 0 || d.adults < 0 || d.elderly < 0 || d.reducedMobility < 0 || d.pets < 0) {
       throw ValidationException('Numbers cannot be negative');
     }
-    // 0 = age groups not given (older app versions); otherwise they add up to the total.
+    // 0 means age groups not given by older app versions
     final grouped = d.babies + d.children + d.adults + d.elderly;
     if (grouped != 0 && grouped != d.total) {
       throw ValidationException('Babies, children, adults and older people must add up to the ${d.total} people coming');
@@ -434,13 +241,6 @@ class PublicReportsService {
     }
   }
 
-  Future<void> submitReport(FloodReportDraft d) async {
-    checkReport(d);
-    await backend.submitReport(d);
-  }
-
-  Future<List<MyReport>> myReports() => backend.myReports();
-
   Future<MyHeadcount> submitHeadcount(HeadcountDraft d) async {
     checkHeadcount(d);
     return backend.submitHeadcount(d);
@@ -451,28 +251,12 @@ class PublicReportsService {
   Future<void> removeHeadcount() => backend.removeHeadcount();
 }
 
-/// Sends to Supabase (supabase/public_reports.sql) as this phone's anonymous
-/// user. Errors come back as [SupabaseException].
 class SupabaseReportsBackend implements PublicReportsBackend {
   SupabaseReportsBackend(this.api);
   final SupabaseApi api;
 
   @override
   bool get reachesStaff => true;
-
-  @override
-  Future<void> submitReport(FloodReportDraft d) async {
-    await api.rpc('submit_flood_report', {'p': d.toJson()});
-  }
-
-  @override
-  Future<List<MyReport>> myReports() async {
-    final r = await api.rpc('my_flood_reports', {});
-    return [
-      for (final row in (r is List ? r : const []))
-        if (MyReport.fromJson(row) != null) MyReport.fromJson(row)!,
-    ];
-  }
 
   MyHeadcount _one(Object? r) =>
       MyHeadcount.fromJson(r) ?? (throw SupabaseException('Unexpected reply from the server'));
@@ -497,48 +281,18 @@ class SupabaseReportsBackend implements PublicReportsBackend {
   }
 }
 
-/// Keeps reports and the headcount on this phone only. Used when the app
-/// is built without Supabase (sample data) and in tests; nothing reaches staff.
+/// Phone-only backend for sample mode and tests. Nothing reaches staff.
 class LocalReportsBackend implements PublicReportsBackend {
   LocalReportsBackend(this.store, {DateTime Function()? clock, this.centreName}) : _clock = clock ?? DateTime.now;
   final SettingsStore store;
   final DateTime Function() _clock;
 
-  /// Looks up a centre's name for "My headcount".
   final String? Function(String centreId)? centreName;
 
   @override
   bool get reachesStaff => false;
 
   Future<Map<String, String>> _all() => store.load();
-
-  @override
-  Future<void> submitReport(FloodReportDraft d) async {
-    final all = await _all();
-    final list = (jsonDecode(all['reports'] ?? '[]') as List).cast<Object?>();
-    // Same reference again (a retry): nothing new is added.
-    if (list.any((r) => r is Map && r['client_ref'] == d.clientRef)) return;
-    final r = MyReport(
-        id: 'local-${list.length + 1}',
-        kind: d.kind,
-        occurredAt: d.occurredAt,
-        status: ReportStatus.pending,
-        type: d.type,
-        severity: d.severity,
-        depth: d.depth);
-    list.add({...r.toJson(), 'client_ref': d.clientRef, 'created_at': _clock().toUtc().toIso8601String()});
-    all['reports'] = jsonEncode(list);
-    await store.save(all);
-  }
-
-  @override
-  Future<List<MyReport>> myReports() async {
-    final list = jsonDecode((await _all())['reports'] ?? '[]') as List;
-    return [
-      for (final r in list.reversed)
-        if (MyReport.fromJson(r) != null) MyReport.fromJson(r)!,
-    ];
-  }
 
   @override
   Future<MyHeadcount> submitHeadcount(HeadcountDraft d) async {
@@ -557,7 +311,7 @@ class LocalReportsBackend implements PublicReportsBackend {
         otherNeed: d.needs.contains(SpecialNeed.other) ? d.otherNeed.trim() : '',
         status: d.status,
         updatedAt: now,
-        expiresAt: now.add(PublicReportsService.headcountLasts),
+        expiresAt: PublicReportsService.headcountExpiry(d.status, now),
         centreId: d.centreId,
         centreName: d.centreId == null ? null : centreName?.call(d.centreId!),
         padUsers: d.padUsers);
@@ -596,7 +350,7 @@ class LocalReportsBackend implements PublicReportsBackend {
         padUsers: h.padUsers,
         status: s,
         updatedAt: now,
-        expiresAt: now.add(PublicReportsService.headcountLasts),
+        expiresAt: PublicReportsService.headcountExpiry(s, now),
         centreId: h.centreId,
         centreName: h.centreName);
     await _keep(updated);

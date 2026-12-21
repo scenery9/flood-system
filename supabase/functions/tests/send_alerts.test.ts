@@ -1,5 +1,4 @@
-// Tests for the send-alerts Edge Function logic. Run (Node 22.18+):
-//   cd supabase/functions && node --test tests/
+// Run with cd supabase/functions && node --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleSendAlerts } from '../_shared/send_alerts.ts';

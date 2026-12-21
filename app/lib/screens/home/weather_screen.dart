@@ -8,11 +8,7 @@ import '../../app/platform.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 
-/// MET Malaysia's rain radar pictures (flat images: map, colour key and time are in the picture).
-///
-/// Where a place falls on each picture was measured by hand from known places (Kuala Lumpur, Johor's
-/// tip, Kudat, Singapore, Kota Kinabalu, Tawau), so it is only about 10-25 km right: good enough
-/// to centre the view, not to pin a spot.
+/// MET radar images. Positions were measured by hand, so they are only about 10-25 km right.
 enum RadarRegion {
   malaysia(
     'radar_malaysia',
@@ -48,7 +44,6 @@ enum RadarRegion {
     62.8,
   ),
 
-  /// All of Malaysia: radar now, then MET's forecast (SWIRLS nowcast) for the next ~3 hours, 24 frames.
   // shortcut: plays as MET made it (about 8 MB, no pause); add frame controls if users need to study it.
   nowcast(
     'swirl-latest',
@@ -66,29 +61,26 @@ enum RadarRegion {
   final String file;
   final String page;
 
-  /// Picture size in pixels, and the part that is map (not the title or colour key).
+  /// Picture size and the part that is map
   final Size size;
   final Rect map;
 
-  /// [anchor] is where ([lat0], [lon0]) is on the picture; pixels per degree around it.
   final Offset anchor;
   final double lat0, lon0, pxPerLon, pxPerLat;
 
-  /// Where [p] is on the picture; null when it is off the map.
+  /// Null when off the map
   Offset? pixelOf(GeoPoint p) {
     final o = anchor + Offset((p.lon - lon0) * pxPerLon, -(p.lat - lat0) * pxPerLat);
     return map.contains(o) ? o : null;
   }
 }
 
-/// Opens on the user's side of Malaysia; all of Malaysia when the real location is unknown.
 RadarRegion radarRegionFor(LocationFix? fix) {
   if (fix == null || fix.issue != null) return RadarRegion.malaysia;
-  // Peninsula ends near 104.6°E, Sarawak starts near 109.6°E.
+  // Peninsula ends near 104.6°E, Sarawak starts near 109.6°E
   return fix.point.lon > 107 ? RadarRegion.east : RadarRegion.peninsular;
 }
 
-/// Weather: MET Malaysia's rain radar now (by region) or for the next 3 hours; pinch to zoom.
 class WeatherScreen extends StatefulWidget {
   const WeatherScreen({super.key});
 
@@ -99,7 +91,7 @@ class WeatherScreen extends StatefulWidget {
 class _WeatherScreenState extends State<WeatherScreen> {
   RadarRegion? _region;
   bool _nowcast = false;
-  // MET overwrites the same file; a new query string skips the image cache on refresh.
+  // MET overwrites the same file, so a new query string skips the cache
   int _stamp = DateTime.now().millisecondsSinceEpoch;
   TransformationController? _view;
   Object? _viewFor;
@@ -110,8 +102,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
     super.dispose();
   }
 
-  /// Opening view: the picture fills the (tall) frame, zoomed so its height fits, centred on the
-  /// user (or the map's middle when the user is unknown or off this picture). Kept on Refresh.
+  /// Fills the tall frame, centred on the user when known
   TransformationController _openingView(RadarRegion r, Size box, Offset centre, double scale) {
     if (_viewFor == (r, box)) return _view!;
     final t = Offset(
@@ -186,11 +177,9 @@ class _WeatherScreenState extends State<WeatherScreen> {
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final size = box.biggest;
-                    // Cover: the landscape picture fills the tall frame (its full height shows).
                     final scale = math.max(size.width / shown.size.width, size.height / shown.size.height);
                     final fix = app.location;
                     final centre = (fix == null || fix.issue != null ? null : shown.pixelOf(fix.point)) ?? shown.map.center;
-                    // Spinner and error sit at the opening view's centre, not the picture's.
                     Widget atView(Widget w) => Align(
                           alignment: FractionalOffset(centre.dx / shown.size.width, centre.dy / shown.size.height),
                           child: ConstrainedBox(constraints: BoxConstraints(maxWidth: size.width), child: w),
@@ -199,7 +188,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                       key: ValueKey(shown),
                       transformationController: _openingView(shown, size, centre, scale),
                       constrained: false,
-                      minScale: math.min(size.width / shown.size.width, size.height / shown.size.height) / scale, // whole picture
+                      minScale: math.min(size.width / shown.size.width, size.height / shown.size.height) / scale,
                       maxScale: 6,
                       child: SizedBox(
                         width: shown.size.width * scale,
@@ -221,7 +210,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                             'https://www.met.gov.my/data/${shown.file}.gif?t=$_stamp',
                             key: ValueKey('radar-${shown.name}'),
                             fit: BoxFit.fill,
-                            gaplessPlayback: true, // keep the old picture on screen while refreshing
+                            gaplessPlayback: true, // keep the old picture while refreshing
                             loadingBuilder: (_, child, p) => p == null ? child : atView(const CircularProgressIndicator()),
                             errorBuilder: (_, _, _) => atView(
                               Padding(

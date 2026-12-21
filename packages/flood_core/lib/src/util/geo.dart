@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-/// A latitude/longitude pair in decimal degrees.
 class GeoPoint {
   GeoPoint(this.lat, this.lon) {
     if (lat.isNaN || lon.isNaN || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
@@ -11,7 +10,7 @@ class GeoPoint {
   final double lon;
 }
 
-/// Straight-line distance in kilometres (haversine formula).
+/// Haversine distance in km.
 double distanceKm(GeoPoint a, GeoPoint b) {
   const earthRadiusKm = 6371.0;
   double rad(double deg) => deg * math.pi / 180;
@@ -22,6 +21,5 @@ double distanceKm(GeoPoint a, GeoPoint b) {
   return 2 * earthRadiusKm * math.asin(math.min(1.0, math.sqrt(h)));
 }
 
-/// True when [lat]/[lon] can be made into a [GeoPoint].
 bool validCoordinates(double lat, double lon) =>
     !lat.isNaN && !lon.isNaN && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;

@@ -2,22 +2,11 @@ import 'package:flood_core/flood_core.dart';
 import 'package:test/test.dart';
 import 'helpers.dart';
 
-/// Round 2 whole-flow tests: public and staff functions working together,
-/// and round 1 results staying the same.
 void main() {
   late World w;
   setUp(() => w = World());
 
   group('TP30 Regression: public and staff together', () {
-    test('report: public submits -> staff rejects with note -> public sees it', () async {
-      final r = await w.report(by: 'me');
-      expect((await w.reports.list(officer, status: ReportStatus.pending)).single.id, r.id);
-      await w.reports.reject(coordinator, r.id, note: 'Wrong location');
-      final mine = (await w.reports.mine('me')).single;
-      expect(mine.status, ReportStatus.rejected);
-      expect(mine.staffNote, 'Wrong location');
-      expect((await w.overview.load(officer)).pendingReports, 0);
-    });
     test('relief flow: point -> centre -> headcount -> occupancy -> shortage -> restock', () async {
       final depot = await w.resources.addPoint(admin, district: kDistrict, name: 'Depot', location: GeoPoint(2.51, 102.81));
       final hall = await w.evacuation.add(coordinator, name: 'Hall', location: GeoPoint(2.52, 102.82), capacity: 20, resourcePointId: depot.id);
@@ -34,14 +23,13 @@ void main() {
       await w.resources.setQuantity(officer, item.id, 90);
       expect((await w.overview.load(coordinator)).supplyAlerts, isEmpty);
     });
-    test('staff login to action: created coordinator can review, deactivated one cannot log in', () async {
+    test('staff login to action: created coordinator can act, deactivated one cannot log in', () async {
       await w.staffTable.put('root', StaffAccount(id: 'root', fullName: 'Root', username: 'root', role: StaffRole.superAdmin));
       final root = await w.staff.sessionFor('root');
       await w.staff.create(root, authUserId: 'u1', fullName: 'Ali', username: 'ali',
           role: StaffRole.coordinator, assignedDistrict: kDistrict);
       final ali = await w.staff.sessionFor('u1');
-      final r = await w.report();
-      expect((await w.reports.verify(ali, r.id)).reviewedBy, 'u1');
+      expect(await w.evacuation.listForStaff(ali), isEmpty);
       await expectLater(w.staff.list(ali), throwsA(isA<PermissionDeniedException>()));
       await w.staff.setActive(root, 'u1', false);
       await expectLater(w.staff.sessionFor('u1'), throwsA(isA<PermissionDeniedException>()));
@@ -49,10 +37,6 @@ void main() {
     test('every staff function refuses a caller who is not signed in', () async {
       final loc = GeoPoint(2, 102);
       final calls = <Future<Object?> Function()>[
-        () => w.reports.list(null),
-        () => w.reports.counts(null),
-        () => w.reports.verify(null, 'x'),
-        () => w.reports.markDuplicate(null, 'x', ofId: 'y'),
         () => w.headcount.summary(null),
         () => w.evacuation.add(null, name: 'a', location: loc, capacity: 1),
         () => w.evacuation.remove(null, 'x'),
@@ -87,7 +71,6 @@ void main() {
       List<String> ids(List<StationStatus> l) => [for (final s in l) s.station.id];
       final before = ids((await home.load()).highRisk);
 
-      await w.report();
       await w.headcount.submit(householdId: 'h', total: 3);
       await w.alerts.setRiskRule('JHR-AWAT', RiskLevel.danger);
       final fired = await w.alerts.evaluate(await w.monitoring.loadStatuses());

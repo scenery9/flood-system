@@ -1,6 +1,4 @@
-// Tests supabase/places.sql (centres and resource points from places/*.csv, Melaka)
-// on a local Postgres (PGlite), after every other file in the documented order.
-// Run:  npm install && npm test
+// Tests places.sql on PGlite. Run with npm test
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 

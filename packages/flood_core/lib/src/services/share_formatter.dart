@@ -1,6 +1,5 @@
 import '../models/station_status.dart';
 
-/// Builds the plain text for the Share button.
 class ShareFormatter {
   const ShareFormatter();
 
@@ -29,7 +28,6 @@ class ShareFormatter {
     return lines.join('\n');
   }
 
-  /// Malaysia time (UTC+8), e.g. "2026-11-17 03:10 MYT".
   String _myt(DateTime t) {
     final m = t.toUtc().add(const Duration(hours: 8));
     String two(int n) => n.toString().padLeft(2, '0');

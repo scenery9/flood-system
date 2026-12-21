@@ -1,6 +1,4 @@
-// Tests supabase/reading_problems.sql (why a station has no usable river reading)
-// on a local Postgres (PGlite), after every other file in the documented order.
-// Run:  npm install && npm test
+// Tests reading_problems.sql on PGlite. Run with npm test
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 

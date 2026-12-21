@@ -9,7 +9,6 @@ import 'resource_service.dart';
 
 enum MarkerKind { station, evacuation, resourcePoint, user }
 
-/// How a marker should look. The UI maps each style to a colour and icon.
 enum MarkerStyle {
   stationNormal, stationAlert, stationWarning, stationDanger, stationUnknown,
   shelterOpen, shelterFull, shelterClosed, warehouse, user,
@@ -32,7 +31,6 @@ class MapMarker {
   final String subtitle;
 }
 
-/// The rectangle the map should zoom to.
 class MapBounds {
   MapBounds(this.south, this.west, this.north, this.east);
   final double south, west, north, east;
@@ -45,25 +43,20 @@ class MapData {
   MapData(this.markers, this.bounds, this.hiddenWithoutLocation);
   final List<MapMarker> markers;
 
-  /// Null when there is nothing to show.
   final MapBounds? bounds;
 
-  /// Stations left off the map because the source has no coordinates for them.
   final int hiddenWithoutLocation;
 }
 
-/// Data for the Live Map (public) and the Operations Map (staff).
-/// Drawing the map itself is the UI's job.
 class MapService {
   MapService({required this.monitoring, required this.evacuation, required this.resources});
   final MonitoringService monitoring;
   final EvacuationService evacuation;
   final ResourceService resources;
 
-  /// Public Live Map: stations by risk, plus relief centres that are open.
   Future<MapData> liveMap({
     GeoPoint? user,
-    String? state, // null = all states
+    String? state, // null for all states
     bool showStations = true,
     bool showEvacuation = true,
   }) async {
@@ -85,7 +78,7 @@ class MapService {
         markers.add(MapMarker(
             id: p.id, kind: MarkerKind.evacuation, position: p.location, title: p.name,
             style: p.isFull ? MarkerStyle.shelterFull : MarkerStyle.shelterOpen,
-            subtitle: p.isFull ? 'Full' : 'Open - ${p.capacity - p.occupancy} places left'));
+            subtitle: p.isFull ? 'Full' : 'Open - ${p.spacesLeft} places left'));
       }
     }
     if (user != null) {
@@ -96,8 +89,7 @@ class MapService {
     return MapData(markers, _bounds(markers), hidden);
   }
 
-  /// Staff Operations Map: the shelters (open, full, closed) and warehouses in
-  /// the staff member's area, and only the stations at Alert or above.
+  /// Stations at Alert or above only
   Future<MapData> operationsMap(StaffSession? session) async {
     AccessControl.require(session, Permission.viewOperations);
     final markers = <MapMarker>[];
@@ -108,7 +100,7 @@ class MapService {
           style: !p.isOpen
               ? MarkerStyle.shelterClosed
               : (p.isFull ? MarkerStyle.shelterFull : MarkerStyle.shelterOpen),
-          subtitle: '${p.isOpen ? 'Open' : 'Closed'} - ${p.occupancy}/${p.capacity} people'));
+          subtitle: '${p.isOpen ? 'Open' : 'Closed'} - ${p.taken}/${p.capacity} people'));
     }
     for (final r in await resources.listPoints(session)) {
       markers.add(MapMarker(
@@ -147,7 +139,6 @@ class MapService {
         position: s.station.location!, title: s.station.name, subtitle: subtitle);
   }
 
-  /// Smallest rectangle around all markers, with a margin so pins are not on the edge.
   MapBounds? _bounds(List<MapMarker> markers) {
     if (markers.isEmpty) return null;
     var s = 90.0, w = 180.0, n = -90.0, e = -180.0;

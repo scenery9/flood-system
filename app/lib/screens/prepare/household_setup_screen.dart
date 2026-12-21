@@ -5,9 +5,8 @@ import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/choices.dart';
 import '../../widgets/common.dart';
+import '../../widgets/result_dialog.dart';
 
-/// "About your household": number of people, needs and transport.
-/// Shown on first launch (with "Skip for now") and from Edit.
 class HouseholdSetupScreen extends StatefulWidget {
   const HouseholdSetupScreen({super.key, this.firstLaunch = false});
   final bool firstLaunch;
@@ -29,16 +28,16 @@ class _HouseholdSetupScreenState extends State<HouseholdSetupScreen> {
   Future<void> _save() async {
     final app = AppScope.read(context);
     final nav = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final before = app.profile;
+    final p = _p!;
     setState(() => _saving = true);
-    try {
-      await app.saveProfile(_p!);
-      if (!widget.firstLaunch && nav.canPop()) nav.pop();
-    } on ValidationException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    final kept = await saveAndShow(context,
+        action: () => app.saveProfile(p),
+        done: context.tr('Your household is saved.', 'Isi rumah anda disimpan.', '您的家庭资料已保存。'),
+        detail: context.tr('${p.people} people. Your checklist now fits your home.', '${p.people} orang. Senarai semak kini ikut rumah anda.', '共${p.people}人。清单已按您的家庭调整。'),
+        undo: before == null ? null : () => app.saveProfile(before));
+    if (mounted) setState(() => _saving = false);
+    if (kept && !widget.firstLaunch && nav.canPop()) nav.pop();
   }
 
   @override
@@ -272,9 +271,7 @@ class _ChoiceRow extends StatelessWidget {
   }
 }
 
-/// The four age groups as − / + rows. Together they never go above the
-/// total: + turns off once every person is counted. Shared by the household
-/// form and the relief-centre headcount.
+/// Groups never add up past the total. Shared by the household form and the headcount.
 class HouseholdGroups {
   static List<Widget> steppers(BuildContext context, HouseholdProfile p, ValueChanged<HouseholdProfile> onChanged,
       {String keyPrefix = 'grp'}) {
@@ -299,7 +296,6 @@ class HouseholdGroups {
     ];
   }
 
-  /// "x of y counted", amber with a reminder until the groups add up to the total.
   static Widget counted(BuildContext context, HouseholdProfile p, {Key? key}) {
     final ok = p.groupsMatch;
     return Text(
@@ -312,7 +308,7 @@ class HouseholdGroups {
             .copyWith(fontFeatures: AppText.tabular, color: ok ? null : kStaleText, fontWeight: ok ? null : FontWeight.w600));
   }
 
-  /// "Need sanitary pads": at most the adults and older people.
+  /// At most adults plus older people
   static Widget padStepper(BuildContext context, HouseholdProfile p, ValueChanged<HouseholdProfile> onChanged,
           {String keyPrefix = 'grp'}) =>
       CountStepper(

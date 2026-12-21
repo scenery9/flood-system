@@ -1,51 +1,49 @@
+import '../util/geo.dart';
 import 'settings_service.dart';
 
-/// What the app does about location when it opens.
 enum LocationStart {
-  /// Allowed on the phone and wanted: use GPS, ask nothing.
   useGps,
 
-  /// The user agreed in FloodReady before, but the phone no longer allows it
-  /// (Android "Only this time" ended, or it was turned off in settings):
-  /// show only the phone's own pop-up, not FloodReady's explanation again.
+  /// A place the user picked on the map, so GPS is not used
+  useChosen,
+
+  /// Agreed before but the phone no longer allows it, so show only the phone's pop-up
   askPhone,
 
-  /// Never decided: show FloodReady's short explanation first, then the
-  /// phone's pop-up if they tap Allow.
+  /// Never decided, so explain first
   explainFirst,
 
-  /// Do not ask and do not use GPS (turned off in More, "Don't ask again",
-  /// or blocked on the phone). Saved areas still work.
+  /// Saved areas still work
   dontUse,
 }
 
-/// The user's location choices, kept on the phone.
 class LocationChoice {
-  const LocationChoice({this.automatic, this.dontAsk = false, this.blocked = false});
+  const LocationChoice({this.automatic, this.dontAsk = false, this.blocked = false, this.chosen, this.useChosen = false});
 
-  /// True: use location every time the app opens. False: switched off in
-  /// More. Null: not decided yet.
+  /// Null means not decided yet
   final bool? automatic;
 
-  /// "Don't ask me again" was ticked on the explanation screen.
   final bool dontAsk;
 
-  /// The phone refused for good ("Don't allow" twice on Android). Android's
-  /// plain check cannot tell this apart from "not asked yet", so it is
-  /// remembered here until location is allowed again.
+  /// Android cannot tell this apart from "not asked", so it is remembered here
   final bool blocked;
+
+  /// Kept after switching back to GPS, so it is one tap to use it again
+  final GeoPoint? chosen;
+  final bool useChosen;
+
+  bool get usesChosen => useChosen && chosen != null;
 }
 
-/// When to ask for location, and remembering the answers, the way most
-/// apps do it: explain once, ask the phone only after the user agrees, never
-/// nag after "Don't ask again", and let the user change it in settings.
+/// Explain once, ask the phone only after the user agrees, never nag after "Don't ask again".
 class LocationConsentService {
   LocationConsentService(this.store);
 
-  /// Shared with other one-off flags, so every save keeps the other keys.
+  /// Shared with other flags, so every save keeps the other keys
   final SettingsStore store;
 
   static const _auto = 'locAuto', _dontAsk = 'locDontAsk', _blocked = 'locBlocked';
+  static const _chosen = 'locChosen', _useChosen = 'locUseChosen';
 
   Future<LocationChoice> load() async {
     final m = await store.load();
@@ -53,7 +51,20 @@ class LocationConsentService {
     return LocationChoice(
         automatic: a == 'true' ? true : (a == 'false' ? false : null),
         dontAsk: m[_dontAsk] == 'true',
-        blocked: m[_blocked] == 'true');
+        blocked: m[_blocked] == 'true',
+        chosen: _point(m[_chosen]),
+        useChosen: m[_useChosen] == 'true');
+  }
+
+  /// Null for a missing or damaged value
+  static GeoPoint? _point(String? v) {
+    final parts = v?.split(',');
+    if (parts == null || parts.length != 2) return null;
+    try {
+      return GeoPoint(double.parse(parts[0]), double.parse(parts[1]));
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _put(Map<String, String?> changes) async {
@@ -68,9 +79,9 @@ class LocationConsentService {
     await store.save(m);
   }
 
-  /// What to do when the app opens. [allowed] is whether the phone already
-  /// allows location for this app (checked without showing a pop-up).
+  /// [allowed] is checked without showing a pop-up
   static LocationStart atLaunch(LocationChoice c, {required bool allowed}) {
+    if (c.usesChosen) return LocationStart.useChosen;
     if (c.automatic == false) return LocationStart.dontUse;
     if (allowed) return LocationStart.useGps;
     if (c.automatic == true) return LocationStart.askPhone;
@@ -78,8 +89,7 @@ class LocationConsentService {
     return LocationStart.explainFirst;
   }
 
-  /// After the phone was checked or asked. Allowed (including "Only this
-  /// time") means the user wants location: use it automatically from now on.
+  /// "Only this time" counts as wanting location from now on
   Future<void> phoneAnswered({required bool allowed, required bool blocked}) async {
     if (allowed) {
       await _put({_auto: 'true', _dontAsk: null, _blocked: null});
@@ -88,14 +98,13 @@ class LocationConsentService {
     }
   }
 
-  /// "Not now" on the explanation screen. Without "Don't ask me again" the
-  /// screen comes back next time the app opens.
   Future<void> notNow({required bool dontAskAgain}) async {
     if (dontAskAgain) await _put({_dontAsk: 'true'});
   }
 
-  /// The "Use my location automatically" switch in More (and the "Use my
-  /// location" buttons). Off: GPS is not used and nothing is asked.
+  /// Turning GPS on or off also stops using the chosen place
   Future<void> setAutomatic(bool on) =>
-      _put(on ? {_auto: 'true', _dontAsk: null} : {_auto: 'false'});
+      _put(on ? {_auto: 'true', _dontAsk: null, _useChosen: null} : {_auto: 'false', _useChosen: null});
+
+  Future<void> choosePlace(GeoPoint p) => _put({_chosen: '${p.lat},${p.lon}', _useChosen: 'true'});
 }

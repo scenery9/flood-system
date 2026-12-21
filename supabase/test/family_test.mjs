@@ -1,7 +1,4 @@
-// Tests supabase/security.sql (pgcrypto column encryption) and
-// supabase/family.sql (family roster, one registration per family, encrypted
-// live location) on a local Postgres (PGlite), after every earlier file.
-// Run:  npm install && npm test
+// Tests security.sql and family.sql on PGlite. Run with npm test
 import { makeDb, harness, U, q } from './_db.mjs';
 
 const db = await makeDb('family.sql');
@@ -23,7 +20,6 @@ await db.exec(`
 `);
 const one = (r) => r.rows?.[0] && Object.values(r.rows[0])[0];
 
-// =====================================================================
 console.log('SEC1 headcount free text encrypted at rest (pgcrypto)');
 const hc = { total: 2, needs: ['other'], other_need: 'halal food, insulin cold box', centre_id: EV, status: 'on_the_way' };
 let r = await pub(ALICE, `select public.submit_headcount(${q(hc)}) as j`);
@@ -75,7 +71,6 @@ check('other updates keep the number', one(r) === '+60123456789', r);
 r = await as('postgres', null, `update public.staff_profiles set phone = '12ab' where id = '${COORD}'`);
 check('a bad number is refused', /not valid/.test(r.error ?? ''), r);
 
-// =====================================================================
 console.log('FAM1 creating a family and adding people');
 r = await pub(ALICE, `select public.create_family_group(${q({ name: 'Tan family', display_name: 'Sam', age_category: 'adult', phone_e164: '+60123456789' })}) as j`);
 let fam = one(r);
@@ -134,7 +129,6 @@ check('up to 10 people', /up to 10/.test(r.error ?? ''), r);
 const cousins = (await pub(ALICE, `select id from public.family_members where display_name like 'Cousin%'`)).rows.map((x) => x.id);
 for (const c of cousins) await pub(ALICE, `select public.remove_family_member('${c}')`);
 
-// =====================================================================
 console.log('FAM4 shelter check-in: any linked member, one registration per family');
 await pub(CAROL, `select public.submit_headcount(${q({ total: 1, centre_id: EV, status: 'on_the_way' })})`);
 const reg = (who, extra) => pub(who, `select public.submit_family_headcount(${q({ lat: 3.04, lon: 101.45, ...extra })}) as j`);
@@ -169,7 +163,6 @@ check('another family sees nothing', one(r) === null, r);
 r = await pub(DAVE, `select count(*)::int as n from public.headcounts where family_group_id = '${G}'`);
 check('... not even through the table', one(r) === 0, r);
 
-// =====================================================================
 console.log('FAM5 live location: consent, chosen viewers, ciphertext only');
 const ct = Buffer.from('opaque ciphertext and tag bytes here').toString('base64');
 const iv = Buffer.alloc(12, 7).toString('base64');
@@ -226,5 +219,37 @@ check('when the admin leaves, a member with the app becomes admin',
 await pub(BOB, `select public.leave_family_group()`);
 r = await as('postgres', null, `select count(*)::int as n from public.family_groups where id = '${G}'`);
 check('when nobody with the app is left, the family is deleted', one(r) === 0, r);
+
+console.log('FAM7 tapping an invite link: preview, then "I am this person"');
+const [P1, P2, P3, P4, P5] = [21, 22, 23, 24, 25].map(U);
+r = await pub(P1, `select public.create_family_group(${q({ name: 'Lee family', display_name: 'Lee', age_category: 'adult' })}) as j`);
+const CODE7 = one(r)?.invite_code;
+const NENEK = one(await add(P1, { display_name: 'Nenek', age_category: 'elderly' }));
+const SITI = one(await add(P1, { display_name: 'Siti', age_category: 'adult', phone_e164: '+60133333333' }));
+r = await pub(P2, `select public.preview_family_invite('${CODE7}') as j`);
+let pv = one(r);
+check('preview: family name, how many, and only no-app no-phone people to pick',
+  pv?.name === 'Lee family' && pv.people === 3 && pv.unclaimed?.length === 1 && pv.unclaimed[0].id === NENEK && pv.already_in === false, r);
+check('preview never shows phone numbers', !JSON.stringify(pv ?? {}).includes('+6013'), pv);
+r = await pub(P2, `select public.preview_family_invite('WRONGCODE123')`);
+check('preview with a wrong code is refused', /not valid/.test(r.error ?? ''), r);
+r = await pub(null, `select public.preview_family_invite('${CODE7}')`);
+check('preview needs a sign-in (anonymous is fine)', !!r.error, r);
+r = await pub(P2, `select public.join_family_group(${q({ code: CODE7, member_id: NENEK, display_name: 'Nenek', age_category: 'elderly' })}) as j`);
+check('"I am Nenek" links her row: no second Nenek', one(r)?.members?.length === 3 && one(r)?.me === NENEK, r);
+r = await pub(P3, `select public.join_family_group(${q({ code: CODE7, member_id: NENEK, display_name: 'Nenek', age_category: 'elderly' })})`);
+check('a second phone cannot take the same person', /already joined/.test(r.error ?? ''), r);
+r = await pub(P3, `select public.join_family_group(${q({ code: CODE7, member_id: SITI, display_name: 'Siti', age_category: 'adult' })})`);
+check('a person with a phone number on the list cannot be picked without it', /phone number/.test(r.error ?? ''), r);
+r = await pub(P3, `select public.join_family_group(${q({ code: CODE7, member_id: 'not-a-uuid', display_name: 'X', age_category: 'adult' })})`);
+check('a damaged person id is refused plainly', /No such person/.test(r.error ?? ''), r);
+r = await pub(P4, `select public.join_family_group(${q({ code: CODE7, member_id: ME_ALICE ?? U(99), display_name: 'X', age_category: 'adult' })})`);
+check('a person from another family cannot be picked', /No such person/.test(r.error ?? ''), r);
+r = await pub(P2, `select public.preview_family_invite('${CODE7}') as j`);
+check('after joining, the preview says "already in" and Nenek is no longer free',
+  one(r)?.already_in === true && one(r)?.unclaimed?.length === 0, r);
+await pub(P5, `select public.create_family_group(${q({ display_name: 'Other', age_category: 'adult' })})`);
+r = await pub(P5, `select public.preview_family_invite('${CODE7}') as j`);
+check('the preview warns someone already in another family', one(r)?.in_other_family === true, r);
 
 done();

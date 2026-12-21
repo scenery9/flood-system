@@ -39,8 +39,7 @@ def test_hand_worked_values():
 
 
 def test_nse_does_not_depend_on_the_station_datum():
-    """Two stations with the same errors but datums 2 m and 20 m apart: NSE stays the
-    same as for one station on its own (it is worked out within each station)."""
+    """NSE is worked out per station, so different datums give the same result."""
     a = rows([1.0, 1.4, 1.2], [0.2, -0.1, 0.3], "A")
     b = rows([19.0, 19.4, 19.2], [0.2, -0.1, 0.3], "B")
     pred = [0.1, 0.0, 0.2]

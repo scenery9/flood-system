@@ -35,7 +35,26 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Family invite link (https, tappable in WhatsApp/SMS). autoVerify:
+                 Android checks https://scenery9.github.io/.well-known/assetlinks.json
+                 (web_invite/ in this repo) and then opens these links straight in
+                 the app, and no other app can claim them. Must match INVITE_WEB. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="scenery9.github.io" android:pathPrefix="/join"/>
+            </intent-filter>
+            <!-- The same invite handed over from the web page's "Open in app" button. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="floodready" android:host="family" android:pathPrefix="/join"/>
+            </intent-filter>
         </activity>
+        <!-- Links go to app_links (the join screen), not to Flutter's own router. -->
+        <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

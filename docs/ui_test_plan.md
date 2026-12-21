@@ -42,11 +42,14 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | TP59 | More: text size, contrast, language, alerts, info pages | app/test/ui_test.dart | 6 | M9–M12 |
 | TP60 | Forecast fields for translated AI text | flood_core/test/forecast_fields_test.dart | 2 | – |
 | TP61 | Read aloud for the AI forecast | app/test/ui_test.dart | 4 | M15 |
-| TP62 | Phone location with sample fallback | app/test/ui_test.dart | 3 | M16 |
+| TP62 | Phone location with saved-area fallback | app/test/ui_test.dart | 3 | M16 |
 | TP107 | Weather: MET Malaysia rain radar and 3-hour nowcast | app/test/round7_ui_test.dart | 4 | M29-M33 |
 | TP108 | Relief centre admin dashboard (practice data) | app/test/staff_dashboard_test.dart | 4 | 108.1-108.13 |
 | TP109 | Danger: long rain means leave now | app/test/danger_rain_test.dart | 3 | 109.1-109.3 |
 | TP110 | Ongoing floods from JKR (ongoing and settled apart) | app/test/flood_events_test.dart | 1 | 110.1-110.4 |
+| TP114 | Choose a place on the map instead of GPS | app/test/choose_location_test.dart | 5 | 114.1-114.5, M34 |
+| TP116 | Alerts list: your order, swipe to remove, View all | app/test/alerts_list_test.dart, packages/flood_core/test/alert_list_test.dart | 2 + 5 | 116.1-116.6 |
+| TP117 | Why the AI says this: help pop-up and reading detail pages | app/test/forecast_reason_test.dart, packages/flood_core/test/reading_history_test.dart | 4 + 4 | 117.1-117.5 |
 
 ## Cases
 
@@ -126,8 +129,11 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 ### TP51 AI forecast and explanation
 | ID | Steps | Expected |
 |---|---|---|
-| 51.1 | Home forecast card | Summary, "Likely between 19.90 m and 20.18 m", practice label |
-| 51.2 | Why does the AI say this? > How the prediction works | Reasons with up/down meaning; explanation page |
+| 51.1 | Home forecast card | Answers only: the 3-hour sentence, the 24-hour %, practice label, Read aloud, *Why does the AI say this?* No gauge, range or source lines |
+| 51.2 | Why does the AI say this? > How the prediction works | Switch *Next 3 hours* / *Next 24 hours*; reasons with up/down meaning; explanation page |
+| 51.4 | Why screen, *Next 3 hours* | Gauge (now vs in 3 hours, next hour), "19.90 – 20.18 m", the 3-hour flood chance (Warning headline, Alert and Danger beside it) |
+| 51.5 | Why screen, *Next 24 hours* | Full 24-hour block (river, distance, "From N past hours...", higher river nearby), 24-hour flood chance, rain forecast and reasons |
+| 51.6 | River at Normal, Why screen > *Next 24 hours* | Heading reads "What could change the risk here" (not "Why this area is at risk"); card names the station, district and state; Open-Meteo lines say "at (station)", MET lines say "(district) district" |
 | 51.3 | Area with old data and no forecast | "No recent data"; "No forecast for this area right now" |
 
 ### TP52 Station detail
@@ -214,7 +220,7 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | ID | Steps | Expected |
 |---|---|---|
 | 62.1 | Phone location available | No notice; distances from the phone |
-| 62.2 | Permission refused > Use my location (now allowed) | Notice with sample point; asks again; notice goes |
+| 62.2 | Permission refused > Use my location (now allowed) | Notice says distances use your first saved area; asks again; notice goes |
 | 62.3 | Location blocked for the app > Open settings | Phone's app settings open |
 
 ### TP75 Alerts without setup
@@ -231,13 +237,6 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | 76.2 | Bahasa Melayu; Show route | Next step "Mula di Jalan Awat"; steps in Malay; Read aloud reads from the next step |
 | 76.3 | Centres list | "6.2 km · 12 min drive" once the route is known |
 | 76.4 | Open with space only | Full and closed centres hidden |
-
-### TP77 Report flooding
-| ID | Steps | Expected |
-|---|---|---|
-| 77.1 | Home > Report flooding > Knee > Send report | "Near Kg. Awat, Segamat"; saved; My reports shows "Flooding seen · Being checked" |
-| 77.2 | Damage | Send off until what and how bad are chosen; time "1 hour ago" kept |
-| 77.3 | Location off > Send report | Asks to pick the place on the map |
 
 ### TP78 Headcount
 | ID | Steps | Expected |
@@ -267,7 +266,7 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 ### TP89 Forecast as now and later
 | ID | Steps | Expected |
 |---|---|---|
-| 89.1 | Home forecast card | "Now 19.97 m → By (time) 20.04 m"; "Rising slowly (+7 cm)" with "2 cm above the Danger line" smaller on the next line; Read aloud says the same |
+| 89.1 | Home forecast card > Read aloud, then *Why does the AI say this?* | Read aloud says "Now 19.97 metres. By ..."; the Why screen shows "Now 19.97 m → By (time) 20.04 m", "Rising slowly (+7 cm)", "2 cm above the Danger line" |
 
 ### TP107 Weather: MET Malaysia rain radar
 | ID | Steps | Expected |
@@ -308,10 +307,59 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 ### TP110 Ongoing floods from JKR
 | ID | Steps | Expected |
 |---|---|---|
-| 110.1 | Home > *Ongoing floods* (where *My areas* was) | List opens on *Ongoing (n)*; each row: road and district, when reported, river peak, depth, water rising/going down |
+| 110.1 | Home > *Ongoing floods* (where *My areas* was) | List opens on *Ongoing (n)*; each row: road and district with the river peak as one coloured word beside it (e.g. red *Danger*), when reported, then depth and water rising/going down together |
 | 110.2 | Tap *Settled (n)* | Only settled floods, each with the date and why (JKR completed / notice taken down / rivers at Alert or lower for 8 days) |
-| 110.3 | Tap a flood | Status, reported time, *Settles by* date while ongoing, road status, and each JPS river within 15 km with its highest and current level |
+| 110.3 | Tap a flood | Status, reported time, *Settles by* date while ongoing, road status, and each JPS river within 15 km: *Now* with its one level tag first, *Highest* smaller below |
+| 110.5 | Tap a river on the flood page | Opens that river's station page (rivers the app does not know have no arrow and do nothing) |
 | 110.4 | Airplane mode, pull down | "Could not load flood reports. Pull down to try again." |
+
+### TP111 Centre for the whole family, family list and location (test/family_ui_test.dart)
+| ID | Steps | Expected |
+|---|---|---|
+| 111.1 | Centres, household of 4 | *For your group: 4 people*. *Nearest* = nearest open centre with room for all 4 (a full centre is skipped); *Less crowded, safer* = the server's score (distance, how full, river near it) when it is a different centre, else the first shows *Nearest and safest*; then *Or switch to* with up to 2 more; tapping one selects it |
+| 111.2 | No open centre has room for the group; tap minus | "No open centre nearby has room for N people together..."; with fewer people a centre appears |
+| 111.3 | Build without Supabase: Centres > *Family list and location* | "Family needs the live server..." |
+| 111.4 | Family page | *Members* with *Quick invite* (admin), *Add family member: Up to 10 people*, each person with Admin/Member, age, *No phone app*, *Wheelchair*, *Away from home*; *You* badge on this phone |
+| 111.5 | *Share location* switch | Sheet: only members with the app can be ticked; 1, 8 or 24 hours; after *Start sharing*: "While using app · until HH:MM · seen by ..."; the phone sends only encrypted data |
+| 111.6 | *Find a centre for our family* | People away from home cannot be ticked; extra people and pets; *Less crowded, safer* (server chooses, shows the likely centre), *Nearest: ...*, or another nearby centre; after sending: centre name, people count and the reason (e.g. "Dewan A: full"); *We're not coming* asks first |
+
+### TP112 Invite link (test/family_ui_test.dart FU6-FU8; see docs/family-invite-link.md)
+| ID | Steps | Expected |
+|---|---|---|
+| 112.1 | Admin: *Quick invite* (now: invite website not live) | WhatsApp / Text message / Copy, no QR code; the message says to copy the link and paste it in FloodReady > Centres > Family > Join |
+| 112.1b | Same, built with `INVITE_SITE_LIVE=true` | QR code above the buttons; the message says "Tap to join" with the https link (`.../join/#code=...&v=...&key=...`) |
+| 112.2 | New phone: Family > *Join with an invite link*, paste text that is not an invite | "Not a FloodReady family invite" under the field; nothing sent |
+| 112.3 | Paste (or tap) a real invite | *Join a family*: family name and number of people (only the code is sent, never the key); *Who are you?* lists people without the app ("I am Ah Ma", picked first) and *Someone not on the list* |
+| 112.4 | *Join Tan family* as Ah Ma | Her existing entry is linked (no second Ah Ma); the family key is saved; the Family page opens |
+| 112.5 | Old link / phone already in another family / family full | One plain message each; no Join button |
+
+### TP114 Choose location (test/choose_location_test.dart)
+| ID | Steps | Expected |
+|---|---|---|
+| 114.1 | Location refused, saved areas Kg. Awat first > Home location icon | Distances from Kg. Awat; pop-up says "Phone location not available. Using your first saved area" |
+| 114.2 | Home > location icon beside FloodReady > Change location > tap the map > Use this place | Pop-up says "Using the place you chose"; forecast, nearby stations and alerts use that place |
+| 114.3 | With a chosen place: send a headcount, family check-in or SOS text | Only the phone's real position is sent; with no GPS the SOS text says the phone could not find the location |
+| 114.4 | Restart the app; then More > Use my location automatically on | Chosen place kept after restart; switching on goes back to GPS and the chosen place is kept for later |
+| 114.5 | Centres > location icon in the map's bottom-right corner > Change location | Same pop-up as Home; the button opens the location page |
+
+### TP116 Alerts list (test/alerts_list_test.dart, flood_core test/alert_list_test.dart)
+| ID | Steps | Expected |
+|---|---|---|
+| 116.1 | Alerts page with no saved order | Worst first; colour icon per row with the level key above the list |
+| 116.2 | Swipe a row left > Cancel; swipe again > Remove | Pop-up both times; Cancel keeps the row, Remove hides it; phone notifications unchanged |
+| 116.3 | Removed alert's river rises one level | It shows again |
+| 116.4 | Press and hold a row, drag it up; pull to refresh | New order kept; a new alert appears on top |
+| 116.5 | Show removed alerts | Hidden rows come back |
+| 116.6 | More than 5 alerts | Top 5 shown with View all; View all lists every alert with the same actions |
+
+### TP117 Reading detail (test/forecast_reason_test.dart, flood_core test/reading_history_test.dart)
+| ID | Steps | Expected |
+|---|---|---|
+| 117.1 | Why the AI says this > help icon beside "Readings that mattered most" > Close | Pop-up explains the list (and the practice-data note); closes |
+| 117.2 | Tap a river reading | Why it matters; last 3 hours chart with JPS lines; Danger, Warning, Alert and Normal heights |
+| 117.3 | Tap an upstream reading | Chart and JPS levels for each upstream station |
+| 117.4 | Tap a rain reading | Rain chart with MET rain class lines and the Light to Very heavy table |
+| 117.5 | 2x text on a small phone | Reason page fits with no overflow |
 
 ## Manual checks on a real phone
 
@@ -319,6 +367,9 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 |---|---|---|---|
 | M1 | Prepare > Show with real fingerprint; then with wrong finger | Opens after real fingerprint; stays hidden after a failed one | |
 | M2 | Close the app fully and reopen; Prepare | Details hidden again until checked | |
+| M-INV1 | After web_invite/ is on GitHub Pages and the app is built with `INVITE_SITE_LIVE=true`: send an invite by WhatsApp, tap it on a phone with the app | The app opens on *Join a family* (no browser) | |
+| M-INV2 | Same link on a phone without the app | The invite page: "Open in FloodReady" and "Copy invite"; nothing loads from other sites | |
+| M-INV3 | Scan the QR code with the phone camera | Same as M-INV1 | |
 | M3 | Phone with no screen lock; lock turned on | Set-up message explains Settings > Security | |
 | M4 | TalkBack on: swipe through Home and the menu | Each tab read as "Home, selected", etc.; risk word and icon read; SOS read with its hint | |
 | M5 | Station detail > Share status > WhatsApp | WhatsApp opens with the status text, then pick a chat | |
@@ -332,14 +383,13 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | M13 | Run with SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in secrets.json (README Round 6) > Centres > Show route | Real road line on the street map; steps match the road | |
 | M14 | Street map | Tiles load; "© OpenStreetMap contributors" visible and opens the copyright page | |
 | M15 | Read aloud in English, Malay and 中文 | Each speaks in its language; if a voice is missing, the message shows | |
-| M16 | First launch: allow location; then deny in phone settings and reopen | Real distances; then the sample-point notice | |
+| M16 | First launch: allow location; then deny in phone settings and reopen | Real distances; then the notice that distances use your first saved area | |
 | M17 | Live build: More > Notify me from > Turn on phone notifications > Allow | Note says notifications are on; Supabase table device_tokens has one row | |
 | M18 | Station page > Alert me at a river level > pick the level the river is already above; close the app; wait up to 30 min | A phone notification arrives with the station, the level and your alert level | |
 | M19 | Turn notifications off for the app in phone settings, reopen More > Notify me from | Note says notifications are blocked and how to turn them on | |
-| M20 | Staff accounts: a Coordinator for KLANG signs in (SQL or staff screens later) | Sees only KLANG centres, depots, stock and damage reports | |
+| M20 | Staff accounts: a Coordinator for KLANG signs in (SQL or staff screens later) | Sees only KLANG centres, depots, stock and headcounts | |
 | M21 | Live build, first launch | Asked once to allow notifications; More > Notify me from shows Warning | |
 | M22 | Show route online; airplane mode; reopen the route | Same route shows with "No internet: showing the route saved…" | |
-| M23 | Report flooding > Somewhere else > tap the map > Use this place > Send | Report appears in My reports; Supabase damage_reports has kind "sighting" | |
 | M24 | Emergency numbers > Choose from contacts | Phone's contact list opens; the number tapped is saved | |
 | M25 | Tell this centre we're coming > Send > Arrived; Supabase headcounts | One row with the needs and status "arrived" | |
 | M26 | Fresh install > Allow location > "Only this time"; close the app fully; reopen | Only Android's pop-up shows again (no FloodReady screen) | |
@@ -350,3 +400,4 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | M32 | Home > Weather in your own town, then Next 3 hours | Each opens zoomed in with your town near the middle; pinching out shows the whole picture | |
 | M33 | Note the time on the picture; wait 20 min with the page open; then tap Refresh, and also close and reopen Weather | Picture stays the same while open; Refresh and reopening both show a newer MET time | |
 | M30 | Largest text size > Home > Weather | Region buttons stay readable; picture still fits on screen | |
+| M34 | Fresh install > Allow location > pick "Approximate"; then Home > location icon > Change location > choose a place > Centres > Show route | Approximate gives distances close to the real ones; the route starts at the chosen place and the step list does not move with GPS | |

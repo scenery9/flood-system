@@ -1,19 +1,4 @@
-"""Reading the national JPS pages (publicinfobanjir.water.gov.my).
-
-They list every state's river levels and rainfall, so they are a second source
-for Selangor and Melaka: collect.py uses them when the state's own source
-fails (or first, for Melaka, see collect.SOURCES).
-
-The parsed rows are the same dicts as melaka.py makes, so the same checks and
-row builders apply. Differences:
-  - no map positions (lat/lon are None; stored positions are kept);
-  - river times have no seconds ("19/11/2026 18:00");
-  - Selangor stations use the national station id (3015432), not the Selangor
-    station code (BKLG0002L); collect.py maps one to the other.
-
-The pages are loose HTML: rainfall rows have no opening <tr> and there are many
-stray </tr>. A row that does not look right is skipped, never guessed.
-"""
+"""National JPS pages, a second source for both states. No positions. Bad rows are skipped, never guessed."""
 from html.parser import HTMLParser
 
 from . import jps
@@ -33,9 +18,7 @@ def rain_url(state):
 
 
 class _Rows(HTMLParser):
-    """Data rows of the page's table: lists of (cell text, data-th label or None).
-    A row starts at <tr> or at the first <td> after a row ended; it ends at </tr>.
-    Rows holding <th> (the headings) are dropped."""
+    """Rows start at <tr> or the first <td> after a row ended, because the HTML is loose."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -85,8 +68,7 @@ def _rows(html):
 
 
 def _name(text):
-    """'Sg. Melaka di Melaka Pindah (F2)' -> 'Sg. Melaka di Melaka Pindah' (the
-    equipment tag is not part of the name the Melaka site shows)."""
+    """Drops the equipment tag, e.g. ' (F2)'."""
     t = " ".join((text or "").split())
     if t.endswith(")") and "(" in t:
         head, tag = t.rsplit("(", 1)
@@ -105,8 +87,7 @@ def _time_ok(text):
 
 
 def river_stations(html):
-    """One dict per river-level row (same keys as melaka.river_stations).
-    Columns are found by their data-th label, so a moved column is not misread."""
+    """Columns are found by their data-th label, so a moved column is not misread."""
     out = []
     for cells in _rows(html):
         by = {label: text for text, label in cells if label}
@@ -124,8 +105,6 @@ def river_stations(html):
 
 
 def rain_stations(html):
-    """One dict per rainfall row (same keys as melaka.rain_stations).
-    No | ID | Station | District | Last updated | six past days | Since midnight | Total 1 hour."""
     out = []
     for cells in _rows(html):
         if len(cells) < 8:

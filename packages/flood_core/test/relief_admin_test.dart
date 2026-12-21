@@ -4,15 +4,11 @@ import 'package:flood_core/flood_core.dart';
 import 'package:test/test.dart';
 import 'helpers.dart';
 
-/// Relief centre admin backend: staff sign-in and password rule, the
-/// evidence-backed supply list and check, stock in/out and transfer, and
-/// finding a centre with room for a family.
 void main() {
   late World w;
   late ResourcePoint kajang;
   late StaffLoginService login;
-  // Test logins only (in-memory stand-in for Supabase Auth). Real accounts are
-  // made in the Supabase dashboard, never from this file.
+  // Test logins only. Real accounts are made in the Supabase dashboard.
   const passwords = {'admin1': 'Admin1@123', 'admin2': 'Admin2@123', 'admin3': 'Admin3@123'};
 
   setUp(() async {
@@ -121,6 +117,9 @@ void main() {
       expect((known['meal']!.needed, known['rice']!.needed), (360.0, null));
       final asked = {for (final l in await w.resources.supplyCheck(admin, kajang.id, paracetamolFamilies: 4)) l.supply.id: l};
       expect(asked['paracetamol']!.needed, 4, reason: 'one strip per family, not per day');
+      // 40 here + 5 registered and not here yet: plan for 45 so we do not run short.
+      final coming = {for (final l in await w.resources.supplyCheck(admin, kajang.id, notYetIn: 5)) l.supply.id: l};
+      expect(coming['blanket']!.needed, 45);
     });
     test('closed centres do not count; other areas are refused', () async {
       final c = await w.evacuation.add(admin, district: 'HULU LANGAT', name: 'Dewan', location: GeoPoint(2.99, 101.78),
@@ -192,7 +191,7 @@ void main() {
       expect(saved.copyWith(adults: 0, elderly: 1).fitted().padUsers, 1);
     });
     test('headcount: groups add up to the people coming; pads within adults + elderly', () async {
-      final s = PublicReportsService(LocalReportsBackend(InMemorySettingsStore()), clock: fixedClock);
+      final s = PublicReportsService(LocalReportsBackend(InMemorySettingsStore()));
       expect(() => s.checkHeadcount(HeadcountDraft(total: 3, adults: 2)), throwsA(isA<ValidationException>()));
       expect(() => s.checkHeadcount(HeadcountDraft(total: 3, adults: 2, children: 1, padUsers: 3)), throwsA(isA<ValidationException>()));
       s.checkHeadcount(HeadcountDraft(total: 3, adults: 2, children: 1, padUsers: 2));

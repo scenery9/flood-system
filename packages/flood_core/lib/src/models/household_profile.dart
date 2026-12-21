@@ -1,16 +1,8 @@
-/// How the household would leave if told to evacuate.
 enum Transport { ownCar, motorcycle, lift, none }
 
-/// Basic household needs, entered once by the user ("About your household").
-/// Used to choose and explain the preparation checklist, and to fill in the
-/// relief-centre headcount.
-///
-/// The four age groups ([babies], [children], [adults], [elderly]) together
-/// are never more than [people]. People who need help moving are counted on
-/// their own (they are also in one of the age groups).
+/// Age groups never add up to more than [people]. [mobility] is counted on its own.
 class HouseholdProfile {
-  /// The old yes/no answers ([olderAdult], [youngChild], [mobilityAid], [pet])
-  /// still work: a "yes" with no number becomes 1.
+  /// Old yes/no answers still work, a "yes" becomes 1
   const HouseholdProfile({
     this.people = 1,
     int babies = 0,
@@ -38,34 +30,28 @@ class HouseholdProfile {
 
   final int people;
 
-  /// Babies and toddlers (0-3).
+  /// Aged 0-3
   final int babies;
 
-  /// Children (4-12).
+  /// Aged 4-12
   final int children;
   final int adults;
 
-  /// Aged 60 or older.
+  /// Aged 60+
   final int elderly;
 
-  /// People who use a wheelchair or walking aid.
   final int mobility;
   final int pets;
 
-  /// Someone needs daily medicine.
   final bool dailyMedicine;
 
-  /// Someone uses oxygen or another machine that needs power.
   final bool powerMachine;
   final Transport transport;
 
-  /// People who need sanitary pads; never more than [adults] + [elderly].
   final int padUsers;
 
-  /// Most [padUsers] can be.
   int get padUsersMax => adults + elderly;
 
-  /// True when the four age groups add up to [people] (the forms ask until they do).
   bool get groupsMatch => grouped == people;
 
   bool get olderAdult => elderly > 0;
@@ -73,15 +59,11 @@ class HouseholdProfile {
   bool get mobilityAid => mobility > 0;
   bool get pet => pets > 0;
 
-  /// People counted in the four age groups (never more than [people]).
   int get grouped => babies + children + adults + elderly;
 
-  /// True when the household cannot drive itself out.
   bool get needsHelpToLeave => transport == Transport.lift || transport == Transport.none;
 
-  /// The same household with every count kept within [people]: when the
-  /// total goes down, adults are taken off first, then children, babies and
-  /// older people.
+  /// When the total drops, adults are removed first, then children, babies and older people
   HouseholdProfile fitted() {
     var over = grouped - people;
     int take(int n) {
@@ -99,8 +81,6 @@ class HouseholdProfile {
         padUsers: pads);
   }
 
-  /// [olderAdult], [youngChild], [mobilityAid] and [pet] set a group to 1
-  /// (yes) or 0 (no), for older code and tests.
   HouseholdProfile copyWith({
     int? people,
     int? babies,
@@ -148,8 +128,7 @@ class HouseholdProfile {
         'padUsers': '$padUsers',
       };
 
-  /// Reads a saved profile. Missing or damaged values fall back to the
-  /// defaults; profiles saved with the older yes/no answers still load.
+  /// Damaged values fall back to defaults. Older yes/no profiles still load.
   factory HouseholdProfile.fromMap(Map<String, String> m) {
     const d = HouseholdProfile();
     var transport = d.transport;

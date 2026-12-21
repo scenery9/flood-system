@@ -53,5 +53,26 @@ void main() {
       await s.phoneAnswered(allowed: false, blocked: false);
       expect(start(await s.load(), false), LocationStart.explainFirst);
     });
+    test('a chosen place is used instead of GPS until GPS is switched back on; it is kept for later', () async {
+      final store = InMemorySettingsStore({'pushAsked': 'true'});
+      final s = LocationConsentService(store);
+      await s.choosePlace(GeoPoint(3.07, 101.52));
+      var c = await s.load();
+      expect([c.chosen!.lat, c.chosen!.lon, c.usesChosen], [3.07, 101.52, isTrue]);
+      expect(start(c, true), LocationStart.useChosen, reason: 'even when GPS is allowed');
+      await s.setAutomatic(true);
+      c = await s.load();
+      expect(c.usesChosen, isFalse);
+      expect(c.chosen!.lat, 3.07, reason: 'kept for one-tap reuse');
+      expect(start(c, true), LocationStart.useGps);
+      expect(await store.load(), containsPair('pushAsked', 'true'));
+    });
+
+    test('a damaged saved place is ignored', () async {
+      final s = LocationConsentService(InMemorySettingsStore({'locChosen': 'abc', 'locUseChosen': 'true'}));
+      final c = await s.load();
+      expect(c.chosen, isNull);
+      expect(c.usesChosen, isFalse);
+    });
   });
 }

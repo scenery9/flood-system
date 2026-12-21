@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from flood_ml.features import FILL, LEVEL_SPANS, PEAK_TARGETS, SPAN, build_features
-from flood_ml.probability import (FILL_TARGET, HEADLINE, LABEL, LEVELS, ChanceModel, FloodChance, _sigmoid,
+from flood_ml.probability import (FILL_TARGET, GAP, gate_cycle, HEADLINE, LABEL, LEVELS, ChanceModel, FloodChance, _sigmoid,
                                   add_label, brier, chance_entries, platt, reliability)
 from flood_ml.run import run
 
@@ -48,6 +48,18 @@ def test_platt_recovers_a_known_scale():
     assert a == pytest.approx(0.5, abs=0.05) and b == pytest.approx(-1.0, abs=0.08)
 
 
+def test_platt_stays_finite_when_floods_are_perfectly_separated():
+    # The practice-data day that once gave a = 48,000 and every hour "100%"
+    z = np.r_[np.full(49, -8.9), np.full(6, 0.3)]
+    y = np.r_[np.zeros(49), np.ones(6)]
+    with np.errstate(over="raise"):
+        a, b = platt(z, y)
+        p = _sigmoid(a * z + b)
+    assert abs(a) < 10 and abs(b) < 10
+    assert p[y == 0].max() < 0.1 and p[y == 1].min() > 0.6
+    assert p.mean() == pytest.approx(y.mean(), abs=0.03)
+
+
 def test_brier_and_reliability():
     assert brier([0.0, 1.0], [0, 1]) == 0.0
     r = reliability([0.05, 0.05, 0.5, 0.9], [0, 1, 1, 1])
@@ -72,8 +84,10 @@ def test_chance_model_fits_and_is_calibrated_on_a_later_day(chance):
     assert m is not None
     cal = m.calibration
     assert cal["rows"] > 0 and 0 <= cal["brier"] <= 1
-    newest_labelled = add_label(feats)["time"].dt.tz_convert("Asia/Kuala_Lumpur").max().date()
-    assert cal["day"] == str(newest_labelled)  # the newest day with a known 24 h outcome
+    days = add_label(feats)["time"].dt.tz_convert("Asia/Kuala_Lumpur").dt.date
+    first = sorted(days.unique())[-cal["days"]]
+    assert cal["day"] == str(first)  # the window ends on the newest day with a known 24 h outcome
+    assert cal["events"] >= 20 or cal["days"] == 7  # enough crossings, or the longest window allowed
     assert FILL_TARGET in m.features
 
 
@@ -139,3 +153,81 @@ def test_pipeline_publishes_the_flood_chance(raw, stations, tmp_path):
     assert "3 hours" in metrics["chance_3h"]["question"]
     assert forecast["chance_model_3h"]["calibration"]["rows"] > 0
     assert all(e["flood_chance_3h"]["horizon_hours"] == 3 for e in forecast["stations"] if e["flood_chance_3h"])
+
+
+def _choice_rows(flood_share, seed=0):
+    """8 days, 3 stations, hourly. Input "good" tells floods apart, "noise" does not."""
+    rng = np.random.default_rng(seed)
+    t = pd.date_range("2026-10-31T16:00Z", periods=192, freq="h")  # midnight Malaysia time
+    rows = pd.concat([pd.DataFrame({"time": t, "station_id": s}) for s in "ABC"], ignore_index=True)
+    rows[LABEL] = (rng.random(len(rows)) < flood_share).astype(int)
+    rows["good"] = rows[LABEL] + rng.normal(0, 0.1, len(rows))
+    rows["noise"] = rng.normal(0, 1, len(rows))
+    rows[FILL_TARGET] = 0.5
+    return rows
+
+
+SETS = {"measured level + rain": ["noise"], "better": ["good"]}
+
+
+def test_inputs_switch_only_when_the_check_day_has_enough_floods():
+    many = ChanceModel.fit(_choice_rows(0.5), candidates=SETS, horizon_h=3)
+    assert many.calibration["input_choice_events"] >= 20 and many.input_set == "better"
+    few = ChanceModel.fit(_choice_rows(0.15), candidates=SETS, horizon_h=3)
+    assert 0 < few.calibration["input_choice_events"] < 20
+    assert few.calibration["input_scores_brier"]["better"] < few.calibration["input_scores_brier"]["measured level + rain"]
+    assert few.input_set == "measured level + rain"  # scored better, but too few floods to trust it
+
+
+@pytest.fixture(scope="module")
+def shared(clean, stations):
+    feats = build_features(clean, stations)
+    return feats, FloodChance.fit(feats, pool=True)
+
+
+def test_shared_model_learns_from_every_level_and_calibrates_each_on_its_own_rows(shared):
+    feats, fc = shared
+    models = [fc.models[lv] for lv in LEVELS if fc.models[lv] is not None]
+    assert models and all(m.calibration["shared_levels"] for m in models)
+    assert len({id(m.booster) for m in models}) == 1  # one booster for all levels
+    assert GAP in models[0].features
+    one_level, _ = ChanceModel._split_days(add_label(feats, "alert"), 1)
+    assert models[0].calibration["trained_on_rows"] > 2 * len(one_level)  # rows of all three levels
+    for m in models:
+        _, calib = ChanceModel._split_days(add_label(feats, m.level), 1)
+        assert m.calibration["rows"] == len(calib)  # Platt saw only this level's rows
+
+
+def test_bigger_gap_to_the_line_never_raises_the_chance(shared):
+    feats, fc = shared
+    m = fc.models["alert"]
+    rows = add_label(feats, "alert").tail(300)
+    higher_bar = rows.assign(**{GAP: rows[GAP] + 0.5})
+    assert (m.predict(higher_bar) <= m.predict(rows) + 1e-9).all()
+
+
+def test_separate_models_still_work_when_pooling_is_off(clean, stations):
+    feats = build_features(clean, stations)
+    fc = FloodChance.fit(feats, pool=False)
+    m = fc.models["alert"]
+    alone = ChanceModel.fit(add_label(feats, "alert"))
+    assert not m.calibration["shared_levels"] and GAP not in m.features
+    assert (m.a, m.b, m.input_set) == (alone.a, alone.b, alone.input_set)
+
+
+def test_tide_timing_inputs_are_emptied_at_rain_fed_rivers_for_the_3_hour_chance_only():
+    rows = pd.DataFrame({"tide_strength": [0.8, 0.1, np.nan], "same_time_12h_ago": [0.5, 0.5, 0.5],
+                         "same_time_25h_ago": [0.2, 0.2, 0.2]})
+    g = gate_cycle(rows, 3)
+    assert g["same_time_12h_ago"].tolist()[0] == 0.5 and g[["same_time_12h_ago", "same_time_25h_ago"]].iloc[1:].isna().all().all()
+    assert gate_cycle(rows, 24).equals(rows)  # the 24-hour chance keeps them
+    assert rows["same_time_12h_ago"].notna().all()  # input not changed
+
+
+def test_calibration_window_grows_until_it_holds_enough_crossings():
+    rows = _choice_rows(0.02)  # about 1.4 crossings a day
+    fit_rows, calib = ChanceModel._split_calib(rows, 3)
+    assert calib[LABEL].sum() >= 20 or calib["time"].dt.tz_convert("Asia/Kuala_Lumpur").dt.date.nunique() == 7
+    busy = _choice_rows(0.5)  # plenty on the newest day
+    _, one_day = ChanceModel._split_calib(busy, 3)
+    assert one_day["time"].dt.tz_convert("Asia/Kuala_Lumpur").dt.date.nunique() == 1

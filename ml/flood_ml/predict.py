@@ -1,16 +1,10 @@
-"""Makes forecast.json: a 3-hour river level forecast per station, with the
-contribution of each input (exact TreeSHAP values of the tree ensemble), and the
-station's 3-day rain outlook (Open-Meteo and MET Malaysia, as the model saw it).
-Optional per station: "next_1h", the level forecast for the next hour (t+1) from a
-separate model; readers that do not know it ignore it.
-
-Schema 2 = schema 1 plus "rain_outlook" per station (null when no forecast was logged)
-and "inputs" (which input set the model was trained with, chosen on validation)."""
+"""Makes forecast.json with the 3 h (and 1 h) level forecast, TreeSHAP reasons and the rain outlook per station."""
 import json
 import math
 
 import pandas as pd
 
+from .conformal import band_for
 from .features import HORIZON_H, build_features
 from .probability import chance_entries
 from .weather import FORECAST_FEATURES
@@ -18,7 +12,7 @@ from .weather import FORECAST_FEATURES
 MAX_READING_AGE_H = 2
 
 
-OUTLOOK = {  # forecast.json name: model input
+OUTLOOK = {
     "next_3h_mm": "fc_rain_next_3h", "next_3h_prob": "fc_rain_prob_next_3h",
     "day1_mm": "fc_rain_day1_mm", "day2_mm": "fc_rain_day2_mm", "day3_mm": "fc_rain_day3_mm",
     "day1_prob": "fc_rain_prob_day1", "day2_prob": "fc_rain_prob_day2", "day3_prob": "fc_rain_prob_day3",
@@ -35,15 +29,12 @@ def _num(v):
 
 
 def rain_outlook(row):
-    """The station's weather-forecast inputs at the forecast time, or None if there were none."""
     vals = {k: _num(row[c].iloc[0]) for k, c in OUTLOOK.items()}
     return vals if any(v is not None for v in vals.values()) else None
 
 
 def _chance_summary(d):
-    """What the app needs about the chance model: the headline question and how each level's
-    model did on its calibration day (not the Platt constants)."""
-    if "levels" not in d:  # a single ChanceModel
+    if "levels" not in d:
         d = d | {"headline_level": d.get("level"), "levels": {d.get("level"): d}}
     return {"question": d["question"], "type": d["type"], "input_set": d["input_set"],
             "headline_level": d["headline_level"], "calibration": d["calibration"],
@@ -51,9 +42,13 @@ def _chance_summary(d):
                        for lv, m in d["levels"].items()}}
 
 
+def _coverage(band):
+    """The hit rate the app may state, only when the test set confirmed it."""
+    return band["coverage"] if isinstance(band, dict) and band.get("check", {}).get("claim") else None
+
+
 def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_version="1", weather=None,
                   input_set=None, chance_model=None, next_hour=None, chance_model_3h=None):
-    """next_hour: (1-hour model, its band_m), or None. chance_model(_3h): FloodChance for 24 h (3 h), or None."""
     now = pd.Timestamp(now).tz_convert("UTC")
     feats = build_features(clean, stations, with_target=False, weather=weather)
     features = list(getattr(model, "features", None) or [])
@@ -70,10 +65,11 @@ def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_v
         row = g.sort_values("time").iloc[[-1]]
         based_on = row["time"].iloc[0]
         if now - based_on > pd.Timedelta(hours=MAX_READING_AGE_H):
-            continue  # reading too old: better no forecast than a wrong one
+            continue  # reading too old, so no forecast
         contrib = model.contributions(row)[0]
-        change = float(contrib.sum())  # feature contributions + base value = prediction (exact TreeSHAP)
+        change = float(contrib.sum())  # contributions plus base value equal the prediction
         level = float(row["river_level_m"].iloc[0])
+        w = float(band_for(band_m, row)[0])
         factors = [
             {
                 "feature": f,
@@ -88,19 +84,24 @@ def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_v
             "based_on": based_on.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "current_level_m": round(level, 3),
             "predicted_level_m": round(level + change, 3),
-            "low_m": round(level + change - band_m, 3),
-            "high_m": round(level + change + band_m, 3),
+            "low_m": round(level + change - w, 3),
+            "high_m": round(level + change + w, 3),
             "base_change_m": round(float(contrib[-1]), 4),
             "factors": factors,
             "rain_outlook": rain_outlook(row),
             "flood_chance": chances.get(st["id"]),
             "flood_chance_3h": chances3.get(st["id"]),
         })
+        if _coverage(band_m) is not None:
+            entries[-1]["range_coverage"] = _coverage(band_m)
         if next_hour is not None:
             m1, band1 = next_hour
             p1 = level + float(m1.predict(row)[0])
-            entries[-1]["next_1h"] = {"predicted_level_m": round(p1, 3), "low_m": round(p1 - band1, 3),
-                                      "high_m": round(p1 + band1, 3)}
+            w1 = float(band_for(band1, row)[0])
+            entries[-1]["next_1h"] = {"predicted_level_m": round(p1, 3), "low_m": round(p1 - w1, 3),
+                                      "high_m": round(p1 + w1, 3)}
+            if _coverage(band1) is not None:
+                entries[-1]["next_1h"]["range_coverage"] = _coverage(band1)
     return {
         "schema": 2,
         "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -118,5 +119,5 @@ def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_v
 
 def write_forecast(forecast, path):
     with open(path, "w") as f:
-        # No spaces or line breaks: every phone downloads this file on each refresh.
+        # Compact, because every phone downloads this file
         json.dump(forecast, f, separators=(",", ":"), allow_nan=False)

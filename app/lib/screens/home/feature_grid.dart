@@ -9,8 +9,6 @@ import 'alerts_screen.dart';
 import 'flood_events_screen.dart';
 import 'weather_screen.dart';
 
-/// Home's shortcut grid: the app's main functions as icon buttons, three a
-/// row, with "See all" opening More. Report flooding is left out while locked.
 class FeatureGrid extends StatelessWidget {
   const FeatureGrid({super.key});
 

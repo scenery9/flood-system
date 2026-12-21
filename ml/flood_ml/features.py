@@ -1,5 +1,4 @@
-"""Cleaning and feature building. Every feature at time t uses only readings
-at or before t, so the model can never "see the future" (no data leakage)."""
+"""Cleaning and feature building. Each feature at time t uses only readings at or before t."""
 import numpy as np
 import pandas as pd
 
@@ -19,90 +18,83 @@ OWN_FEATURES = [
     "rain_sum_24h",
     "rain_sum_72h",  # rain over the last 3 days: how wet the ground already is
 ]
-# Average over the stations listed as "upstream" of a station in stations.json.
-# Left empty (NaN) for a station with no upstream stations or no upstream readings.
+# Mean of the station's upstream stations, NaN when there are none
 UPSTREAM_FEATURES = [
     "up_level_change_1h",
     "up_level_change_3h",
     "up_rain_sum_3h",
     "up_rain_sum_6h",
 ]
-# Observed readings only (the model before weather forecasts were added; kept for the
-# with/without comparison in rain_evidence.py).
 BASE_FEATURES = OWN_FEATURES + UPSTREAM_FEATURES
-# Rain history at the station: how long it has been raining, and how wet the ground is.
-# All observed (no forecast). docs/literature.md explains why each one.
-API_DECAY_PER_DAY = 0.85  # antecedent precipitation index: yesterday's rain counts 0.85, etc.
+API_DECAY_PER_DAY = 0.85  # antecedent precipitation index decay per day
 API_DAYS = 7
 HISTORY_FEATURES = [
-    "wet_hours_24h",          # hours with rain in the last 24 h
-    "consecutive_wet_hours",  # length of the current unbroken run of rainy hours
-    "wet_days_3d",            # of the last three 24 h windows, how many had >= 1 mm (ETCCDI wet day)
-    "api_7d",                 # antecedent precipitation index over 7 days (older rain counts less)
+    "wet_hours_24h",
+    "consecutive_wet_hours",
+    "wet_days_3d",            # days with >= 1 mm in the last 3 (ETCCDI wet day)
+    "api_7d",
 ]
-# Plus the 3-day weather forecast: Open-Meteo mm and % chance, MET Malaysia class and
-# warnings (weather.py), and forecast rain x how full the river already is. Empty (NaN)
-# when no forecast was logged; tree models handle that.
+# Forecast inputs are NaN when no forecast was logged, which tree models handle
 FEATURES = BASE_FEATURES + HISTORY_FEATURES + FORECAST_FEATURES + [FILL_INTERACTION]
-# Longer river-level history, every 3 hours: level now minus level h hours ago, back to
-# 24 h or 36 h (18-24 h windows were best in Panthi et al. 2026, JAWRA; docs/literature.md).
-# Candidates only: train.choose_inputs keeps them if they help.
+# Shares of the Normal-to-Danger gap, so stations with different datums compare.
+# flashiness is the Richards-Baker index (Baker et al. 2004) on hourly level.
+JUMPINESS_FEATURES = ["rain_response", "flashiness"]
+HEAVY_RAIN_3H_MM = 10.0
+MIN_HEAVY_RAIN_HOURS = 6  # about two storms, so one storm alone does not decide it
+MIN_FLASHINESS_HOURS = 72
+# Rain at other gauges within this distance (Qiao et al. 2024), so a storm is seen before it reaches the river's gauge
+NEARBY_RAIN_KM = 15.0
+NEARBY_FEATURES = ["near_rain_mean_3h", "near_rain_max_1h", "near_rain_max_3h"]
+# Share of level swings that follow the tide, from a cut-down harmonic fit (Pawlowicz et al. 2002, T_TIDE)
+TIDE = "tide_strength"
+TIDE_PERIODS_H = (12.42, 23.93)  # M2 (twice-daily) and K1 (daily) tides
+TIDE_WINDOW_H = 336               # 14 days
+TIDE_MIN_HOURS = 72
+TIDE_EVERY_H = 24
+# Tide-timing inputs only where the river follows the tide, so rain-fed rivers do not borrow tidal-gate patterns
+TIDAL_MIN = 0.3
+# Typical rise from just before heavy rain to the peak, as a share of Normal-to-Danger (a hydrologic signature,
+# McMillan 2020). Urban rivers rise about 1.5x more (development-log.md, 20 Dec 2026).
+STORM_RISE = "storm_rise"
+STORM_RAIN_3H_MM = 20.0
+STORM_PEAK_WINDOW_H = 12
+MIN_STORMS = 2
+TIDE_GATES_CYCLE = False  # on for every model hurt the level forecast (19 Dec 2026), see probability.py
+# Level change every 3 h back to 24 or 36 h (Panthi et al. 2026)
 LEVEL_HISTORY_HOURS = range(6, 37, 3)
 LEVEL_HISTORY_36H = [f"level_change_{h}h" for h in LEVEL_HISTORY_HOURS]
 LEVEL_HISTORY_24H = [c for h, c in zip(LEVEL_HISTORY_HOURS, LEVEL_HISTORY_36H) if h <= 24]
-# Not model inputs: (level - normal) / (alert - normal), and alert - normal. Used for
-# the interaction input and to pick out the "high-water" hours that flood scores use.
+# Not inputs. Used for the interaction input and to find high-water hours.
 FILL, SPAN = "fill_to_alert", "alert_span_m"
-# Also not inputs: the distance from Normal to each JPS level (probability.py, flood chance).
 LEVEL_SPANS = {"alert": SPAN, "warning": "warning_span_m", "danger": "danger_span_m"}
-# "What the river did next, one cycle ago": the change over the 3 hours that
-# followed the same moment 12 h earlier (about one tide, 12.42 h) and 25 h earlier
-# (about one lunar day, 24.84 h, which also covers the daily rhythm). Near the coast
-# the tide drives most 3-hour changes (Taman Sri Muda: about 1.6 m a day), and each
-# station's own history carries its own tide timing, so no tide table is needed.
+# Change over the 3 h after the same moment 12 h and 25 h ago, which carries each station's tide timing
 CYCLE_INPUTS = {"same_time_12h_ago": 12, "same_time_25h_ago": 25}
 TARGET = "target_change_m"
-TARGET_1H = "target_change_1h_m"  # change over the next hour (t+1), a separate model
-# Longer horizons, where day 1-3 rain forecasts can matter: the highest level in the
-# next 24 / 72 hours minus the level now ("how far will it rise at most").
+TARGET_1H = "target_change_1h_m"
+# Highest level in the next 3, 24 or 72 h minus the level now
 PEAK_HORIZONS_H = (3, 24, 72)
 PEAK_TARGETS = {h: f"target_peak_rise_{h}h" for h in PEAK_HORIZONS_H}
-PEAK_MIN_COVERAGE = 0.75  # at least 75% of the hours ahead must have a reading
+PEAK_MIN_COVERAGE = 0.75
 LINEAR_TREND = "linear_trend_change_m"  # baseline only, never a model input
 FAULT_BELOW = -8888  # JPS codes: -9999 offline, -8888 estimated
-# A level of exactly 0.00 that jumps away from the readings around it is a feed glitch
-# (42.86 -> 0.00 -> 42.86). Levels below 0 are real (tide gates, river mouths), and so
-# is a 0.00 the river passes through (-0.03 -> 0.00 -> 0.04), so only isolated jumps go.
-# The logger applies the same rule as readings arrive (logger/jps_logger/collect.py).
+# An isolated 0.00 far from its neighbours is a feed glitch. Same rule as logger collect.py.
 ZERO_JUMP_M = 0.3
 ZERO_NEIGHBOUR_H = 2
-# Also a glitch: a V-shaped spike to 0.00 with the readings within 30 minutes on BOTH
-# sides on the same side of 0 and at least 0.1 m from it (0.21 -> 0.00 -> 0.20). A tide
-# crossing 0 goes from one side to the other, and a real low tide flattens out near 0.
+# V-shaped spike to 0.00 with both neighbours on the same side of 0
 ZERO_SPIKE_M = 0.1
 ZERO_SPIKE_WINDOW = pd.Timedelta(minutes=30)
-# Isolated spikes (any value, not just 0.00): one reading that jumps away from the reading
-# before it and straight back to the reading after it, while those two agree
-# (32.77 -> 15.97 -> 32.74). Two thresholds, as in the NOAA/IOOS QARTOD spike test:
-# - SPIKE_FAIL_M: removed from the cleaned copy used for training and testing;
-# - SPIKE_SUSPECT_M: kept, only counted (small blips may be waves or a gate moving).
-# A jump that stays, of any size, is always kept: heavy rain (Kajang, 26 Nov 2026: up to
-# 2.5 m in one hour), tides and gates all do that. The raw readings are never changed.
-# Thresholds chosen on the logged data: see docs/dev-roadmap.md.
+# Isolated spikes (QARTOD spike test). FAIL is removed from training, SUSPECT is only counted.
 SPIKE_FAIL_M = 0.5
 SPIKE_SUSPECT_M = 0.3
-SPIKE_RETURN = 0.2       # the readings either side differ by at most 20% of the jump
+SPIKE_RETURN = 0.2
 SPIKE_WINDOW = pd.Timedelta(minutes=30)
 
-# Straight-line baseline, after the existing FloodWatch app (forecast.py):
-# least-squares line through recent levels, extended HORIZON_H hours ahead.
-# Slower changes than this are treated as "no change", as in that app.
+# Straight-line baseline from the FloodWatch app. Slower changes count as "no change".
 TREND_MIN_RATE_M_PER_H = 0.02
-TREND_POINTS = 4  # levels at t-3h, t-2h, t-1h and t
+TREND_POINTS = 4
 
 
 def validate_stations(stations):
-    """Stops with a clear message if stations.json is inconsistent."""
     ids = [s["id"] for s in stations]
     if len(ids) != len(set(ids)):
         raise ValueError("stations.json: a station id is listed twice")
@@ -118,12 +110,7 @@ def validate_stations(stations):
 
 
 def drop_zero_glitches(level):
-    """level: one station's readings, indexed by time, sorted. A 0.00 becomes missing when
-    - every reading within ZERO_NEIGHBOUR_H hours before and after it (the nearest on
-      each side) is more than ZERO_JUMP_M away, or
-    - it is a spike: the nearest readings on both sides, within ZERO_SPIKE_WINDOW, are on
-      the same side of 0 and at least ZERO_SPIKE_M from it.
-    A 0.00 with no reading near it stays."""
+    """Marks a 0.00 as missing when it jumps away from both neighbours, or is a spike."""
     level = level.copy()
     valid = level.dropna()
     if not (valid == 0).any():
@@ -147,10 +134,7 @@ def drop_zero_glitches(level):
 
 
 def spike_size(level):
-    """level: one station's readings, indexed by time, sorted. For each reading, the size of
-    its isolated spike in metres (0 when it is not one): the smaller of the jump in and the
-    jump out, when they go in opposite directions, the neighbours are within SPIKE_WINDOW and
-    the neighbours agree to within SPIKE_RETURN of that size."""
+    """Size of each reading's isolated spike in metres, 0 when it is not one."""
     size = pd.Series(0.0, index=level.index)
     valid = level.dropna()
     if len(valid) < 3:
@@ -166,8 +150,7 @@ def spike_size(level):
 
 
 def drop_spikes(level):
-    """Returns (level with spikes >= SPIKE_FAIL_M made missing, number removed,
-    number of suspect spikes kept). Works on a copy."""
+    """Returns (level without spikes >= SPIKE_FAIL_M, removed count, suspect count)."""
     size = spike_size(level)
     fail = size >= SPIKE_FAIL_M
     suspect = (size >= SPIKE_SUSPECT_M) & ~fail
@@ -175,10 +158,7 @@ def drop_spikes(level):
 
 
 def clean_readings(raw):
-    """Columns needed: station_id, time, rainfall_mm, river_level_m.
-    Returns one row per station per hour, with fault codes, 0.00 glitches and isolated
-    spikes removed and river gaps of up to 2 hours filled in. `raw` is not changed.
-    The counts of removed and suspect spikes are in the result's .attrs["spikes"]."""
+    """Hourly rows per station with glitches removed and gaps up to 2 h filled. `raw` is not changed."""
     df = raw.copy()
     df["time"] = pd.to_datetime(df["time"], utc=True)
     for col in ("rainfall_mm", "river_level_m"):
@@ -210,7 +190,6 @@ def clean_readings(raw):
 
 
 def _own_series(g):
-    """Per-station series used both for the station itself and as upstream input."""
     level, rain = g["river_level_m"], g["rainfall_mm"]
     s = pd.DataFrame({"time": g["time"]})
     s["level_change_1h"] = level - level.shift(1)
@@ -227,13 +206,10 @@ def _own_series(g):
 
 
 def rain_history(rain):
-    """HISTORY_FEATURES from one station's hourly rain (index in time order, NaN = no reading).
-    Only rain at or before each hour is used."""
     rain = rain.astype(float)
     known = rain.notna()
     wet = (rain > 0).astype(float).where(known)
     out = {"wet_hours_24h": wet.rolling(24, min_periods=24).sum()}
-    # current run of wet hours: counts back to the last dry (or unknown) hour
     run = (rain > 0).astype(int).to_numpy()
     length = np.zeros(len(run))
     for i, w in enumerate(run):
@@ -242,9 +218,9 @@ def rain_history(rain):
     day = rain.rolling(24, min_periods=24).sum()
     windows = pd.concat([day, day.shift(24), day.shift(48)], axis=1)
     out["wet_days_3d"] = (windows >= 1.0).sum(axis=1).where(windows.notna().all(axis=1))
-    # API: sum over the last 7 days of rain x decay^(age in days), hour by hour
+    # Sum of rain over 7 days, weighted by decay^(age in days)
     hours = API_DAYS * 24
-    weights = API_DECAY_PER_DAY ** (np.arange(hours) / 24.0)  # weight of rain i hours ago
+    weights = API_DECAY_PER_DAY ** (np.arange(hours) / 24.0)
     filled = rain.fillna(0.0).to_numpy()
     api = np.convolve(filled, weights)[:len(filled)]
     seen = known.astype(float).rolling(hours, min_periods=1).sum().to_numpy()
@@ -252,26 +228,92 @@ def rain_history(rain):
     return out
 
 
+def jumpiness(level, rain_3h, span):
+    """Only readings at or before each hour are used. Empty when span <= 0."""
+    if not span > 0:
+        nan = pd.Series(np.nan, index=level.index)
+        return {"rain_response": nan, "flashiness": nan}
+    rise_after = (level.shift(-3) - level).where(rain_3h >= HEAVY_RAIN_3H_MM)
+    known = rise_after.shift(3)
+    step = (level - level.shift(1)).abs()
+    return {"rain_response": known.expanding(min_periods=MIN_HEAVY_RAIN_HOURS).median() / span,
+            "flashiness": step.expanding(min_periods=MIN_FLASHINESS_HOURS).mean() / span}
+
+
+def tide_strength(level):
+    """R2 of tide waves on the past 14 days of level (after a straight line), updated daily. NaN before 72 h."""
+    y_all = level.to_numpy(float)
+    t_all = np.arange(len(y_all), dtype=float)
+    out = np.full(len(y_all), np.nan)
+    for i in range(TIDE_MIN_HOURS - 1, len(y_all), TIDE_EVERY_H):
+        lo = max(0, i + 1 - TIDE_WINDOW_H)
+        y, t = y_all[lo:i + 1], t_all[lo:i + 1]
+        ok = ~np.isnan(y)
+        if ok.sum() < TIDE_MIN_HOURS:
+            continue
+        y, t = y[ok], t[ok]
+        trend = np.column_stack([np.ones_like(t), t])
+        waves = [f(2 * np.pi * t / p) for p in TIDE_PERIODS_H for f in (np.cos, np.sin)]
+        r_trend = y - trend @ np.linalg.lstsq(trend, y, rcond=None)[0]
+        full = np.column_stack([trend, *waves])
+        r_full = y - full @ np.linalg.lstsq(full, y, rcond=None)[0]
+        var = float(r_trend @ r_trend)
+        out[i] = 0.0 if var <= 1e-12 else 1.0 - float(r_full @ r_full) / var
+    return pd.Series(out, index=level.index).ffill()
+
+
+def storm_rise(level, rain_3h, span):
+    """Median past storm rise / span. A storm counts only once its 12 h peak window has passed. NaN before 2 storms."""
+    out = pd.Series(np.nan, index=level.index)
+    if not span > 0:
+        return out
+    lv, r3 = level.to_numpy(float), rain_3h.to_numpy(float)
+    starts = np.flatnonzero((r3 >= STORM_RAIN_3H_MM) & ~(np.roll(r3, 1) >= STORM_RAIN_3H_MM))
+    known = pd.Series(np.nan, index=level.index)
+    for i in starts:
+        end = i + STORM_PEAK_WINDOW_H
+        if i < 3 or end >= len(lv) or np.isnan(lv[i - 3]):
+            continue
+        peak = np.nanmax(lv[i - 2:end + 1]) if np.isfinite(lv[i - 2:end + 1]).any() else np.nan
+        known.iloc[end] = (peak - lv[i - 3]) / span
+    return known.expanding(min_periods=MIN_STORMS).median().where(known.notna().cumsum() >= MIN_STORMS).ffill()
+
+
+def km_apart(a, b):
+    """Flat-earth distance, close enough below 50 km."""
+    dx = (a["lon"] - b["lon"]) * np.cos(np.radians(a["lat"]))
+    return 111.2 * float(np.hypot(a["lat"] - b["lat"], dx))
+
+
+def nearby_rain(series, by_id, sid):
+    """Mean and max rain at other gauges within NEARBY_RAIN_KM. Empty dict when there are none."""
+    me = by_id[sid]
+    if me.get("lat") is None or me.get("lon") is None:
+        return {}
+    near = [series[o] for o in series if o != sid and by_id.get(o, {}).get("lat") is not None
+            and by_id[o].get("lon") is not None and km_apart(me, by_id[o]) <= NEARBY_RAIN_KM]
+    if not near:
+        return {}
+    r1 = pd.concat([s["rain_sum_1h"] for s in near], axis=1)
+    r3 = pd.concat([s["rain_sum_3h"] for s in near], axis=1)
+    return {"near_rain_mean_3h": r3.mean(axis=1), "near_rain_max_1h": r1.max(axis=1),
+            "near_rain_max_3h": r3.max(axis=1)}
+
+
 def _linear_trend(level):
-    """Change over the next HORIZON_H hours if the recent straight line continues.
-    Slope of the least-squares line through 4 hourly points (x = -3..0):
-    (-1.5*y[t-3] - 0.5*y[t-2] + 0.5*y[t-1] + 1.5*y[t]) / 5."""
+    """Change over HORIZON_H hours if the least-squares line through the last 4 hours continues."""
     slope = (-1.5 * level.shift(3) - 0.5 * level.shift(2) + 0.5 * level.shift(1) + 1.5 * level) / 5.0
     change = slope * HORIZON_H
     return change.where(slope.abs() >= TREND_MIN_RATE_M_PER_H, 0.0).where(slope.notna())
 
 
 def peak_rise(level, hours):
-    """Highest level in the next `hours` hours (t+1 .. t+hours) minus the level at t.
-    Rows are hourly, so this is a window of `hours` rows; empty when fewer than
-    PEAK_MIN_COVERAGE of them have a reading."""
+    """Highest level in the next `hours` hours minus the level now."""
     ahead = level[::-1].rolling(hours, min_periods=int(np.ceil(hours * PEAK_MIN_COVERAGE))).max()[::-1].shift(-1)
     return ahead - level
 
 
 def build_features(clean, stations, with_target=True, weather=None):
-    """Adds FEATURES (and the training targets) to cleaned hourly readings.
-    weather: flood_ml.weather.load_weather() result; without it the forecast inputs are empty."""
     by_id = {s["id"]: s for s in stations}
     series = {}
     for sid, g in clean.groupby("station_id"):
@@ -291,41 +333,47 @@ def build_features(clean, stations, with_target=True, weather=None):
         for col in own.columns:
             g[col] = own[col].to_numpy()
         for col, h in CYCLE_INPUTS.items():
-            g[col] = level.shift(h - HORIZON_H) - level.shift(h)  # only readings h-3 and h hours old
+            g[col] = level.shift(h - HORIZON_H) - level.shift(h)
+        g[TIDE] = tide_strength(level).to_numpy()
+        g[STORM_RISE] = storm_rise(level, g["rain_sum_3h"], g[LEVEL_SPANS["danger"]].iloc[0]).to_numpy()
+        if TIDE_GATES_CYCLE:
+            for col in CYCLE_INPUTS:
+                g[col] = g[col].where(g[TIDE] >= TIDAL_MIN)
+        for col, values in jumpiness(level, g["rain_sum_3h"], g[LEVEL_SPANS["danger"]].iloc[0]).items():
+            g[col] = values
         ups = [series[u] for u in by_id[sid].get("upstream", []) if u in series]
         pairs = (("up_level_change_1h", "level_change_1h"), ("up_level_change_3h", "level_change_3h"),
                  ("up_rain_sum_3h", "rain_sum_3h"), ("up_rain_sum_6h", "rain_sum_6h"))
         for up_col, src in pairs:
             if ups:
-                # mean over upstream stations that have a value at that hour
                 avg = pd.concat([u[src] for u in ups], axis=1).mean(axis=1, skipna=True)
                 g[up_col] = avg.reindex(g["time"]).to_numpy()
             else:
                 g[up_col] = np.nan
+        near = nearby_rain(series, by_id, sid)
+        for col in NEARBY_FEATURES:
+            g[col] = near[col].reindex(g["time"]).to_numpy() if near else np.nan
         g[LINEAR_TREND] = _linear_trend(level)
         if with_target:
-            g[TARGET] = level.shift(-HORIZON_H) - level  # change over the next 3 hours
+            g[TARGET] = level.shift(-HORIZON_H) - level
             g[TARGET_1H] = level.shift(-1) - level
             for h, col in PEAK_TARGETS.items():
                 g[col] = peak_rise(level, h)
         out.append(g)
     if not out:
-        extra = [*LEVEL_HISTORY_36H, LINEAR_TREND, FILL, *LEVEL_SPANS.values()] + (
+        extra = [*LEVEL_HISTORY_36H, *JUMPINESS_FEATURES, *NEARBY_FEATURES, TIDE, STORM_RISE, LINEAR_TREND, FILL, *LEVEL_SPANS.values()] + (
             [TARGET, TARGET_1H, *PEAK_TARGETS.values()] if with_target else [])
         return pd.DataFrame(columns=list(clean.columns) + FEATURES + extra)
     feats = pd.concat(out, ignore_index=True)
     wf = weather_features(feats[["station_id", "time"]], weather)
     for col in FORECAST_FEATURES:
         feats[col] = wf[col].to_numpy()
-    # forecast rain for the next 24 h, weighted by how full this river already is (0 at
-    # Normal, 1 at Alert): the same rain means more for a river near Alert, and it is
-    # different per station, so it cannot work as a "which day" label
+    # Forecast rain weighted by how full the river already is
     feats[FILL_INTERACTION] = feats["fc_rain_day1_mm"] * feats[FILL].clip(lower=0, upper=1.5)
     return feats
 
 
 def risk_level(level, st):
-    """0 Normal, 1 Alert (Waspada), 2 Warning (Amaran), 3 Danger (Bahaya)."""
     if level >= st["danger"]:
         return 3
     if level >= st["warning"]:

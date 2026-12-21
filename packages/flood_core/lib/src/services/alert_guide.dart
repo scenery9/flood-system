@@ -3,21 +3,17 @@ import '../models/risk_level.dart';
 import '../models/station.dart';
 import '../models/station_status.dart';
 
-/// One button on "Alert me at a river level": a JPS level of this station
-/// and the height in metres where it starts. The user picks a level; they
-/// never have to know or type a height.
+/// A JPS level with its height, so users never type a height.
 class LevelChoice {
   const LevelChoice(this.level, this.metres);
   final RiskLevel level;
   final double metres;
 
-  /// Warning is suggested: early enough to get ready, rare enough not to
-  /// become noise.
+  /// Warning is early enough to prepare and rare enough not to be noise
   bool get recommended => level == RiskLevel.warning;
 }
 
-/// Alert, Warning and Danger heights of a station. Empty when the station has
-/// no official thresholds (rain gauges), so no river-level alert is offered.
+/// Empty for stations without official thresholds.
 List<LevelChoice> levelChoicesFor(Thresholds? t) => t == null
     ? const []
     : [
@@ -26,9 +22,7 @@ List<LevelChoice> levelChoicesFor(Thresholds? t) => t == null
         LevelChoice(RiskLevel.danger, t.danger),
       ];
 
-/// The level whose height is [metres] (within half a centimetre), or null for
-/// a height that is not one of the station's levels (e.g. typed in an older
-/// version of the app).
+/// Null for a height that is not one of the station's levels
 RiskLevel? levelAtHeight(Thresholds? t, double? metres) {
   if (t == null || metres == null) return null;
   for (final c in levelChoicesFor(t)) {
@@ -37,37 +31,30 @@ RiskLevel? levelAtHeight(Thresholds? t, double? metres) {
   return null;
 }
 
-/// Why a station is on the user's alert list.
-enum AlertWhy { saved, nearest, nearby }
+/// [myLevel] is a river height the user set on the station page, saved area or not
+enum AlertWhy { myLevel, saved, nearest, nearby }
 
-/// One row of the in-app "Alerts" page.
 class ActiveAlert {
   ActiveAlert({required this.status, required this.level, required this.why, this.forecast});
   final StationStatus status;
 
-  /// The level now, or for an expected alert the level the AI expects.
   final RiskLevel level;
   final AlertWhy why;
 
-  /// Set for "expected in 3 hours" alerts, and for "now" alerts that have a
-  /// forecast (to show whether the river is rising).
   final StationForecast? forecast;
 }
 
 class ActiveAlerts {
   ActiveAlerts({required this.now, required this.expected});
 
-  /// Stations at the alert level or above right now, worst first.
   final List<ActiveAlert> now;
 
-  /// Stations the AI expects to move up to Warning or Danger within its
-  /// horizon (3 hours), worst first. Not official warnings.
+  /// AI expects Warning or Danger within 3 hours. Not official warnings.
   final List<ActiveAlert> expected;
 
   bool get isEmpty => now.isEmpty && expected.isEmpty;
 
-  /// The alert for the red banner on Home: the worst current alert at
-  /// Warning or above, if any.
+  /// Worst current alert at Warning or above
   ActiveAlert? get banner {
     for (final a in now) {
       if (a.level.isAtLeast(RiskLevel.warning)) return a;
@@ -76,9 +63,7 @@ class ActiveAlerts {
   }
 }
 
-/// The user's alerts without any setup: saved areas, the station nearest to
-/// them and any station within [nearbyKm], at [minLevel] or above. Only
-/// fresh readings count. Each station appears once.
+/// Saved areas, the nearest station and stations within [nearbyKm], fresh readings only. Each station once.
 ActiveAlerts activeAlerts({
   required List<StationStatus> statuses,
   required Set<String> savedIds,
@@ -86,11 +71,19 @@ ActiveAlerts activeAlerts({
   Map<String, StationForecast> forecasts = const {},
   RiskLevel minLevel = RiskLevel.alert,
   double nearbyKm = 10,
+  Map<String, double> heights = const {},
 }) {
   final floor = minLevel == RiskLevel.normal ? RiskLevel.alert : minLevel;
   final now = <ActiveAlert>[];
   final expected = <ActiveAlert>[];
   for (final s in statuses) {
+    // Same rule as supabase/alerts.sql: at or above the height, fresh reading, any station
+    final mine = heights[s.station.id];
+    final river = s.riverLevel;
+    if (mine != null && river != null && !s.isStale && river >= mine - 1e-9) {
+      now.add(ActiveAlert(status: s, level: s.level ?? RiskLevel.alert, why: AlertWhy.myLevel, forecast: forecasts[s.station.id]));
+      continue;
+    }
     final AlertWhy why;
     if (savedIds.contains(s.station.id)) {
       why = AlertWhy.saved;
@@ -106,8 +99,7 @@ ActiveAlerts activeAlerts({
       now.add(ActiveAlert(status: s, level: s.level!, why: why, forecast: f));
       continue;
     }
-    // Expected: the forecast reaches Warning or above (and the alert level)
-    // and is higher than the level now.
+    // Expected when the forecast reaches Warning or above and is higher than now
     final p = f?.predictedRisk;
     final current = s.isActionable ? s.level! : RiskLevel.normal;
     if (p != null && p.isAtLeast(RiskLevel.warning) && p.isAtLeast(floor) && p.index > current.index) {
@@ -126,8 +118,6 @@ ActiveAlerts activeAlerts({
   return ActiveAlerts(now: now..sort(order), expected: expected..sort(order));
 }
 
-/// The station with a position nearest to the user that has a fresh river or
-/// rain reading, or null when none has a distance.
 StationStatus? nearestStation(List<StationStatus> statuses, {bool riverOnly = false}) {
   StationStatus? best;
   for (final s in statuses) {

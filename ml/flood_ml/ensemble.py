@@ -1,35 +1,7 @@
-"""FloodReady's forecaster: a weighted tree ensemble with exact TreeSHAP reasons.
+"""Weighted tree ensemble (XGBoost, LightGBM, CatBoost, random forest) with exact TreeSHAP reasons.
 
-Four tree models each predict the change in river level over the horizon (3 hours,
-or 1 hour for the separate next-hour model):
-  XGBoost (gradient boosting), LightGBM (gradient boosting),
-  CatBoost (gradient boosting), Random forest (XGBoost's random-forest mode).
-The ensemble forecast is their weighted average.
-
-Why the explanation stays exact: each model's TreeSHAP values add up to that
-model's prediction (base value + contributions = prediction). SHAP values are
-additive, so the same weighted average of the four models' SHAP values adds
-up exactly to the ensemble's prediction. This is why the models are averaged
-as level forecasts (regression), not as flood probabilities: averaging
-probabilities would break this property for the boosted models, whose exact
-TreeSHAP values are on the log-odds scale.
-
-Weights: each model is first trained on the older part of the training data
-and scored (MAE) on the newest part ("validation", never the test set).
-Weight = (1 / validation MAE), normalised to sum to 1.
-
-Monotone inputs: more forecast rain may only raise the forecast, never lower it
-(weather.RAISES_ONLY, enforced inside every tree model). With few days of data a
-forecast input is otherwise used as a "which day was it" label (on one day every
-station gets nearly the same forecast), which fits the training days but not new ones.
-The constraint also keeps the TreeSHAP reasons physically sensible.
-
-Decision rule: the weighted ensemble is kept only if its validation MAE is lower
-than that of the best single model; otherwise that model is used on its own
-(weight 1). On practice data the best single model often matches the ensemble,
-so the ensemble has to earn its place on each data set. Either way the forecast
-is a weighted average of tree models, so the TreeSHAP reasons stay exact.
-The chosen model(s) are then retrained on the whole training set.
+Weights are 1 / validation MAE. The ensemble is used only if it beats the best single model.
+Averaging level forecasts keeps the summed SHAP values exact.
 """
 import json
 from pathlib import Path
@@ -50,7 +22,7 @@ XGB_PARAMS = {
     "colsample_bytree": 0.9,
     "seed": SEED,
 }
-RF_PARAMS = {  # XGBoost random-forest mode: one round of many bagged, full-strength trees
+RF_PARAMS = {  # XGBoost random-forest mode
     "objective": "reg:squarederror",
     "max_depth": 8,
     "eta": 1.0,
@@ -61,7 +33,7 @@ RF_PARAMS = {  # XGBoost random-forest mode: one round of many bagged, full-stre
     "seed": SEED,
 }
 MEMBERS = ("xgboost", "lightgbm", "catboost", "random_forest")
-ENSEMBLE = "ensemble"  # TreeEnsemble.chosen when the weighted ensemble wins on validation
+ENSEMBLE = "ensemble"
 MEMBER_NAMES = {
     "xgboost": "XGBoost",
     "lightgbm": "LightGBM",
@@ -71,7 +43,7 @@ MEMBER_NAMES = {
 
 
 def monotone(columns):
-    """+1 for inputs in RAISES_ONLY, else 0, in column order."""
+    """Monotone constraint, so more forecast rain can only raise the forecast."""
     return [1 if c in RAISES_ONLY else 0 for c in columns]
 
 
@@ -88,7 +60,7 @@ class _Xgb:
     def predict(self, x):
         return self.booster.predict(xgb.DMatrix(x))
 
-    def contributions(self, x):  # columns: FEATURES..., base value
+    def contributions(self, x):
         return self.booster.predict(xgb.DMatrix(x), pred_contribs=True)
 
     def save(self, path):
@@ -158,8 +130,7 @@ def make_member(name, fast=False):
 
 
 def validation_split(train, fraction=0.2, horizon_h=HORIZON_H):
-    """Newest `fraction` of the training hours become validation rows; older
-    rows whose target (horizon_h hours ahead) reaches into validation are dropped."""
+    """Newest `fraction` of hours become validation. Older rows reaching into it are dropped."""
     cutoff = train["time"].quantile(1 - fraction)
     inner = train[train["time"] + pd.Timedelta(hours=horizon_h) < cutoff]
     val = train[train["time"] >= cutoff]
@@ -167,18 +138,13 @@ def validation_split(train, fraction=0.2, horizon_h=HORIZON_H):
 
 
 class TreeEnsemble:
-    """Weighted average of tree models; predict() and contributions() take a
-    DataFrame with the model's `features` columns (FEATURES unless chosen otherwise:
-    rain_evidence.py also trains one without the weather forecast, and one per
-    longer horizon with a peak-rise target)."""
-
     def __init__(self, members, weights, validation_mae=None, ensemble_validation_mae=None, chosen=ENSEMBLE,
                  features=None, target=TARGET, horizon_h=HORIZON_H):
-        self.members = members  # {name: fitted member}, only the chosen ones
-        self.weights = weights  # {name: weight}, sums to 1
-        self.validation_mae = validation_mae or {}  # {member name: MAE on validation}
+        self.members = members
+        self.weights = weights
+        self.validation_mae = validation_mae or {}
         self.ensemble_validation_mae = ensemble_validation_mae
-        self.chosen = chosen  # ENSEMBLE or the name of the single member used
+        self.chosen = chosen
         self.features = list(features or FEATURES)
         self.target, self.horizon_h = target, horizon_h
 
@@ -199,9 +165,9 @@ class TreeEnsemble:
             weights = {n: v / sum(inv.values()) for n, v in inv.items()}
             ens_mae = float(np.mean(np.abs(sum(w * val_pred[n] for n, w in weights.items()) - y)))
             best = min(members, key=val_mae.get)
-            if val_mae[best] <= ens_mae:  # decision rule: the ensemble must beat the best single model
+            if val_mae[best] <= ens_mae:  # the ensemble must beat the best single model
                 weights, chosen = {best: 1.0}, best
-        else:  # too little data to judge: equal weights
+        else:  # too little data to judge, so equal weights
             weights = {n: 1.0 / len(members) for n in members}
         fitted = {n: make_member(n, fast).fit(train[FEATURES_], train[TARGET_]) for n in weights}
         return cls(fitted, weights, val_mae, ens_mae, chosen, features, target, horizon_h)
@@ -211,8 +177,7 @@ class TreeEnsemble:
         return sum(w * np.asarray(self.members[n].predict(x), dtype=float) for n, w in self.weights.items())
 
     def contributions(self, x):
-        """(rows, len(self.features) + 1): per-input impact in metres, last column the
-        base value. Each row adds up exactly to predict()."""
+        """Per-input impact in metres, last column the base value. Each row adds up to predict()."""
         x = x[self.features]
         return sum(w * np.asarray(self.members[n].contributions(x), dtype=float)
                    for n, w in self.weights.items())

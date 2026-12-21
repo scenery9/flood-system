@@ -1,7 +1,4 @@
-// Tests supabase/shelter.sql (family allocation, supplies needed) and
-// supabase/report_triage.sql (anti-spam, credibility, clusters) on a local
-// Postgres (PGlite), after every earlier file.
-// Run:  npm install && npm test
+// Tests shelter.sql and report_triage.sql on PGlite. Run with npm test
 import { readFileSync } from 'node:fs';
 import { makeDb, harness, U, q } from './_db.mjs';
 
@@ -43,7 +40,6 @@ async function family(who, members) {
 const register = (who, ids, extra = {}) =>
   pub(who, `select public.submit_family_headcount(${q({ member_ids: ids, lat: 3.040, lon: 101.450, ...extra })}) as j`);
 
-// =====================================================================
 console.log('SH1 a family with a wheelchair user, kept together');
 const aliceFam = await family(ALICE, [
   { display_name: 'Grandma', age_category: 'elderly', mobility_aid: true, common_sickness: ['fever'] },
@@ -72,7 +68,7 @@ h = one(r)?.headcount;
 check('a choice that is nearly full is redirected, with the reason', h?.centre_id !== A && /Dewan A: would be 95% full/.test(h?.allocation_note ?? ''), h);
 
 console.log('SH4 people on the way count against capacity');
-await db.exec(`update public.evacuation_points set occupancy = 46 where id = '${B}'`); // + Alice's 3 on the way = 49 of 50
+await db.exec(`update public.evacuation_points set occupancy = 46 where id = '${B}'`); // plus Alice's 3 on the way makes 49 of 50
 const danFam = await family(DAN, [{ display_name: 'Dad', age_category: 'elderly', mobility_aid: true }]);
 r = await register(DAN, danFam);
 h = one(r)?.headcount;
@@ -104,7 +100,6 @@ await db.exec(`insert into public.inventory_items (resource_point_id, name, quan
   ('${RP}', 'Wheelchair', 1, 'wheelchair'), ('${RP}', 'Rice (kg)', 50, null)`);
 r = await pub(COORD, `select kind, required::float, in_stock::float, deficit::float from public.shelter_supply_demand where resource_point_id = '${RP}' order by kind`);
 const need = Object.fromEntries((r.rows ?? []).map((x) => [x.kind, x]));
-// Active: Alice 3 (1 elderly+wheelchair+fever, 1 child asthma, 1 adult), Bob 2 adults, Carol 1 adult, Dan 2 (1 elderly+wheelchair)
 check('water = people x 3 (8 people: 24 L), 19 L short', need.water_l?.required === 24 && need.water_l.deficit === 19, need.water_l);
 check('blankets = people, enough in stock', need.blanket?.required === 8 && need.blanket.deficit === 0, need.blanket);
 check('sanitary packs = ceil(children and adults x 0.5) = ceil(6 x 0.5) = 3', need.sanitary_pack?.required === 3, need.sanitary_pack);
@@ -145,7 +140,6 @@ check('old pack kinds are refused now', !!r.error, r);
 r = await pub(FIELD, `update public.evacuation_points set has_wheelchair_ramp = true where id = '${A}'`);
 check('field officers cannot change access details', /only change occupancy/.test(r.error ?? ''), r);
 
-// =====================================================================
 console.log('TR1 credibility: JPS fact support and crowd consensus');
 await db.exec(`delete from public.jps_river_levels; insert into public.jps_river_levels values ('T-RIVER', now() - interval '30 minutes', 2.4)`);
 const R = [20, 21, 22, 23, 24, 25, 26].map(U);

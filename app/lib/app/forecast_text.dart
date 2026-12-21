@@ -4,8 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../widgets/river_gauge.dart';
 import 'app_controller.dart';
 
-/// The AI forecast in the app's language. English matches flood_core's
-/// own wording; Malay and Chinese are built from the same numbers.
+/// Malay and Chinese are built from the same numbers as flood_core's English.
 
 String forecastSummary(BuildContext c, StationForecast f) {
   final h = f.horizonHours;
@@ -36,7 +35,6 @@ String forecastSummary(BuildContext c, StationForecast f) {
 }
 
 String _window(BuildContext c, String feature) {
-  // level history every 3 hours back to 36 h (level_change_6h ... level_change_36h)
   final n = ForecastService.levelChangeHours(feature);
   if (n != null && n > 1) return c.tr('the last $n hours', '$n jam lalu', '过去$n小时');
   if (feature.endsWith('_1h')) return c.tr('the last hour', 'sejam lalu', '过去1小时');
@@ -46,7 +44,6 @@ String _window(BuildContext c, String feature) {
   return c.tr('the last 24 hours', '24 jam lalu', '过去24小时');
 }
 
-/// One reason, without the "(raises the forecast)" part. [raises] says which way it pushed.
 ({String text, bool raises}) forecastReason(BuildContext c, ForecastFactor f) {
   final v = f.value;
   final w = _window(c, f.feature);
@@ -85,8 +82,11 @@ String _window(BuildContext c, String feature) {
           ? c.tr('Upstream river fell $m m in $w', 'Sungai di hulu turun $m m dalam $w', '$w上游河流下降 $m 米')
           : c.tr('River fell $m m in $w', 'Sungai turun $m m dalam $w', '$w河流下降 $m 米');
     }
+  } else if (f.feature == ForecastService.tideFeature) {
+    text = c.tr("This river's usual rise and fall at this time of day", 'Naik turun biasa sungai ini pada waktu ini',
+        '这条河在每天这个时候的正常涨落');
   } else if (f.feature.startsWith('same_time_') && v != null) {
-    // what the river did in the 3 hours after the same moment one tide (12 h) or one day (25 h) ago
+    // Change after the same moment one tide (12 h) or one day (25 h) ago
     final h = f.feature == 'same_time_12h_ago' ? 12 : 25;
     final m = v.abs().toStringAsFixed(2);
     if (v.abs() < 0.005) {
@@ -110,7 +110,13 @@ String _window(BuildContext c, String feature) {
   return (text: text, raises: f.impactM > 0);
 }
 
-/// What "Read aloud" says for one area's forecast.
+/// Null when unconfirmed, so the app never claims an unchecked rate.
+String? hitRateText(BuildContext c, double? coverage) {
+  if (coverage == null) return null;
+  final n = (coverage * 10).round();
+  return c.tr('Right about $n in 10 times', 'Tepat kira-kira $n daripada 10 kali', '约每 10 次中有 $n 次准确');
+}
+
 String forecastSpeech(BuildContext c, StationStatus s, StationForecast f) {
   String m(double v) => c.tr('${v.toStringAsFixed(2)} metres', '${v.toStringAsFixed(2)} meter', '${v.toStringAsFixed(2)} 米');
   final parts = <String>[
@@ -121,11 +127,16 @@ String forecastSpeech(BuildContext c, StationStatus s, StationForecast f) {
           'Kini ${m(s.riverLevel!)}. Menjelang ${forecastTime(c, f)}, kira-kira ${m(f.predictedLevelM)}.',
           '目前 ${m(s.riverLevel!)}。到 ${forecastTime(c, f)}，约 ${m(f.predictedLevelM)}。'),
     if (s.riverLevel != null) '${changeLine(c, s, f)}.',
-    if (f.nextHour case final n?)
-      c.tr('In one hour, about ${m(n.predictedLevelM)}.', 'Dalam sejam, kira-kira ${m(n.predictedLevelM)}.',
-          '一小时后，约 ${m(n.predictedLevelM)}。'),
-    c.tr('Likely between ${m(f.lowM)} and ${m(f.highM)}.', 'Mungkin antara ${m(f.lowM)} dan ${m(f.highM)}.',
-        '可能介于 ${m(f.lowM)} 至 ${m(f.highM)}。'),
+    if (f.nextHour case final n?) ...[
+      c.tr('In one hour, about ${m(n.predictedLevelM)}, likely between ${m(n.lowM)} and ${m(n.highM)}.',
+          'Dalam sejam, kira-kira ${m(n.predictedLevelM)}, mungkin antara ${m(n.lowM)} dan ${m(n.highM)}.',
+          '一小时后，约 ${m(n.predictedLevelM)}，可能介于 ${m(n.lowM)} 至 ${m(n.highM)}。'),
+      if (hitRateText(c, n.rangeCoverage) case final r?) '$r.',
+    ],
+    c.tr('By ${forecastTime(c, f)}, likely between ${m(f.lowM)} and ${m(f.highM)}.',
+        'Menjelang ${forecastTime(c, f)}, mungkin antara ${m(f.lowM)} dan ${m(f.highM)}.',
+        '到 ${forecastTime(c, f)}，可能介于 ${m(f.lowM)} 至 ${m(f.highM)}。'),
+    if (hitRateText(c, f.rangeCoverage) case final r?) '$r.',
   ];
   if (f.factors.isNotEmpty) {
     parts.add(c.tr('Main reasons:', 'Sebab utama:', '主要原因：'));
@@ -139,7 +150,7 @@ String forecastSpeech(BuildContext c, StationStatus s, StationForecast f) {
   return parts.join(' ');
 }
 
-/// The window a weather-forecast input is about (0 = the next 3 hours).
+/// 0 means the next 3 hours.
 String forecastWindow(BuildContext c, int day) => switch (day) {
       0 => c.tr('the next 3 hours', '3 jam akan datang', '未来3小时'),
       1 => c.tr('the next 24 hours', '24 jam akan datang', '未来24小时'),
@@ -155,7 +166,6 @@ int _forecastDay(String feature) {
   return 3;
 }
 
-/// Open-Meteo and MET Malaysia inputs of the model, in the app's language; null for other inputs.
 String? weatherInputText(BuildContext c, String feature, double? v) {
   if (!ForecastService.isWeatherForecastInput(feature)) return null;
   if (v == null) return c.tr('No weather forecast logged', 'Tiada ramalan cuaca direkodkan', '没有记录天气预报');
@@ -192,7 +202,6 @@ String? weatherInputText(BuildContext c, String feature, double? v) {
   };
 }
 
-/// Rain-history inputs (observed at the station), in the app's language; null for other inputs.
 String? rainHistoryText(BuildContext c, String feature, double? v) {
   if (v == null) return null;
   final n = v.round();
@@ -209,11 +218,21 @@ String? rainHistoryText(BuildContext c, String feature, double? v) {
         '过去7天降雨造成的土壤湿度：$n 毫米（越早的雨权重越小）'),
     'fc_rain_day1_x_fill' => c.tr('Forecast rain for the next 24 hours, weighted by how close the river is to Alert',
         'Ramalan hujan 24 jam akan datang, ditimbang mengikut betapa dekat sungai dengan tahap Waspada'),
+    'rain_response' => c.tr('After heavy rain, this river usually rises ${(v * 100).round()}% of the way to Danger in 3 hours',
+        'Selepas hujan lebat, sungai ini biasanya naik ${(v * 100).round()}% ke arah tahap Bahaya dalam 3 jam',
+        '大雨后，这条河通常在3小时内上涨到危险水位的 ${(v * 100).round()}%'),
+    'flashiness' => c.tr('This river usually moves ${(v * 100).round()}% of the way to Danger in an hour',
+        'Sungai ini biasanya bergerak ${(v * 100).round()}% ke arah tahap Bahaya dalam sejam',
+        '这条河每小时通常变化危险水位差距的 ${(v * 100).round()}%'),
+    'near_rain_mean_3h' => c.tr('Rain gauges within 15 km averaged $n mm in the last 3 hours',
+        'Tolok hujan dalam lingkungan 15 km purata $n mm dalam 3 jam lalu', '15公里内的雨量站过去3小时平均降雨 $n 毫米'),
+    'near_rain_max_1h' => c.tr('The wettest gauge within 15 km had $n mm in the last hour',
+        'Tolok paling basah dalam lingkungan 15 km mencatat $n mm dalam sejam lalu', '15公里内雨量最大的测站过去1小时降雨 $n 毫米'),
+    'near_rain_max_3h' => c.tr('The wettest gauge within 15 km had $n mm in the last 3 hours',
+        'Tolok paling basah dalam lingkungan 15 km mencatat $n mm dalam 3 jam lalu', '15公里内雨量最大的测站过去3小时降雨 $n 毫米'),
     _ => null,
   };
 }
-
-// ---------- Flood chance (river reaching JPS Warning within 24 hours) ----------
 
 String chanceBandName(BuildContext c, ChanceBand b) => switch (b) {
       ChanceBand.low => c.tr('Low', 'Rendah', '低'),
@@ -224,12 +243,11 @@ String chanceBandName(BuildContext c, ChanceBand b) => switch (b) {
 
 String _pct(double p) => p > 0 && p < 0.01 ? '<1%' : '${(p * 100).round()}%';
 
-/// "High chance of flood in the next 24 hours: 35%", or that the river is already there.
 String floodHeadline(BuildContext c, FloodExplanation e) {
   final fc = e.chance;
   final h = fc.horizonHours;
   if (fc.already) {
-    // name the highest level reached (Danger, if the river is past Warning too)
+    // Name the highest level reached
     final top = fc.levels[RiskLevel.danger]?.already == true ? RiskLevel.danger : fc.headlineLevel;
     final lv = c.levelName(top);
     return c.tr('River is at $lv level now: flooding is possible', 'Sungai kini di tahap $lv: banjir mungkin berlaku',
@@ -244,20 +262,20 @@ String floodHeadline(BuildContext c, FloodExplanation e) {
       '未来 $h 小时内水灾概率$b：$p');
 }
 
-/// What "flood" means in the headline: "(river reaching JPS Warning level)".
 String floodMeaning(BuildContext c, FloodChance fc) {
   final lv = c.levelName(fc.headlineLevel);
   return c.tr('Flood here means the river reaching the JPS $lv level',
       'Banjir di sini bermaksud sungai mencapai tahap $lv JPS', '此处的水灾指河流达到 JPS “$lv”级别');
 }
 
-/// "Alert 62% · Danger 8%": the other levels, smaller.
+/// The 3-hour Warning % is hidden because it missed every real flash flood tested (warnscore.py).
 String otherLevelsLine(BuildContext c, FloodChance fc) {
   final parts = <String>[];
   for (final lv in const [RiskLevel.alert, RiskLevel.warning, RiskLevel.danger]) {
     if (lv == fc.headlineLevel) continue;
     final l = fc.levels[lv];
     if (l == null) continue;
+    if (lv == RiskLevel.warning && fc.horizonHours <= 3 && !l.already) continue;
     final name = c.levelName(lv);
     if (l.already) {
       parts.add(c.tr('$name: reached', '$name: sudah dicapai', '$name：已达到'));
@@ -277,7 +295,6 @@ String _intensity(BuildContext c, RainIntensity? i) => switch (i) {
       _ => '',
     };
 
-/// One plain reason for or against a flood, e.g. "Heavy rain without a break for 7 hours (48 mm in the last 24 hours)".
 String floodReasonText(BuildContext c, FloodReason r) {
   final s = r.supports;
   switch (r.kind) {
@@ -300,8 +317,9 @@ String floodReasonText(BuildContext c, FloodReason r) {
       return s
           ? c.tr('Ground already wet: ${_mm(r.mm)} of rain in the last 3 days',
               'Tanah sudah basah: ${_mm(r.mm)} hujan dalam 3 hari lalu', '土壤已湿：过去3天降雨 ${_mm(r.mm)}')
-          : c.tr('Ground fairly dry: ${_mm(r.mm)} of rain in the last 3 days',
-              'Tanah agak kering: ${_mm(r.mm)} hujan dalam 3 hari lalu', '土壤较干：过去3天降雨 ${_mm(r.mm)}');
+          // The model can read a wet spell as lowering the chance, so do not call the ground dry
+          : c.tr('Rain in the last 3 days: ${_mm(r.mm)} (lowers the chance here)',
+              'Hujan dalam 3 hari lalu: ${_mm(r.mm)} (merendahkan peluang di sini)', '过去3天降雨：${_mm(r.mm)}（在此处降低概率）');
     case FloodReasonKind.riverHeight:
       final lv = c.levelName(r.level ?? RiskLevel.warning);
       final p = ((r.fraction ?? 0).clamp(0, 1) * 100).round();
@@ -312,14 +330,13 @@ String floodReasonText(BuildContext c, FloodReason r) {
       final m = r.metres ?? 0;
       final d = m.abs().toStringAsFixed(2);
       if (m.abs() < 0.005) return c.tr('River level steady', 'Paras sungai stabil', '河流水位平稳');
-      // Near the coast a fall now often comes before a rise (the tide turns), and the
-      // model learnt that from each station's past: say so instead of a contradiction.
-      if (s && m < 0) {
+      // At tidal rivers a fall often comes before a rise as the tide turns
+      if (r.tidal && s && m < 0) {
         return c.tr('River fell $d m in 3 hours; here that is usually followed by a rise (tide)',
             'Sungai turun $d m dalam 3 jam; di sini biasanya diikuti kenaikan (pasang surut)',
             '河流3小时内下降 $d 米；此处之后通常会回升（潮汐）');
       }
-      if (!s && m > 0) {
+      if (r.tidal && !s && m > 0) {
         return c.tr('River rose $d m in 3 hours; here that is usually followed by a fall (tide)',
             'Sungai naik $d m dalam 3 jam; di sini biasanya diikuti penurunan (pasang surut)',
             '河流3小时内上升 $d 米；此处之后通常会回落（潮汐）');
@@ -339,6 +356,30 @@ String floodReasonText(BuildContext c, FloodReason r) {
             : c.tr('${_mm(r.mm)} of rain upstream in 6 hours', '${_mm(r.mm)} hujan di hulu dalam 6 jam', '上游6小时降雨 ${_mm(r.mm)}');
       }
       return c.tr('Upstream river steady or falling', 'Sungai di hulu stabil atau turun', '上游河流平稳或下降');
+    case FloodReasonKind.nearbyRain:
+      if (!s) {
+        return c.tr('Little rain at gauges within 15 km', 'Sedikit hujan di tolok dalam lingkungan 15 km', '15公里内的雨量站雨量少');
+      }
+      return r.mm != null && r.mm! >= 0.5
+          ? c.tr('Heavy rain nearby: the wettest gauge within 15 km had ${_mm(r.mm)} in the last hour',
+              'Hujan lebat berdekatan: tolok paling basah dalam lingkungan 15 km mencatat ${_mm(r.mm)} dalam sejam lalu',
+              '附近有大雨：15公里内雨量最大的测站过去1小时降雨 ${_mm(r.mm)}')
+          : c.tr('Rain nearby: the wettest gauge within 15 km had ${_mm(r.next3hMm)} in the last 3 hours',
+              'Hujan berdekatan: tolok paling basah dalam lingkungan 15 km mencatat ${_mm(r.next3hMm)} dalam 3 jam lalu',
+              '附近有雨：15公里内雨量最大的测站过去3小时降雨 ${_mm(r.next3hMm)}');
+    case FloodReasonKind.riverResponse:
+      final p = ((r.fraction ?? 0).clamp(0, 1) * 100).round();
+      final h = r.hours ?? 3;
+      if (!s) {
+        return c.tr('This river usually rises slowly', 'Sungai ini biasanya naik perlahan', '这条河通常上涨缓慢');
+      }
+      return h == 1
+          ? c.tr('This river rises fast: it often moves $p% of the way to Danger in an hour',
+              'Sungai ini naik cepat: ia sering bergerak $p% ke arah tahap Bahaya dalam sejam',
+              '这条河上涨快：每小时常变化危险水位差距的 $p%')
+          : c.tr('This river rises fast after heavy rain: usually $p% of the way to Danger in 3 hours',
+              'Sungai ini naik cepat selepas hujan lebat: biasanya $p% ke arah tahap Bahaya dalam 3 jam',
+              '大雨后这条河上涨快：通常3小时内上涨到危险水位的 $p%');
     case FloodReasonKind.metWarning:
       final w = MetWarningLevel.fromNumber((r.metLevel ?? 1).toDouble());
       return c.tr('MET Malaysia rain warning in force (${w.labelEn})', 'Amaran hujan MET Malaysia berkuat kuasa (${w.labelBm})',

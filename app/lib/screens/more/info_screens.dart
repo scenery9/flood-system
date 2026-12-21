@@ -5,8 +5,8 @@ import '../../app/app_controller.dart';
 import '../../app/platform.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/result_dialog.dart';
 
-/// "Notify me from": lowest level that should send a notification.
 class NotifyLevelScreen extends StatelessWidget {
   const NotifyLevelScreen({super.key});
 
@@ -71,7 +71,6 @@ class NotifyLevelScreen extends StatelessWidget {
   }
 }
 
-/// What the user should know about phone notifications right now.
 class _PushStatusNote extends StatelessWidget {
   const _PushStatusNote(this.status);
   final PushStatus status;
@@ -101,7 +100,6 @@ class _PushStatusNote extends StatelessWidget {
       });
 }
 
-/// Plain explanation of the AI model.
 class HowAiWorksScreen extends StatelessWidget {
   const HowAiWorksScreen({super.key});
 
@@ -153,13 +151,13 @@ class HowAiWorksScreen extends StatelessWidget {
   }
 }
 
-/// Where each number in the app comes from.
 class DataSourcesScreen extends StatelessWidget {
   const DataSourcesScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     Widget row(String title, String body, {bool last = false}) => Container(
+          width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: context.colors.divider))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -175,6 +173,10 @@ class DataSourcesScreen extends StatelessWidget {
         GroupCard(children: [
           row(context.tr('River levels and rainfall', 'Paras sungai dan hujan'),
               context.tr('JPS (Department of Irrigation and Drainage) station readings.', 'Bacaan stesen JPS (Jabatan Pengairan dan Saliran).')),
+          row(context.tr('Area options', 'Pilihan kawasan', '地区选项'),
+              context.tr('The areas you can pick are the ones with a JPS river level gauge or rain gauge, since the app only has readings there.',
+                  'Kawasan yang boleh dipilih ialah kawasan yang mempunyai tolok paras sungai atau tolok hujan JPS, kerana aplikasi hanya ada bacaan di sana.',
+                  '可选择的地区是设有 JPS 河流水位站或雨量站的地区，因为应用只有这些地点的读数。')),
           row(context.tr('AI forecast', 'Ramalan AI'),
               context.tr('This project\'s model, trained on logged JPS readings.', 'Model projek ini, dilatih dengan bacaan JPS yang direkod.')),
           row(context.tr('Rain forecast', 'Ramalan hujan', '降雨预报'),
@@ -196,7 +198,6 @@ class DataSourcesScreen extends StatelessWidget {
   }
 }
 
-/// Emergency numbers with call buttons, and the family contact used by SOS.
 class EmergencyNumbersScreen extends StatefulWidget {
   const EmergencyNumbersScreen({super.key});
 
@@ -206,6 +207,21 @@ class EmergencyNumbersScreen extends StatefulWidget {
 
 class _EmergencyNumbersScreenState extends State<EmergencyNumbersScreen> {
   final _contact = TextEditingController();
+  String? _contactError;
+
+  /// Saves [v], then the centre pop-up offers to put the old number back
+  Future<void> _saveContact(String v) async {
+    final app = AppScope.read(context);
+    final before = app.emergencyContact;
+    await saveAndShow(context,
+        action: () => app.setEmergencyContact(v),
+        done: v.isEmpty ? context.tr('Contact removed.', 'Kenalan dibuang.', '已移除联系人。') : context.tr('Contact saved.', 'Kenalan disimpan.', '已保存联系人。'),
+        detail: v.isEmpty ? null : context.tr('SOS will text $v.', 'SOS akan menghantar mesej ke $v.', 'SOS会发短信到$v。'),
+        undo: () async {
+          await app.setEmergencyContact(before);
+          if (mounted) _contact.text = before ?? '';
+        });
+  }
   bool _loaded = false;
 
   @override
@@ -267,11 +283,13 @@ class _EmergencyNumbersScreenState extends State<EmergencyNumbersScreen> {
               TextField(
                 key: const ValueKey('contact-field'),
                 controller: _contact,
+                inputFormatters: phoneText,
                 keyboardType: TextInputType.phone,
                 style: context.text.bodyLarge,
                 decoration: InputDecoration(
                   labelText: context.tr('Phone number', 'Nombor telefon'),
                   hintText: '012-345 6789',
+                  errorText: _contactError,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
                 ),
               ),
@@ -280,13 +298,11 @@ class _EmergencyNumbersScreenState extends State<EmergencyNumbersScreen> {
                 OutlinedButton.icon(
                   key: const ValueKey('contact-pick'),
                   onPressed: () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    final saved = context.tr('Contact saved', 'Kenalan disimpan');
                     final n = await app.deps.contacts!.pickPhone();
                     if (n == null || !mounted) return;
                     _contact.text = n;
-                    await app.setEmergencyContact(n);
-                    messenger.showSnackBar(SnackBar(content: Text(saved)));
+                    setState(() => _contactError = null);
+                    await _saveContact(n);
                   },
                   icon: const Icon(Icons.contacts_outlined),
                   label: Text(context.tr('Choose from contacts', 'Pilih daripada kenalan', '从通讯录选择')),
@@ -296,16 +312,11 @@ class _EmergencyNumbersScreenState extends State<EmergencyNumbersScreen> {
               FilledButton(
                 key: const ValueKey('contact-save'),
                 onPressed: () async {
-                  final messenger = ScaffoldMessenger.of(context);
                   final v = _contact.text.trim();
                   final ok = v.isEmpty || RegExp(r'^\+?[0-9 \-]{7,15}$').hasMatch(v);
-                  if (!ok) {
-                    messenger.showSnackBar(SnackBar(content: Text(context.tr('Enter a phone number with 7 to 15 digits.', 'Masukkan nombor telefon 7 hingga 15 digit.'))));
-                    return;
-                  }
-                  final msg = v.isEmpty ? context.tr('Contact removed', 'Kenalan dibuang') : context.tr('Contact saved', 'Kenalan disimpan');
-                  await app.setEmergencyContact(v);
-                  messenger.showSnackBar(SnackBar(content: Text(msg)));
+                  // A wrong number is shown under the box, where the user is looking
+                  setState(() => _contactError = ok ? null : context.tr('Enter a phone number with 7 to 15 digits.', 'Masukkan nombor telefon 7 hingga 15 digit.'));
+                  if (ok) await _saveContact(v);
                 },
                 child: Text(context.tr('Save contact', 'Simpan kenalan')),
               ),
@@ -318,7 +329,6 @@ class _EmergencyNumbersScreenState extends State<EmergencyNumbersScreen> {
   }
 }
 
-/// Version, purpose and limits of the app.
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 

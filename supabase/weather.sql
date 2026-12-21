@@ -1,33 +1,21 @@
--- =====================================================================
--- Weather forecast for each river station, 3 days ahead, from two sources,
--- logged every 6 hours by logger/jps_logger/weather.py (GitHub Actions):
---   Open-Meteo     rain in mm and chance of rain (share of 8 weather models), per hour
---   MET Malaysia   official forecast text per district and day, and warnings
---                  (api.data.gov.my/weather)
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it once, after readings.sql.
---
--- Same rules as readings.sql: everyone may READ (public forecasts); only the
--- logger (service_role) writes. Kept 30 days here, older days in data/forecast/.
--- Size: about 41,000 Open-Meteo rows a day (143 stations x 72 h x 4 runs).
--- =====================================================================
+-- 3-day rain forecast per river station (Open-Meteo and MET Malaysia). Run after readings.sql.
 
 create table public.weather_forecast (
   station_code text not null,
-  issued_at    timestamptz not null,           -- when the forecast was read (whole hour, UTC)
-  valid_at     timestamptz not null,           -- the hour it is for (rain in the hour ending then)
+  issued_at    timestamptz not null,
+  valid_at     timestamptz not null,           -- rain in the hour ending at this time
   precip_mm    double precision check (precip_mm >= 0 and precip_mm < 1000),
   prob_pct     double precision check (prob_pct between 0 and 100),  -- share of models with >= 0.1 mm
   n_models     smallint,
-  om_prob_pct  double precision check (om_prob_pct between 0 and 100), -- Open-Meteo's own probability
+  om_prob_pct  double precision check (om_prob_pct between 0 and 100),
   primary key (station_code, issued_at, valid_at)
 );
 
 create table public.met_forecast (
   station_code text not null,
   issued_at    timestamptz not null,
-  valid_date   date not null,                  -- Malaysia date
-  location_id  text,                           -- MET location, e.g. Ds057 (Petaling)
+  valid_date   date not null,
+  location_id  text,
   morning      text,
   afternoon    text,
   night        text,
@@ -48,8 +36,7 @@ create table public.met_warning (
   primary key (station_code, issued_at, kind)
 );
 
--- One row per station: the latest combined outlook (logger/jps_logger/outlook.py).
--- The app reads this; "day1" = the next 24 hours, "day2" = 24-48 h, "day3" = 48-72 h.
+-- Latest outlook per station. day1 is the next 24 h, day2 is 24-48 h, day3 is 48-72 h.
 create table public.weather_outlook (
   station_code      text primary key,
   updated_at        timestamptz not null,

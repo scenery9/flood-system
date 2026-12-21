@@ -2,10 +2,7 @@ import 'package:flood_core/flood_core.dart';
 import 'package:test/test.dart';
 import 'helpers.dart';
 
-/// Round 5: staff work only inside their own area.
-/// Coordinator = one district; Field Officer = one resource point (and the
-/// centres it supplies); Super Admin = everywhere. Mirrors
-/// supabase/staff_districts.sql.
+/// Mirrors supabase/staff_districts.sql.
 void main() {
   late World w;
   late ResourcePoint mine; // res-1, KLANG: the test officer's point
@@ -110,61 +107,6 @@ void main() {
       final m = await w.map.operationsMap(coordinator);
       final names = [for (final x in m.markers) if (x.kind != MarkerKind.station) x.title]..sort();
       expect(names, ['Dewan Klang', 'Klang Depot']);
-    });
-  });
-
-  group('TP65 Damage reports by area', () {
-    test('district comes from the locator; staff see their district only', () async {
-      final k = await w.report(by: 'a');
-      w.reportDistrict = kOtherDistrict;
-      final s = await w.report(by: 'b');
-      w.reportDistrict = null;
-      final none = await w.report(by: 'c');
-      expect([k.district, s.district, none.district], [kDistrict, kOtherDistrict, null]);
-      expect([for (final r in await w.reports.list(officer)) r.id], [k.id]);
-      expect([for (final r in await w.reports.list(coordinator)) r.id], [k.id]);
-      expect(await w.reports.list(admin), hasLength(3));
-      expect((await w.reports.counts(coordinator))[ReportStatus.pending], 1);
-    });
-    test('field officers cannot review; coordinators only in their district', () async {
-      final k = await w.report(by: 'a');
-      w.reportDistrict = kOtherDistrict;
-      final s = await w.report(by: 'b');
-      await expectLater(w.reports.verify(officer, k.id), throwsA(isA<PermissionDeniedException>()));
-      await expectLater(w.reports.verify(coordinator, s.id), throwsA(isA<PermissionDeniedException>()));
-      await expectLater(w.reports.markDuplicate(coordinator, k.id, ofId: s.id),
-          throwsA(isA<PermissionDeniedException>()));
-      expect((await w.reports.verify(coordinator, k.id)).status, ReportStatus.verified);
-      expect((await w.reports.verify(admin, s.id)).status, ReportStatus.verified);
-    });
-    test('the district survives a review', () async {
-      final k = await w.report(by: 'a');
-      expect((await w.reports.verify(coordinator, k.id)).district, kDistrict);
-    });
-    test('a failing locator does not block the report', () async {
-      final reports = DamageReportService(
-          reports: MemoryTable<DamageReport>(), newId: sequentialIds('r'), clock: fixedClock,
-          locateDistrict: (_) async => throw StateError('offline'));
-      final r = await reports.submit(reporterId: 'a', location: GeoPoint(3, 101.4), incidentDate: kNow,
-          type: DamageType.house, severity: DamageSeverity.minor);
-      expect(r.district, isNull);
-    });
-  });
-
-  group('TP66 District from the nearest station', () {
-    final repo = FakeRepository([
-      st('K', district: 'Klang', state: 'Selangor', loc: GeoPoint(3.04, 101.45)),
-      st('S', district: 'SEPANG', state: 'Selangor', loc: GeoPoint(2.69, 101.75)),
-      st('J', district: 'Segamat', state: 'Johor', loc: GeoPoint(3.05, 101.46)), // not Selangor: ignored
-      st('N', district: 'KLANG', state: 'Selangor'), // no position: ignored
-    ], []);
-    final locate = nearestStationDistrict(repo);
-    test('nearest Selangor station within 25 km', () async {
-      expect(await locate(GeoPoint(3.05, 101.46)), 'KLANG');
-      expect(await locate(GeoPoint(2.70, 101.74)), 'SEPANG');
-    });
-    test('nothing within 25 km gives no district', () async {
-      expect(await locate(GeoPoint(4.5, 101.0)), isNull);
     });
   });
 

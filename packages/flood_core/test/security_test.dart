@@ -4,9 +4,7 @@ import 'dart:io';
 import 'package:flood_core/flood_core.dart';
 import 'package:test/test.dart';
 
-// Fixtures in test/fixtures/signed were made by Node's own crypto (an
-// independent Ed25519 implementation) from a fixed TEST key; the Python
-// signer's tests check it makes the very same signature (ml/tests/test_sign.py).
+// Fixtures were signed by Node's Ed25519 with a TEST key. ml/tests/test_sign.py checks Python makes the same.
 
 class _Fixed implements ForecastSource {
   _Fixed(this.body, {this.fail = false});

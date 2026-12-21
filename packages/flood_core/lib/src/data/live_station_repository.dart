@@ -4,12 +4,7 @@ import '../util/geo.dart';
 import 'station_repository.dart';
 import 'supabase_api.dart';
 
-/// Real JPS Selangor and Melaka stations and their latest readings, as logged every
-/// 15 minutes by logger/ into Supabase (view public.jps_latest in
-/// supabase/alerts.sql). Station ids are the JPS station codes.
-///
-/// One download serves both [getStations] and [getLatestReadings]; it is
-/// reused for [maxAge] so a screen refresh does not download twice.
+/// Latest JPS readings from jps_latest_snapshot, else jps_latest. One download serves stations and readings for [maxAge].
 class LiveStationRepository implements StationRepository {
   LiveStationRepository(this.api, {DateTime Function()? clock, this.maxAge = const Duration(seconds: 60)})
       : _clock = clock ?? DateTime.now;
@@ -26,7 +21,6 @@ class LiveStationRepository implements StationRepository {
   @override
   Future<Map<String, StationReading>> getLatestReadings() async => (await _load()).readings;
 
-  /// Downloads again on the next call.
   void clearCache() => _cache = null;
 
   Future<({DateTime at, List<Station> stations, Map<String, StationReading> readings})> _load() async {
@@ -37,8 +31,22 @@ class LiveStationRepository implements StationRepository {
   }
 
   Future<void> _download() async {
-    // '*' so the app keeps working before and after supabase/places.sql adds "state".
-    final rows = await api.select('jps_latest', {'select': '*', 'order': 'name'});
+    // '*' works before and after places.sql adds "state"
+    const q = {'select': '*', 'order': 'name'};
+    List<Map<String, dynamic>> rows;
+    try {
+      // Saved copy from latest_snapshot.sql, always fast
+      rows = await api.select('jps_latest_snapshot', q);
+    } on SupabaseException catch (e) {
+      if (e.status != 404) rethrow;
+      try {
+        rows = await api.select('jps_latest', q);
+      } on SupabaseException catch (e) {
+        // A cold database can pass the 3-second limit once, then answers fast
+        if (e.status != 500) rethrow;
+        rows = await api.select('jps_latest', q);
+      }
+    }
     final stations = <Station>[];
     final readings = <String, StationReading>{};
     for (final r in rows) {
@@ -51,7 +59,6 @@ class LiveStationRepository implements StationRepository {
     _cache = (at: _clock(), stations: stations, readings: readings);
   }
 
-  /// Null for a row without a station code.
   static Station? stationFromRow(Map<String, dynamic> r) {
     final code = '${r['station_code'] ?? ''}'.trim();
     if (code.isEmpty) return null;
@@ -68,11 +75,7 @@ class LiveStationRepository implements StationRepository {
     );
   }
 
-  /// The latest reading, or null when the station has none. The time is the
-  /// river reading's time when there is one (it decides the risk level),
-  /// otherwise the rainfall time. A problem the logger saw after the last good
-  /// river reading (wl_problem, supabase/reading_problems.sql) comes with it, so
-  /// the app can say why there is no new level; an older problem is ignored.
+  /// A problem seen after the last good river reading comes with it, an older one is ignored
   static StationReading? readingFromRow(Map<String, dynamic> r) {
     final code = '${r['station_code'] ?? ''}'.trim();
     final levelAt = DateTime.tryParse('${r['level_at'] ?? ''}');
@@ -83,24 +86,30 @@ class LiveStationRepository implements StationRepository {
     var problem = ReadingProblem.parse(r['wl_problem']);
     final problemAt = DateTime.tryParse('${r['wl_problem_at'] ?? ''}')?.toUtc();
     if (problem != null && (problemAt == null || (hasLevel && !problemAt.isAfter(levelAt.toUtc())))) {
-      problem = null; // fixed since: a good reading came after it
+      problem = null; // a good reading came after it
     }
     if (code.isEmpty || (!hasLevel && !hasRain && problem == null)) return null;
     return StationReading.fromRaw(
       stationId: code,
-      // No reading at all yet, only a problem: its time says how fresh that news is.
       time: (hasLevel ? levelAt : (hasRain ? rainAt : problemAt))!.toUtc(),
       riverLevel: hasLevel ? level : null,
       rainfall: hasRain ? rain : null,
       rainfallTime: hasRain ? rainAt.toUtc() : null,
       problem: problem,
       problemAt: problem == null ? null : problemAt,
+      levelSpell: _spell(r['level_since'], r['level_since_at_least']),
+      rainSpell: _spell(r['rain_since'], r['rain_since_at_least'], mm: _num(r['rain_spell_mm'])),
+      lastRainAt: DateTime.tryParse('${r['last_rain_at'] ?? ''}')?.toUtc(),
     );
   }
 
-  /// JPS sometimes lists warning levels that do not rise (or leaves some
-  /// out). Such a station is treated as having no thresholds rather than
-  /// guessing a level.
+  /// Null before durations.sql is run, so older databases still load
+  static Spell? _spell(Object? since, Object? atLeast, {double? mm}) {
+    final t = DateTime.tryParse('${since ?? ''}')?.toUtc();
+    return t == null ? null : Spell(since: t, atLeast: atLeast == true, mm: mm);
+  }
+
+  /// Levels that do not rise mean no thresholds, rather than a guess
   static Thresholds? _thresholds(Map<String, dynamic> r) {
     final n = _num(r['wl_normal']), a = _num(r['wl_alert']), w = _num(r['wl_warning']), d = _num(r['wl_danger']);
     if (n == null || a == null || w == null || d == null) return null;
@@ -108,7 +117,7 @@ class LiveStationRepository implements StationRepository {
     return Thresholds(normal: n, alert: a, warning: w, danger: d);
   }
 
-  /// "Selangor" or "Melaka" (rows logged before Melaka was added have no state).
+  /// Rows logged before Melaka was added have no state
   static String _state(Object? v) {
     final s = '${v ?? ''}'.trim();
     return s.isEmpty ? 'Selangor' : s;

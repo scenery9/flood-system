@@ -2,8 +2,6 @@ import '../errors.dart';
 import '../models/app_settings.dart';
 import '../models/risk_level.dart';
 
-/// Saves settings as simple text pairs. The Flutter app will provide a
-/// version that writes to the phone.
 abstract class SettingsStore {
   Future<Map<String, String>> load();
   Future<void> save(Map<String, String> values);

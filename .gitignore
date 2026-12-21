@@ -11,11 +11,15 @@ ml/output/
 readings*.csv
 # Private notes (kept local only)
 docs/progress-report-1.md
+docs/progress-report-2.md
 docs/daily-updates.md
+docs/dev-roadmap.md
+docs/development-log.md
+docs/rain-forecast-evidence.md
 docs/references.md
 docs/literature.md
 docs/report
 # Local JKR logger output
 logger/jkr_local.log
-# Personal Claude Code notes
+logger/.env
 CLAUDE.md

@@ -60,6 +60,11 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^2.0.0
 
+  # Opens the app when a family invite link is tapped (Android App Links).
+  app_links: ^7.2.2
+  # The family invite as a QR code, to scan with the phone camera.
+  qr_flutter: ^4.1.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

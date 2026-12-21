@@ -2,8 +2,7 @@ import 'package:flood_core/flood_core.dart';
 import 'package:test/test.dart';
 import 'helpers.dart';
 
-/// Whole-flow tests on the sample data: they check that one function
-/// does not break another.
+/// Whole-flow tests, so one function does not break another.
 void main() {
   late SampleStationRepository repo;
   late MonitoringService monitoring;

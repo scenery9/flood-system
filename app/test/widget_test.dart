@@ -1,5 +1,4 @@
-// TP43 Household lock screens (runs without a real phone).
-// Reached the way users reach it: More > Household and transport.
+// TP43 Household lock screens, reached via More > Household and transport.
 import 'package:flood_core/flood_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

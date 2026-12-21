@@ -5,37 +5,23 @@ import '../models/alert_rule.dart';
 import '../models/risk_level.dart';
 import '../models/station_status.dart';
 
-/// When a rule notifies. The same rules run on the server for push alerts
-/// (supabase/alerts.sql, public.alerts_tick); keep the two in step.
-///
-/// - Notify when a rule first becomes true.
-/// - Notify again whenever the river moves up a level (Alert -> Warning -> Danger).
-/// - At Danger, repeat every [dangerRepeat] while it stays there.
-/// - Once the rule is no longer true, wait [resetAfter] before it can start
-///   again from the beginning, so a river hovering at a line does not cause a
-///   string of alerts. A height alert also has a [heightBuffer]: after it has
-///   fired, the river must drop that far below the height to count as gone.
-/// - Old (stale) or missing readings change nothing.
+/// Same rules as supabase/alerts.sql, keep both in step. Notify once, again on each level up, every [dangerRepeat] at Danger.
 class AlertRules {
   static const dangerRepeat = Duration(minutes: 45);
   static const resetAfter = Duration(minutes: 60);
   static const heightBuffer = 0.10;
 }
 
-/// The result of checking one rule against one reading.
 class AlertDecision {
   const AlertDecision(this.state, this.reason);
 
-  /// State to remember after this check.
   final AlertState state;
 
-  /// Non-null when a notification is due now.
+  /// Non-null when a notification is due now
   final AlertReason? reason;
 }
 
-/// Checks one rule. [level] is the station's risk level now (null when the
-/// station has no thresholds) and [riverM] its river level. Call only with a
-/// fresh reading. [minLevel] is the lowest level a risk rule fires at.
+/// Call only with a fresh reading. [level] is null when the station has no thresholds.
 AlertDecision decideAlert({
   required AlertRule rule,
   required RiskLevel? level,
@@ -70,14 +56,12 @@ AlertDecision decideAlert({
     reason = AlertReason.dangerRepeat;
   }
   if (reason == null) {
-    // Still true: forget any "gone since" time, keep what was sent.
+    // Still true, so forget any "gone since" time
     return AlertDecision(AlertState(lastLevel: state.lastLevel, lastNotifiedAt: state.lastNotifiedAt), null);
   }
   return AlertDecision(AlertState(lastLevel: current, lastNotifiedAt: now), reason);
 }
 
-/// "My Alerts": per-station rules, and deciding when a notification is due
-/// (see [AlertRules]).
 class AlertService {
   AlertService({
     required this.rules,
@@ -88,7 +72,6 @@ class AlertService {
   }) : _clock = clock ?? DateTime.now;
   final Table<AlertRule> rules;
 
-  /// Remembers, per rule id, what has been sent.
   final Table<AlertState> firedState;
   final StationRepository repository;
   final IdGenerator newId;
@@ -98,20 +81,18 @@ class AlertService {
 
   Future<List<AlertRule>> list() => rules.all();
 
-  /// Alert me when [stationId] reaches [minLevel] (Alert or higher).
   Future<AlertRule> setRiskRule(String stationId, RiskLevel minLevel) async {
     if (minLevel == RiskLevel.normal) throw ValidationException('Choose Alert, Warning or Danger');
     return _set(AlertRule(id: '', stationId: stationId, type: AlertType.riskLevel, minLevel: minLevel));
   }
 
-  /// Alert me when the river at [stationId] reaches [levelM] metres.
   Future<AlertRule> setWaterLevelRule(String stationId, double levelM) async {
     if (levelM.isNaN || levelM.isInfinite) throw ValidationException('Water level is not a valid number');
     if (levelM <= -100 || levelM >= 1000) throw ValidationException('Water level is out of range');
     return _set(AlertRule(id: '', stationId: stationId, type: AlertType.waterLevel, waterLevelM: levelM));
   }
 
-  /// One rule per station and type: setting it again replaces the old one.
+  /// One rule per station and type, setting it again replaces the old one
   Future<AlertRule> _set(AlertRule draft) async {
     final stations = await repository.getStations();
     if (!stations.any((s) => s.id == draft.stationId)) throw UnknownStationException(draft.stationId);
@@ -142,9 +123,7 @@ class AlertService {
     return updated;
   }
 
-  /// Call after each data refresh. Returns the notifications to show now.
-  /// [threshold] is the notification threshold from Settings; it applies to
-  /// risk-level rules. Old or missing data never notifies.
+  /// Call after each refresh. Old or missing data never notifies.
   Future<List<AlertEvent>> evaluate(List<StationStatus> statuses,
       {RiskLevel threshold = RiskLevel.alert}) async {
     final now = _clock();
@@ -153,7 +132,7 @@ class AlertService {
     for (final rule in await rules.all()) {
       if (!rule.enabled) continue;
       final s = byId[rule.stationId];
-      if (s == null || s.reading == null || s.isStale) continue; // keep previous state
+      if (s == null || s.reading == null || s.isStale) continue;
       final before = await firedState.byId(rule.id) ?? const AlertState();
       final min = rule.minLevel == null
           ? null

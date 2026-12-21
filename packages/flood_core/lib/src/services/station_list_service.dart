@@ -15,22 +15,20 @@ int compareByRisk(StationStatus a, StationStatus b) {
   return a.station.name.compareTo(b.station.name);
 }
 
-/// Search, filter and sort for the Live Rainfall and Live River Level lists.
-/// Pure functions: they never change the list passed in.
+/// Pure functions that never change the list passed in.
 class StationListService {
   const StationListService();
 
-  /// State names for the filter chips, A-Z.
   List<String> availableStates(List<StationStatus> all) =>
       ({for (final s in all) s.station.state}.toList()..sort());
 
   List<StationStatus> apply(
     List<StationStatus> all, {
     String query = '',
-    String? state, // null = all states
+    String? state, // null for all states
     SortBy sortBy = SortBy.highestRisk,
     ListMode mode = ListMode.riverLevel,
-    double? withinKm, // null = any distance; else only stations this close
+    double? withinKm, // null for any distance
   }) {
     final q = query.trim().toLowerCase();
     final result = all.where((s) {
@@ -49,7 +47,7 @@ class StationListService {
       result.sort((a, b) {
         final da = a.distanceKm, db = b.distanceKm;
         if (da == null && db == null) return byMode(a, b);
-        if (da == null) return 1; // unknown distance goes last
+        if (da == null) return 1;
         if (db == null) return -1;
         final c = da.compareTo(db);
         return c != 0 ? c : byMode(a, b);

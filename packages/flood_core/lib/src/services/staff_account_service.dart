@@ -5,8 +5,7 @@ import '../models/resources.dart';
 import '../models/staff.dart';
 import 'access_control.dart';
 
-/// Staff profiles and roles. Passwords and login are handled by Supabase Auth;
-/// after a successful login the app calls [sessionFor] with the Auth user id.
+/// Passwords and login are in Supabase Auth. Call [sessionFor] after login.
 class StaffAccountService {
   StaffAccountService({required this.accounts, required this.resourcePoints});
   final Table<StaffAccount> accounts;
@@ -15,10 +14,7 @@ class StaffAccountService {
   static final _usernamePattern = RegExp(r'^[a-z0-9._]{3,30}$');
   static final _phonePattern = RegExp(r'^\+?[0-9]{7,15}$');
 
-  /// Turns a logged-in Auth user into a staff session. Throws
-  /// [PermissionDeniedException] if the user is not staff or was deactivated.
-  /// For a Field Officer the district of their resource point is looked up
-  /// here, so the session knows which damage reports they may see.
+  /// Throws [PermissionDeniedException] for non-staff or deactivated users
   Future<StaffSession> sessionFor(String authUserId) async {
     final a = await accounts.byId(authUserId);
     if (a == null || !a.active) throw PermissionDeniedException('staff');
@@ -68,7 +64,6 @@ class StaffAccountService {
     return account;
   }
 
-  /// Sets the area a staff member works in (district and/or resource point).
   Future<StaffAccount> assign(StaffSession? session, String id,
       {String? district, String? resourcePointId}) async {
     AccessControl.require(session, Permission.manageStaff);
@@ -81,8 +76,7 @@ class StaffAccountService {
     return updated;
   }
 
-  /// Activates or deactivates an account. You cannot deactivate yourself
-  /// or the last active Super Admin.
+  /// Cannot deactivate yourself or the last active Super Admin
   Future<StaffAccount> setActive(StaffSession? session, String id, bool active) async {
     final me = AccessControl.require(session, Permission.manageStaff);
     final target = await _get(id);
@@ -95,7 +89,7 @@ class StaffAccountService {
     return updated;
   }
 
-  /// Changes a role. The last active Super Admin cannot be demoted.
+  /// The last active Super Admin cannot be demoted
   Future<StaffAccount> changeRole(StaffSession? session, String id, StaffRole role) async {
     AccessControl.require(session, Permission.manageStaff);
     final target = await _get(id);
@@ -106,8 +100,6 @@ class StaffAccountService {
     return updated;
   }
 
-  /// Coordinators need a district; Field Officers need a resource point.
-  /// Returns the district in its official spelling (or null).
   Future<String?> _checkArea(StaffRole role, String? district, String? resourcePointId) async {
     final d = normaliseDistrict(district);
     if (district != null && district.trim().isNotEmpty && d == null) {

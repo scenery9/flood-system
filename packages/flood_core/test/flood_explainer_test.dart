@@ -60,9 +60,39 @@ void main() {
     expect((r.kind, r.metLevel, r.mm, r.percent), (FloodReasonKind.metWarning, 2, 35.0, 88.0));
   });
 
+  test('rain nearby and a fast-rising river are reasons, and the rest is kept as "other"', () {
+    final e = FloodExplainer.explain(chance(0.4, [
+      f('near_rain_max_1h', 54, 0.9),
+      f('near_rain_max_3h', 70, 0.3),
+      f('rain_response', 0.6, 0.5),
+      f('flashiness', 0.1, 0.1),
+      f('fill_to_target', 0.5, 0.2),
+      f('api_7d', 30, 0.04),
+      f('fc_rain_day1_mm', 1, -0.3),
+      f('level_change_3h', 0.1, 0.03),
+    ]));
+    expect(e.supporting.map((r) => r.kind),
+        [FloodReasonKind.nearbyRain, FloodReasonKind.riverResponse, FloodReasonKind.riverHeight]);
+    expect(e.supporting[0].mm, 54.0);
+    expect(e.supporting[0].weight, closeTo(1.2, 1e-9));
+    expect((e.supporting[1].fraction, e.supporting[1].hours), (0.6, 3));
+    // api_7d (0.04) and the trend (0.03) are each too small to show, so they form "other"
+    expect(e.otherWeight, closeTo(0.07, 1e-9));
+  });
+
   test('already at the headline level: no band', () {
     final e = FloodExplainer.explain(chance(null, const [], already: true));
     expect(e.band, isNull);
     expect(e.supporting, isEmpty);
+  });
+
+  test('a river fall is called a tide sign only where the river follows the tide', () {
+    FloodReason trend(double? tide) => FloodExplainer.explain(chance(0.2, [f('level_change_3h', -0.3, 0.4)],
+            inputs: {if (tide != null) 'tide_strength': tide}))
+        .supporting
+        .single;
+    expect(trend(0.6).tidal, isTrue);
+    expect(trend(0.1).tidal, isFalse);
+    expect(trend(null).tidal, isFalse); // older forecast files
   });
 }

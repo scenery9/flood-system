@@ -1,6 +1,4 @@
-// Road routes for the app. The openrouteservice key stays here (secret ORS_API_KEY).
-// The caller must be signed in (the app's anonymous login); route_allow()
-// (supabase/routing.sql) counts each request and refuses over the limits.
+// Road routes. The openrouteservice key stays on the server, and route_allow() enforces the limits.
 import { type Env, type Fetch, json, publicKey, rpc, RpcError } from './supabase_rest.ts';
 
 export interface Deps {
@@ -14,11 +12,10 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 const PROFILES = new Set(['driving-car', 'foot-walking']);
-// openrouteservice step languages we offer; anything else gets English.
 const LANGUAGES = new Set(['en', 'zh']);
 const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions';
 
-/** Roughly Malaysia (Peninsular and Borneo). Stops the key being used for other countries. */
+/** Roughly Malaysia, so the key cannot be used for other countries. */
 export function inMalaysia(lat: number, lon: number): boolean {
   return lat >= 0.8 && lat <= 7.5 && lon >= 99.5 && lon <= 119.5;
 }
@@ -38,7 +35,6 @@ const point = (v: unknown): { lat: number; lon: number } | null => {
     : null;
 };
 
-/** Same shape as an openrouteservice error, so the app shows the message. */
 const orsError = (status: number, message: string) => json({ error: { message } }, status, CORS);
 
 export async function handleRoute(req: Request, deps: Deps): Promise<Response> {
@@ -69,7 +65,6 @@ export async function handleRoute(req: Request, deps: Deps): Promise<Response> {
   const orsKey = deps.env('ORS_API_KEY');
   if (!base || !orsKey) return orsError(500, 'Routing is not set up on the server');
 
-  // Checks the login (an invalid token is refused by the database API) and the limits.
   let allowed: unknown;
   try {
     allowed = await rpc(deps.fetch, base, {

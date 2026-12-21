@@ -1,4 +1,6 @@
 import 'package:flood_core/flood_core.dart';
+import 'package:flutter/rendering.dart' show RenderOffstage;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_controller.dart';
@@ -6,18 +8,15 @@ import '../../app/forecast_text.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/read_aloud_button.dart';
+import '../choose_location_screen.dart';
 import '../more/saved_areas_screen.dart';
 import '../prepare/checklist_steps_screen.dart';
-import '../report/report_screen.dart';
 import 'area_chance.dart';
 import 'feature_grid.dart';
 import 'forecast_why_screen.dart';
 import 'station_detail_screen.dart';
 
-/// Report flooding is locked for now: Home shows Preparation in its place. Turn back on with the feature.
-const bool kShowReportOnHome = false;
-
-/// The checklist card on Home, hidden for now (the Prepare tab still has it).
+/// Hidden for now, the Prepare tab still has it.
 const bool kShowChecklistOnHome = false;
 
 class HomeScreen extends StatelessWidget {
@@ -31,20 +30,30 @@ class HomeScreen extends StatelessWidget {
       onRefresh: app.refresh,
       child: ListView(
         primary: false,
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
         children: [
-          const ScreenTitle('FloodReady'),
-          const SizedBox(height: kGap),
-          if (app.loadError != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap),
-              child: AppCard(child: Text(app.loadError!, style: context.text.bodyLarge)),
-            ),
-          // Order (owner's choice, 29 Nov 2026): the river card, shortcuts, the two actions, then the AI forecast.
-          const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: AreaCarousel()),
-          // Danger + a long rain spell with more rain coming: leave now (Prepare shows the same card).
-          if (app.dangerRain != null)
-            Padding(padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap), child: DangerRainCard(app.dangerRain!)),
+          const ScreenTitle('FloodReady', small: true, trailing: LocationButton()),
+          const SizedBox(height: 4),
+          AppearSwitcher(
+            child: app.loadError == null
+                ? null
+                : Padding(
+                    key: const ValueKey('load-error'),
+                    padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap),
+                    child: AppCard(child: Text(app.loadError!, style: context.text.bodyLarge)),
+                  ),
+          ),
+          // Order chosen by the owner on 29 Nov 2026
+          // Pages carry their own side margin, so cards slide out to the screen edge
+          const AreaCarousel(),
+          AppearSwitcher(
+            child: app.dangerRain == null
+                ? null
+                : Padding(
+                    key: const ValueKey('danger-rain-slot'),
+                    padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap),
+                    child: DangerRainCard(app.dangerRain!)),
+          ),
           const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: FeatureGrid()),
           const SizedBox(height: kGap),
           Padding(
@@ -59,27 +68,19 @@ class HomeScreen extends StatelessWidget {
                   label: Text(context.tr('Go to relief centre', 'Pergi ke pusat pemindahan')),
                 ),
                 const SizedBox(height: kGap),
-                // SOS lives in the Danger checklist on Prepare (project scope), not on Home.
-                if (kShowReportOnHome)
-                  OutlinedButton.icon(
-                    key: const ValueKey('report-flooding'),
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReportScreen())),
-                    icon: const Icon(Icons.add_location_alt_outlined),
-                    label: Text(context.tr('Report flooding', 'Laporkan banjir', '报告水灾')),
-                  )
-                else
-                  OutlinedButton.icon(
-                    key: const ValueKey('go-prepare'),
-                    onPressed: () => app.selectTab(AppTab.prepare),
-                    icon: const Icon(Icons.checklist),
-                    label: Text(context.tr('Preparation', 'Persediaan', '防灾准备')),
-                  ),
+                // SOS is in the Danger checklist on Prepare, not on Home
+                OutlinedButton.icon(
+                  key: const ValueKey('go-prepare'),
+                  onPressed: () => app.selectTab(AppTab.prepare),
+                  icon: const Icon(Icons.checklist),
+                  label: Text(context.tr('Preparation', 'Persediaan', '防灾准备')),
+                ),
               ],
             ),
           ),
           if (area != null) ...[
             const SizedBox(height: kGap),
-            // The forecast is for the river shown on the area card (a rain gauge borrows a nearby river gauge).
+            // Forecast for the river shown on the area card
             Padding(padding: const EdgeInsets.symmetric(horizontal: kMargin), child: ForecastCard(area: app.riverStatusFor(area))),
           ],
           if (area != null && kShowChecklistOnHome) ...[
@@ -96,10 +97,53 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-/// The status card for each saved area. Swipe left/right, tap the grey
-/// arrows, or tap a dot to change area.
-class AreaCarousel extends StatelessWidget {
+class AreaCarousel extends StatefulWidget {
   const AreaCarousel({super.key});
+
+  /// Below this, looping would feel like the list repeats
+  static const loopFrom = 3;
+
+  @override
+  State<AreaCarousel> createState() => _AreaCarouselState();
+}
+
+class _AreaCarouselState extends State<AreaCarousel> {
+  PageController? _pages;
+  int _count = 0;
+  /// True while the app itself slides the cards, so that slide does not pick an area
+  bool _syncing = false;
+
+  @override
+  void dispose() {
+    _pages?.dispose();
+    super.dispose();
+  }
+
+  /// Loops get a far-off start page, so they can be dragged either way
+  PageController _controllerFor(int n, int i) {
+    if (n != _count || _pages == null) {
+      final old = _pages;
+      if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      _count = n;
+      _pages = PageController(initialPage: n >= AreaCarousel.loopFrom ? n * 1000 + i : i);
+    }
+    return _pages!;
+  }
+
+  /// Arrows, dots and reordering move the pages the shortest way
+  void _follow(int i, int n, bool loop) {
+    final pages = _pages;
+    if (pages == null || !pages.hasClients || pages.position.isScrollingNotifier.value) return;
+    final at = pages.page!.round();
+    if (at % n == i) return;
+    var delta = i - at % n;
+    if (loop && delta.abs() > n / 2) delta -= delta.sign * n;
+    _syncing = true;
+    final done = MediaQuery.of(context).disableAnimations
+        ? Future(() => pages.jumpToPage(at + delta))
+        : pages.animateToPage(at + delta, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+    done.whenComplete(() => _syncing = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -107,16 +151,15 @@ class AreaCarousel extends StatelessWidget {
     final areas = app.areas;
     final nearest = app.nearest;
     if (areas.isEmpty && nearest != null) {
-      // No saved areas yet: show the river station nearest the user, so a
-      // new user sees something useful without any setup.
+      // No saved areas, so show the nearest river station
       return Padding(
-        padding: const EdgeInsets.only(bottom: kGap),
+        padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap),
         child: AreaCard(status: nearest, nearestMode: true),
       );
     }
     if (areas.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.only(bottom: kGap),
+        padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap),
         child: AppCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(context.tr('No saved areas yet', 'Tiada kawasan disimpan'), style: context.text.titleLarge),
@@ -133,31 +176,63 @@ class AreaCarousel extends StatelessWidget {
       );
     }
     final i = app.areaIndex;
+    final n = areas.length;
+    final loop = n >= AreaCarousel.loopFrom;
+    final pages = _controllerFor(n, i);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _follow(i, n, loop);
+    });
     return Column(
       children: [
-        GestureDetector(
-          onHorizontalDragEnd: (d) {
-            final v = d.primaryVelocity ?? 0;
-            if (v < -200) app.selectArea(i + 1);
-            if (v > 200) app.selectArea(i - 1);
-          },
-          child: AnimatedSwitcher(
-            duration: MediaQuery.of(context).disableAnimations ? Duration.zero : const Duration(milliseconds: 250),
-            child: AreaCard(key: ValueKey(areas[i].station.id), status: areas[i]),
-          ),
-        ),
-        // Arrows sit beside the dots, under the card, so the card's text lines
-        // up with the other Home cards instead of making room for them.
+        LayoutBuilder(builder: (context, box) {
+          return Stack(children: [
+            // Hidden copy of every card: the strip takes the tallest one's height in the same layout pass
+            _HiddenSizer(
+              child: SizedBox(
+                width: box.maxWidth,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: kMargin),
+                  child: IndexedStack(
+                    sizing: StackFit.passthrough,
+                    children: [for (final a in areas) AreaCard(status: a)],
+                  ),
+                ),
+              ),
+            ),
+            Positioned.fill(
+              // Picks the area once the slide stops, so the whole screen does not redraw mid-slide
+              child: NotificationListener<ScrollEndNotification>(
+                onNotification: (_) {
+                  final p = pages.hasClients ? pages.page?.round() : null;
+                  if (!_syncing && p != null) app.selectArea(p % n);
+                  return false;
+                },
+                child: PageView.builder(
+                  controller: pages,
+                  itemCount: loop ? null : n,
+                  onPageChanged: (_) {
+                    if (!_syncing) HapticFeedback.selectionClick();
+                  },
+                  itemBuilder: (context, p) => Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: kMargin),
+                    child: AreaCard(key: ValueKey('${areas[p % n].station.id}-$p'), status: areas[p % n]),
+                  ),
+                ),
+              ),
+            ),
+          ]);
+        }),
+        // Arrows sit under the card, so its text lines up with the other cards
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (i > 0)
-              _Arrow(icon: Icons.chevron_left, label: context.tr('Previous area', 'Kawasan sebelumnya'), onTap: () => app.selectArea(i - 1))
+            if (i > 0 || loop)
+              _Arrow(icon: Icons.chevron_left, label: context.tr('Previous area', 'Kawasan sebelumnya'), onTap: () => app.selectArea((i - 1) % n))
             else
               const SizedBox(width: _Arrow.width),
             for (var k = 0; k < areas.length; k++)
               Semantics(
-                // Own node, so screen readers announce each dot separately.
+                // Own node, so screen readers announce each dot
                 container: true,
                 button: true,
                 selected: k == i,
@@ -182,8 +257,8 @@ class AreaCarousel extends StatelessWidget {
                   ),
                 ),
               ),
-            if (i < areas.length - 1)
-              _Arrow(icon: Icons.chevron_right, label: context.tr('Next area', 'Kawasan seterusnya'), onTap: () => app.selectArea(i + 1))
+            if (i < n - 1 || loop)
+              _Arrow(icon: Icons.chevron_right, label: context.tr('Next area', 'Kawasan seterusnya'), onTap: () => app.selectArea((i + 1) % n))
             else
               const SizedBox(width: _Arrow.width),
           ],
@@ -193,18 +268,45 @@ class AreaCarousel extends StatelessWidget {
   }
 }
 
+/// Like [Offstage], but takes its child's size, so a parent can be as tall as something it never shows.
+class _HiddenSizer extends Offstage {
+  const _HiddenSizer({required Widget super.child});
+
+  @override
+  RenderOffstage createRenderObject(BuildContext context) => _RenderHiddenSizer();
+}
+
+class _RenderHiddenSizer extends RenderOffstage {
+  @override
+  bool get sizedByParent => false;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      child == null ? constraints.smallest : constraints.constrain(child!.getDryLayout(constraints));
+
+  @override
+  void performLayout() {
+    final c = child;
+    if (c == null) {
+      size = constraints.smallest;
+      return;
+    }
+    c.layout(constraints, parentUsesSize: true);
+    size = constraints.constrain(c.size);
+  }
+}
+
 class _Arrow extends StatelessWidget {
   const _Arrow({required this.icon, required this.label, required this.onTap});
 
-  /// A full 48 dp touch target.
+  /// 48 dp touch target
   static const double width = 48;
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Semantics(
-        // Own node, so screen readers announce the arrow on its own
-        // instead of merging its label into the card.
+        // Own node, so the arrow label is not merged into the card
         container: true,
         button: true,
         label: label,
@@ -217,7 +319,6 @@ class _Arrow extends StatelessWidget {
       );
 }
 
-/// JPS 1-hour rain band in words (null or 0 mm: no rain).
 String rainWord(BuildContext context, RainIntensity? i) => switch (i) {
       RainIntensity.light => context.tr('Light rain', 'Hujan renyai', '小雨'),
       RainIntensity.moderate => context.tr('Moderate rain', 'Hujan sederhana', '中雨'),
@@ -226,7 +327,6 @@ String rainWord(BuildContext context, RainIntensity? i) => switch (i) {
       _ => context.tr('No rain now', 'Tiada hujan sekarang', '目前无雨'),
     };
 
-/// One word for a rain band, for the small pill on the Rainfall tile.
 String rainShort(BuildContext context, RainIntensity? i) => switch (i) {
       RainIntensity.light => context.tr('Light', 'Renyai', '小雨'),
       RainIntensity.moderate => context.tr('Moderate', 'Sederhana', '中雨'),
@@ -235,14 +335,11 @@ String rainShort(BuildContext context, RainIntensity? i) => switch (i) {
       _ => context.tr('No rain', 'Tiada hujan', '无雨'),
     };
 
-/// One area at a glance: name, an amber notice only when the reading is late,
-/// River level and Rainfall side by side, then when JPS last updated.
-/// Tap anywhere (outside Change / Save) for the full station details.
+/// The amber notice shows only when the reading is late.
 class AreaCard extends StatelessWidget {
   const AreaCard({super.key, required this.status, this.nearestMode = false});
   final StationStatus status;
 
-  /// Shown as "Nearest to you" with a Save button (no saved areas yet).
   final bool nearestMode;
 
   @override
@@ -250,8 +347,7 @@ class AreaCard extends StatelessWidget {
     final app = AppScope.of(context);
     final s = status;
     final c = context.colors;
-    // River: this station's own gauge, else the nearest river gauge reporting
-    // (a rain gauge such as Kg. Sg. Putat RF has no river level of its own).
+    // A rain gauge borrows the nearest reporting river gauge
     final river = app.riverFor(s);
     final g = river?.gauge ?? s;
     final borrowed = river != null && !river.isOwnGauge;
@@ -260,7 +356,6 @@ class AreaCard extends StatelessWidget {
     final t = g.station.thresholds;
     final noRiverGauge = river == null && s.station.thresholds == null && s.riverLevel == null;
 
-    // River tile footer: the next JPS line ("Alert at 2.50 m").
     String riverFoot;
     if (noRiverGauge) {
       riverFoot = context.tr('No river gauge nearby', 'Tiada tolok sungai berdekatan', '附近没有河水位站');
@@ -275,7 +370,6 @@ class AreaCard extends StatelessWidget {
         ? context.tr('No gauge', 'Tiada tolok', '无测站')
         : (g.riverLevel != null ? metres(g.riverLevel!) : '—');
 
-    // Rain: this station's own gauge, else the nearest one reporting.
     final rain = app.rainFor(s);
     final rainAgo = rain != null && rain.age >= StationStatus.delayedAfter ? ' (${formatAge(context, rain.age)})' : '';
     final rainFoot = rain == null
@@ -285,10 +379,11 @@ class AreaCard extends StatelessWidget {
             : context.tr('Gauge ${rain.distanceKm!.toStringAsFixed(1)} km away$rainAgo', 'Tolok ${rain.distanceKm!.toStringAsFixed(1)} km$rainAgo',
                 '雨量站 ${rain.distanceKm!.toStringAsFixed(1)} 公里$rainAgo');
     final rainHeavy = rain != null && rain.intensity.index >= RainIntensity.heavy.index;
+    final now = DateTime.now();
+    final riverSpell = known ? levelSpellText(context, g, now) : null;
+    final rainSpell = rain == null ? null : rainSpellText(context, rain.gauge, now);
 
-    // One amber line only when something is wrong. A JPS problem says the
-    // most (what JPS shows, and the last good reading), then an outdated
-    // reading, then a late one. Hidden when the reading is live and fine.
+    // One amber line, JPS problem first, then outdated, then late
     final notice = noRiverGauge
         ? null
         : switch (g.dataIssue) {
@@ -296,22 +391,22 @@ class AreaCard extends StatelessWidget {
             DataIssue.none || DataIssue.rainOnly => freshnessNotice(context, g),
             _ => dataIssueText(context, g),
           };
-    // No usable level, but not simply old: a grey pill says why ("Invalid reading").
     final issuePill = known || noRiverGauge || g.dataIssue == DataIssue.stale ? null : dataIssueLabel(context, g);
 
     final distance = s.distanceKm == null ? '' : ' (${s.distanceKm!.toStringAsFixed(1)} km)';
-    final source = app.deps.liveData ? context.tr('JPS data', 'Data JPS', 'JPS数据') : context.tr('Sample data', 'Data contoh', '示例数据');
     final riverWord = known ? context.levelName(g.level) : (dataIssueLabel(context, g) ?? '');
     final label = [
       '${s.station.name}$distance',
       context.tr('River level $riverValue', 'Paras sungai $riverValue', '河水位 $riverValue'),
       if (riverWord.isNotEmpty) riverWord,
+      ?riverSpell,
       if (borrowed) context.tr('from ${g.station.name}', 'dari ${g.station.name}', '来自${g.station.name}'),
       rain == null
           ? context.tr('No rain gauge within 10 km', 'Tiada tolok hujan dalam 10 km', '10 公里内无雨量站')
           : context.tr('Rainfall ${rain.mmPerHr.toStringAsFixed(1)} mm/h, ${rainShort(context, rain.intensity)}',
               'Hujan ${rain.mmPerHr.toStringAsFixed(1)} mm/j, ${rainShort(context, rain.intensity)}',
               '雨量 ${rain.mmPerHr.toStringAsFixed(1)} 毫米/时，${rainShort(context, rain.intensity)}'),
+      ?rainSpell,
       ?notice,
       updatedSince(context, g),
     ].join('. ');
@@ -326,55 +421,67 @@ class AreaCard extends StatelessWidget {
 
     return AppCard(
       key: ValueKey('area-card-${s.station.id}'),
+      // The edit button's own touch space makes up the top gap, so name and bottom line sit 16 from the edges
+      padding: EdgeInsets.fromLTRB(16, nearestMode ? 16 : 4, 16, 16),
       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StationDetailScreen(stationId: g.station.id))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        // Top row: what this card is, and Change / Save.
-        Row(children: [
-          // Expanded + left align: a Flexible + Spacer pair split the free space and left the button mid-card.
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(color: c.primaryTint, borderRadius: BorderRadius.circular(12)),
-                child: Text(
-                  nearestMode ? context.tr('Nearest to you', 'Paling dekat dengan anda', '离您最近') : context.tr('Saved area', 'Kawasan disimpan', '已保存地区'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.primary),
+        if (nearestMode) ...[
+          Row(children: [
+            // Expanded keeps the button at the right edge
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(color: c.primaryTint, borderRadius: BorderRadius.circular(12)),
+                  child: Text(
+                    context.tr('Nearest to you', 'Paling dekat dengan anda', '离您最近'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.primary),
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          if (nearestMode)
+            const SizedBox(width: 8),
             FilledButton.tonal(
               key: const ValueKey('save-nearest'),
               style: pillStyle,
               onPressed: () => app.follow(s.station.id),
               child: Text(context.tr('Save area', 'Simpan kawasan', '保存地区')),
-            )
-          else
-            FilledButton.tonal(
+            ),
+          ]),
+          const SizedBox(height: 8),
+        ],
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            // The card's own label below already reads the name
+            child: ExcludeSemantics(
+              child: Padding(
+                // Lines the name up with the edit icon, 16 from the card top
+                padding: EdgeInsets.only(top: nearestMode ? 0 : 12),
+                child: Text('${s.station.name}$distance',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 18, height: 1.25, fontWeight: FontWeight.w700, color: c.text, fontFeatures: AppText.tabular)),
+              ),
+            ),
+          ),
+          if (!nearestMode)
+            IconButton(
               key: const ValueKey('change-area'),
-              style: pillStyle,
+              tooltip: context.tr('Edit saved areas', 'Edit kawasan disimpan', '编辑已保存地区'),
+              color: c.primary,
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SavedAreasScreen())),
-              child: Text(context.tr('Change', 'Tukar', '更改')),
+              icon: const Icon(Icons.edit_outlined),
             ),
         ]),
-        const SizedBox(height: 8),
         Semantics(
           container: true,
           label: label,
           hint: context.tr('Open station details', 'Buka butiran stesen', '打开测站详情'),
           excludeSemantics: true,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            // Name with distance beside it, then district and state.
-            Text('${s.station.name}$distance',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 18, height: 1.25, fontWeight: FontWeight.w700, color: c.text, fontFeatures: AppText.tabular)),
-            const SizedBox(height: 2),
             Text('${s.station.district}, ${s.station.state}',
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textMuted)),
             if (borrowed) ...[
@@ -396,13 +503,13 @@ class AreaCard extends StatelessWidget {
                   child: MetricTile(
                     key: const ValueKey('tile-river'),
                     title: context.tr('River level', 'Paras sungai', '河水位'),
-                    // No icon, like the rain pill, so it fits beside the title.
+                    // No icon, so it fits beside the title
                     pill: known
                         ? StatusPill(text: context.levelName(g.level), color: RiskStyle.of(g.level).onTint, tint: RiskStyle.of(g.level).tint)
                         : (issuePill == null ? null : StatusPill(text: issuePill, color: RiskStyle.of(null).onTint, tint: RiskStyle.of(null).tint)),
                     value: riverValue,
                     valueMuted: noRiverGauge || stale || g.riverLevel == null,
-                    footer: riverFoot,
+                    footer: riverSpell == null ? riverFoot : '$riverSpell\n$riverFoot',
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -422,17 +529,13 @@ class AreaCard extends StatelessWidget {
                         : context.tr('${rain.mmPerHr.toStringAsFixed(1)} mm/h', '${rain.mmPerHr.toStringAsFixed(1)} mm/j',
                             '${rain.mmPerHr.toStringAsFixed(1)} 毫米/时'),
                     valueMuted: rain == null,
-                    footer: rainFoot,
+                    footer: rainSpell == null ? rainFoot : '$rainSpell\n$rainFoot',
                   ),
                 ),
               ]),
             ),
             const SizedBox(height: 12),
-            Row(children: [
-              Expanded(child: UpdatedLine(g, maxLines: 2)),
-              const SizedBox(width: 8),
-              Text(source, style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
-            ]),
+            SourceLine(g),
           ]),
         ),
       ]),
@@ -440,8 +543,6 @@ class AreaCard extends StatelessWidget {
   }
 }
 
-/// One half of the River level | Rainfall pair: title and pill, the big
-/// reading, then one quiet line under it.
 class MetricTile extends StatelessWidget {
   const MetricTile({super.key, required this.title, required this.value, required this.footer, this.pill, this.valueMuted = false});
   final String title;
@@ -462,7 +563,6 @@ class MetricTile extends StatelessWidget {
         border: c.cardBorder == null ? null : Border.all(color: c.divider),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // Title and pill on one line; only wraps at large text sizes.
         Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.textMuted)),
           ?pill,
@@ -486,7 +586,7 @@ class MetricTile extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(footer,
-            maxLines: 2,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 12, color: c.textMuted, fontFeatures: AppText.tabular)),
       ]),
@@ -494,7 +594,6 @@ class MetricTile extends StatelessWidget {
   }
 }
 
-/// "Next 3 hours" with the chart and the link to the AI's reasons.
 class ForecastCard extends StatelessWidget {
   const ForecastCard({super.key, required this.area});
   final StationStatus area;
@@ -505,16 +604,13 @@ class ForecastCard extends StatelessWidget {
     final f = app.cardForecastFor(area.station.id);
     final short = area.station.name.contains(' di ') ? area.station.name.split(' di ').last : area.station.name;
     final c = context.colors;
-    // The flood chance is for the place (saved area or nearest station), not only its river.
+    // The chance is for the place, not only its river
     final chance = app.areaChanceFor(app.currentArea ?? area);
     final hours = f?.horizonHours ?? 3;
-    // Top to bottom: what this is, the 3-hour answer, its numbers, then the
-    // 24-hour chance as its own block, then actions. One idea per block.
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. What this card is.
           Row(children: [
             Container(
               width: 40,
@@ -524,7 +620,6 @@ class ForecastCard extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              // Title, then the place under it.
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(context.tr('AI flood forecast', 'Ramalan banjir AI', 'AI洪水预测'),
                     style: context.text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
@@ -544,14 +639,13 @@ class ForecastCard extends StatelessWidget {
               );
               final note = Text(context.tr('Not real predictions yet', 'Belum ramalan sebenar', '尚非真实预测'),
                   style: context.text.bodyMedium!.copyWith(color: c.textMuted));
-              // Large text: tag above the note. Otherwise side by side, the tag whole and the note wrapping.
+                // Large text puts the tag above the note
               return largeText(context)
                   ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [tag, const SizedBox(height: 4), note])
                   : Row(children: [IntrinsicWidth(child: tag), const SizedBox(width: 8), Expanded(child: note)]);
             }),
           ],
           const SizedBox(height: 20),
-          // 2. Next few hours: the answer, the two boxes, then the small print.
           Semantics(header: true, child: CardLabel(context.tr('Next $hours hours', '$hours jam akan datang', '未来 $hours 小时'))),
           const SizedBox(height: 4),
           if (f == null) ...[
@@ -563,22 +657,19 @@ class ForecastCard extends StatelessWidget {
                     : (app.forecast!.unavailableReason ?? context.tr('The AI has no forecast for this station.', 'AI tiada ramalan untuk stesen ini.')),
                 style: context.text.bodyMedium),
           ] else ...[
-            // The answer only; the gauge, range and reasons are on the "Why" screen.
+            // Gauge, range and reasons are on the Why screen
             Text(forecastSummary(context, f), style: context.text.titleLarge!.copyWith(fontWeight: FontWeight.w700)),
           ],
-          // 3. Next 24 hours: the chance number beside what it means.
           if (chance != null) ...[
             const SizedBox(height: 16),
             Divider(height: 1, color: c.divider),
             const SizedBox(height: 16),
             AreaChanceBlock(chance, compact: true),
           ],
-          // 4. Actions.
           if (f != null) ...[
             const SizedBox(height: 16),
             Divider(height: 1, color: c.divider),
             const SizedBox(height: 12),
-            // Read aloud and the reasons, side by side; wraps on narrow screens.
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -602,7 +693,6 @@ class ForecastCard extends StatelessWidget {
   }
 }
 
-/// Small card on Home that links the area's level to the household checklist.
 class ChecklistSummaryCard extends StatelessWidget {
   const ChecklistSummaryCard({super.key});
 
@@ -652,7 +742,6 @@ class ChecklistSummaryCard extends StatelessWidget {
   }
 }
 
-/// Stations at Alert or above right now, worst first. Tap one for details.
 class HighRiskCard extends StatelessWidget {
   const HighRiskCard({super.key});
 

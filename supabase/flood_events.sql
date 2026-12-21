@@ -1,21 +1,5 @@
--- =====================================================================
--- Flood spots from JKR's incident reports: one row per place that flooded.
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it after jkr.sql. Safe to run again (create or replace).
---
--- Why: these are the OBSERVED floods the forecast is checked against
--- (ml/flood_ml/incidents.py does the same with the archived files in data/incidents/).
---
--- Counting rule: every JKR flood report counts as its own flood spot. Nearby reports
--- on DIFFERENT roads stay separate (e.g. 25 Nov 2026, Banting: Jalan TM 3, Jalan 2 RTB
--- and Jalan 3 RTB flooded at the same hour, 0.4-0.9 km apart = 3 spots). Two reports
--- are merged only when they look like the same spot posted twice:
---   same road name, AND reported within 3 hours, AND less than 300 m apart.
--- The merged spot keeps the lowest incident id (spot_id).
---
--- Read access is the same as jkr_incident (everyone may read; security_invoker
--- makes the view use the tables' own row level security).
--- =====================================================================
+-- One row per flooded spot from JKR reports. Run after jkr.sql.
+-- Reports merge only when same road, within 3 hours and under 300 m apart.
 
 create or replace function public.distance_km(lat1 double precision, lon1 double precision,
                                               lat2 double precision, lon2 double precision)
@@ -34,7 +18,6 @@ with flood as (
   select * from public.jkr_incident
   where type = 'Flood' or type_ms = 'Banjir'
 ),
--- each report -> the lowest-id report it is a re-post of (itself if none)
 grouped as (
   select f.*,
          coalesce((
@@ -52,8 +35,6 @@ seen as (
   from grouped g join public.jkr_incident_seen s using (incident_id)
   group by g.spot_id
 ),
--- nearest JPS river station of the spot's first report, and the highest level it
--- read while the spot was listed
 river as (
   select distinct on (g.incident_id)
          g.incident_id as spot_id, n.station_code, n.station_name, n.distance_km,
@@ -100,11 +81,3 @@ group by g.spot_id;
 grant execute on function public.distance_km(double precision, double precision, double precision, double precision)
   to anon, authenticated, service_role;
 grant select on public.jkr_flood_spot to anon, authenticated, service_role;
-
--- ---------- examples ----------
--- Every flood spot, newest first:
---   select spot_id, reports, occurred_at, district, route_name, max_depth_m,
---          river_station, river_distance_km, river_max_level_m, river_reached_warning
---   from public.jkr_flood_spot order by occurred_at desc;
--- Floods per district:
---   select state, district, count(*) as spots from public.jkr_flood_spot group by 1, 2 order by 3 desc;

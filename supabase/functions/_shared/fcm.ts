@@ -1,5 +1,4 @@
-// Firebase Cloud Messaging, HTTP v1 API, with a service account. No libraries:
-// the OAuth token is a JWT signed with the account's private key (WebCrypto).
+// Firebase Cloud Messaging v1 with a service-account JWT signed by WebCrypto, no libraries.
 import type { Fetch } from './supabase_rest.ts';
 
 export interface ServiceAccount {
@@ -33,7 +32,6 @@ function pemToDer(pem: string): ArrayBuffer {
   return out;
 }
 
-/** The signed JWT that is exchanged for an access token. */
 export async function signedAssertion(sa: ServiceAccount, nowSeconds: number): Promise<string> {
   const header = b64urlText(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const claims = b64urlText(JSON.stringify({
@@ -67,16 +65,15 @@ export async function accessToken(fetchFn: Fetch, sa: ServiceAccount, nowSeconds
 }
 
 export interface PushMessage {
-  /** The phone's Firebase Installation ID (FID). */
   fid: string;
   title: string;
   body: string;
-  /** Same tag = a newer alert replaces the older one on the phone. */
+  /** Same tag means a newer alert replaces the older one on the phone. */
   tag: string;
   data: Record<string, string>;
 }
 
-/** 'sent', 'gone' (id no longer valid: remove it) or 'failed' (try again later). */
+/** 'gone' means the id is no longer valid, 'failed' means retry later. */
 export type SendResult = 'sent' | 'gone' | 'failed';
 
 export async function sendPush(

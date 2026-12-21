@@ -1,5 +1,3 @@
-/// Saves the ids of followed stations. The Flutter app will provide a
-/// version that writes to the phone; tests use the in-memory one.
 abstract class FollowedStore {
   Future<List<String>> load();
   Future<void> save(List<String> stationIds);

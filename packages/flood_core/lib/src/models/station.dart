@@ -1,6 +1,6 @@
 import '../util/geo.dart';
 
-/// River level thresholds for one station, in metres. Must be strictly rising.
+/// Metres, strictly rising.
 class Thresholds {
   Thresholds({
     required this.normal,
@@ -18,8 +18,7 @@ class Thresholds {
   final double danger;
 }
 
-/// A monitoring station. [thresholds] is null for rainfall-only stations,
-/// [location] is null when the source has no coordinates.
+/// [thresholds] is null for rain-only stations, [location] when the source has no coordinates.
 class Station {
   Station({
     required this.id,

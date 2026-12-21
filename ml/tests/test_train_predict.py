@@ -144,8 +144,7 @@ def test_upstream_inputs_explain_the_forecast(forecast):
 
 
 def test_upstream_rain_matters_where_upstream_water_arrives(trained):
-    """In the practice data upstream rain reaches JHR-AWAT about 4 hours later,
-    so the model should rely on it there."""
+    """Upstream rain reaches JHR-AWAT about 4 hours later in the practice data."""
     t = trained["test"]
     rows = t[t["station_id"] == "JHR-AWAT"]
     contrib = trained["model"].contributions(rows)
@@ -158,7 +157,6 @@ def test_results_by_state_cover_every_test_row(trained, stations):
     from flood_ml.train import by_state
     m = trained["metrics"]["by_state"]
     assert sum(s["test_rows"] for s in m.values()) == trained["metrics"]["test_rows"]
-    # sample stations give no state: all counted as Selangor
     assert set(m) == {"Selangor"}
     test = trained["test"]
     melaka = [dict(s, state="Melaka") if s["id"].startswith("MLK") else s for s in stations]
@@ -274,3 +272,36 @@ def test_klang_stations_run_end_to_end(tmp_path):
     sri_muda = next(e for e in forecast["stations"] if e["station_id"] == "BKLG0002L")
     assert any(f["feature"].startswith("up_") and f["value"] is not None for f in sri_muda["factors"])
     assert "linear_trend" in metrics
+
+
+# ML16b publishing rule, per state
+def test_a_state_passes_only_when_it_beats_both_baselines(trained, stations):
+    from flood_ml.train import by_state, linear_trend_prediction
+    test = trained["test"]
+    melaka = [dict(s, state="Melaka") if s["id"].startswith("MLK") else s for s in stations]
+    trend, _ = linear_trend_prediction(test)
+    good = trained["model"].predict(test)
+    # Melaka predicts "no change", so it fails
+    pred = np.where(test["station_id"].str.startswith("MLK"), 0.0, good)
+    split = by_state(pred, test, melaka, trend=trend)
+    assert split["Melaka"]["passes"] is False
+    assert split["Selangor"]["passes"] is True
+    assert split["Selangor"]["linear_trend_mae_m"] > split["Selangor"]["mae_m"]
+
+
+def test_only_passing_states_get_forecasts(raw, stations, tmp_path, monkeypatch):
+    import flood_ml.run as run_mod
+    from flood_ml import train as train_mod
+    melaka = [dict(s, state="Melaka") if s["id"].startswith("MLK") else s for s in stations]
+    real = train_mod.by_state
+
+    def melaka_fails(*a, **k):
+        out = real(*a, **k)
+        if "Melaka" in out:
+            out["Melaka"]["passes"] = False
+        return out
+    monkeypatch.setattr(train_mod, "by_state", melaka_fails)
+    metrics, forecast = run_mod.run(raw, melaka, NOW, tmp_path, is_practice_data=True)
+    assert metrics["published_states"] == ["Selangor"]
+    ids = {e["station_id"] for e in forecast["stations"]}
+    assert ids and not any(i.startswith("MLK") for i in ids)

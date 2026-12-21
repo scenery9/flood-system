@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.scenery9.floodready",
+      "sha256_cert_fingerprints": [
+        "7F:59:A1:33:99:65:6E:A4:67:34:CB:04:79:6F:96:C3:1F:E2:B2:93:4D:54:A1:4B:5D:A5:64:4F:89:4B:C1:1D"
+      ]
+    }
+  }
+]

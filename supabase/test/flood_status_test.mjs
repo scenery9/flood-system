@@ -1,6 +1,4 @@
-// Tests supabase/flood_status.sql: ongoing vs settled floods (jkr_flood_event)
-// on a local Postgres (PGlite). Times are relative to now(), as the view uses now().
-// Run:  npm install && npm test
+// Tests flood_status.sql on PGlite. Run with npm test
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 
@@ -15,7 +13,7 @@ await db.exec(`
   grant usage on schema public to service_role;
 `);
 for (const f of ['schema.sql', 'readings.sql', 'jkr.sql', 'flood_events.sql', 'flood_status.sql', 'flood_status.sql']) {
-  await db.exec(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')); // twice: safe to run again
+  await db.exec(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')); // twice, to check it is safe to rerun
 }
 
 async function as(role, sql) {
@@ -35,7 +33,6 @@ function check(name, ok, detail = '') {
 }
 const ago = (d) => `now() - interval '${d} days'`;
 
-// Two river stations with JPS lines: alert 3, warning 4, danger 5.
 await db.exec(`
   insert into public.jps_stations (station_code, name, has_river_level, wl_alert, wl_warning, wl_danger) values
     ('S1', 'Sungai Satu', true, 3, 4, 5), ('S2', 'Sungai Dua', true, 3, 4, 5), ('S6', 'Sungai Enam', true, 3, 4, 5);
@@ -62,7 +59,7 @@ await db.exec(`
 `);
 
 // FS1 the run log: the logger writes, everyone reads, the public cannot write
-let r = await as('service_role', `insert into public.jkr_run select max(last_seen_at), 6 from public.jkr_incident`); // same time as the run's sightings
+let r = await as('service_role', `insert into public.jkr_run select max(last_seen_at), 6 from public.jkr_incident`);
 check('the logger records a run that read the whole list', !r.error, r);
 r = await as('anon', `select count(*)::int as n from public.jkr_run`);
 check('anyone can read the runs', r.rows?.[0]?.n === 1, r);

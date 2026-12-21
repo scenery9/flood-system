@@ -2,11 +2,10 @@ import 'package:flood_core/flood_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_controller.dart';
+import '../app/forecast_text.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
 
-/// The AI forecast as "Now → By 1:30 pm": two boxes with the level and
-/// its JPS word, then the change in plain words. Read aloud says the same.
 class ForecastGauge extends StatelessWidget {
   const ForecastGauge({super.key, required this.status, required this.forecast});
   final StationStatus status;
@@ -22,10 +21,11 @@ class ForecastGauge extends StatelessWidget {
         'River level now ${metres(now)}. By $time about ${metres(f.predictedLevelM)}, likely between ${metres(f.lowM)} and ${metres(f.highM)}.',
         'Paras sungai kini ${metres(now)}. Menjelang $time kira-kira ${metres(f.predictedLevelM)}, mungkin antara ${metres(f.lowM)} dan ${metres(f.highM)}.',
         '目前河流水位 ${metres(now)}。到 $time 约 ${metres(f.predictedLevelM)}，可能介于 ${metres(f.lowM)} 至 ${metres(f.highM)}。');
+    final hitRate = hitRateText(context, f.rangeCoverage);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Semantics(
         key: ValueKey('now-later-${status.station.id}'),
-        label: semantics,
+        label: hitRate == null ? semantics : '$semantics $hitRate.',
         container: true,
         excludeSemantics: true,
         child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -44,7 +44,6 @@ class ForecastGauge extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: 10),
-      // The change and the distance to the next line, side by side (wraps on narrow screens).
       Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
         Text(changeParts(context, status, f).$1, key: const ValueKey('gauge-change'),
             style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600, fontFeatures: AppText.tabular)),
@@ -53,13 +52,13 @@ class ForecastGauge extends StatelessWidget {
               style: context.text.bodyMedium!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
       ]),
       const SizedBox(height: 10),
-      // Two small facts side by side: the 1-hour model (t+1, when the file has it) and the likely range.
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (f.nextHour case final n?) ...[
           Expanded(
               child: _Fact(
                   label: context.tr('In 1 hour (${_clock(context, n.validAt)})', 'Dalam 1 jam (${_clock(context, n.validAt)})', '1小时后（${_clock(context, n.validAt)}）'),
                   value: context.tr('about ${metres(n.predictedLevelM)}', 'kira-kira ${metres(n.predictedLevelM)}', '约 ${metres(n.predictedLevelM)}'),
+                  notes: ['${n.lowM.toStringAsFixed(2)} – ${metres(n.highM)}', ?hitRateText(context, n.rangeCoverage)],
                   valueKey: 'gauge-next-hour')),
           const SizedBox(width: 8),
         ],
@@ -67,18 +66,19 @@ class ForecastGauge extends StatelessWidget {
             child: _Fact(
                 label: context.tr('Likely range by $time', 'Julat mungkin menjelang $time', '到 $time 的可能范围'),
                 value: '${f.lowM.toStringAsFixed(2)} – ${metres(f.highM)}',
+                notes: [?hitRate],
                 valueKey: 'gauge-range')),
       ]),
     ]);
   }
 }
 
-/// A small label over a value, on a light grey ground.
 class _Fact extends StatelessWidget {
-  const _Fact({required this.label, required this.value, required this.valueKey});
+  const _Fact({required this.label, required this.value, required this.valueKey, this.notes = const []});
   final String label;
   final String value;
   final String valueKey;
+  final List<String> notes;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -88,12 +88,14 @@ class _Fact extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(label, style: context.text.bodySmall!.copyWith(color: context.colors.textMuted)),
             Text(value, key: ValueKey(valueKey), style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600, fontFeatures: AppText.tabular)),
+            for (final (i, n) in notes.indexed)
+              Text(n, key: ValueKey(i == 0 ? '$valueKey-note' : '$valueKey-note$i'),
+                  style: context.text.bodySmall!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
           ]),
         ),
       );
 }
 
-/// Clock time the forecast is for, e.g. "1:30 PM" (phone's 12/24-hour style).
 String forecastTime(BuildContext context, StationForecast f) => _clock(context, f.validAt);
 
 String _clock(BuildContext context, DateTime at) {
@@ -102,14 +104,11 @@ String _clock(BuildContext context, DateTime at) {
       .formatTimeOfDay(TimeOfDay.fromDateTime(t), alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat);
 }
 
-/// "Rising slowly (+7 cm) · 2 cm above the Danger line" (read aloud).
 String changeLine(BuildContext context, StationStatus s, StationForecast f) {
   final (change, line) = changeParts(context, s, f);
   return line == null ? change : '$change · $line';
 }
 
-/// The change ("Rising slowly (+7 cm)") and, when the station has JPS
-/// lines, how far it is from the next one ("2 cm above the Danger line").
 (String, String?) changeParts(BuildContext context, StationStatus s, StationForecast f) {
   final now = s.riverLevel!;
   final cm = ((f.predictedLevelM - now) * 100).round();

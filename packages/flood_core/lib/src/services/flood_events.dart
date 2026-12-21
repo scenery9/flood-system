@@ -2,12 +2,7 @@ import '../data/supabase_api.dart';
 import '../models/risk_level.dart';
 import '../util/geo.dart';
 
-/// A flood JKR reported on a public road (supabase/flood_status.sql,
-/// `jkr_flood_event`), with whether it is still going on.
-///
-/// Settled when JKR marks it Completed, takes the notice down, or 8 days after
-/// the nearby rivers fell back to Alert or lower (Campo et al. 2026,
-/// doi:10.1029/2025RG000885; Munasinghe et al. 2023, doi:10.1038/s43247-023-01129-1).
+/// Settled when JKR marks it Completed, removes the notice, or 8 days after nearby rivers fall to Alert (Campo et al. 2026, doi:10.1029/2025RG000885).
 class FloodEvent {
   FloodEvent({
     required this.id,
@@ -27,7 +22,7 @@ class FloodEvent {
     this.rivers = const [],
   });
 
-  /// The flood spot id (the lowest JKR incident id of the spot).
+  /// Lowest JKR incident id of the spot
   final int id;
   final DateTime occurredAt;
   final GeoPoint? location;
@@ -35,34 +30,27 @@ class FloodEvent {
   final String? district;
   final String? road;
 
-  /// Deepest water JKR reported, metres.
   final double? depthM;
   final int reports;
 
-  /// JKR's words: "Water Rising", "Water Receding" ...
   final String? situation;
 
-  /// JKR's words on the road: open, closed, heavy vehicles only ...
   final String? roadStatus;
   final DateTime? lastListedAt;
 
-  /// When the nearby rivers last fell back from Warning/Danger (the report
-  /// time when none was that high): the start of the 8-day wait.
+  /// Start of the 8-day wait
   final DateTime? riversFellAt;
   final DateTime? settledAt;
   final SettledReason? settledReason;
 
-  /// Nearby JPS river stations, nearest first.
   final List<FloodEventRiver> rivers;
 
   static const settleAfter = Duration(days: 8);
 
   bool get ongoing => settledAt == null;
 
-  /// When the 8-day rule would settle it if nothing else does.
   DateTime? get settlesBy => riversFellAt?.add(settleAfter);
 
-  /// Highest level any nearby river reached during the flood.
   RiskLevel? get peakLevel {
     RiskLevel? best;
     for (final r in rivers) {
@@ -137,7 +125,6 @@ class FloodEventRiver {
   final double? warningM;
   final double? dangerM;
 
-  /// Highest level during the flood (from a day before the report to when it settled).
   final double? peakM;
   final double? latestM;
   final DateTime? latestAt;
@@ -170,11 +157,9 @@ class FloodEventRiver {
 }
 
 abstract class FloodEventSource {
-  /// Recent flood events, newest first (ongoing and settled).
   Future<List<FloodEvent>> events();
 }
 
-/// `jkr_flood_event` in Supabase (readable by everyone).
 class LiveFloodEventSource implements FloodEventSource {
   LiveFloodEventSource(this.api, {this.limit = 100});
   final SupabaseApi api;
@@ -187,7 +172,6 @@ class LiveFloodEventSource implements FloodEventSource {
   }
 }
 
-/// Fixed practice events for builds without Supabase.
 class SampleFloodEventSource implements FloodEventSource {
   SampleFloodEventSource({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
   final DateTime Function() _clock;

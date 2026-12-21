@@ -7,20 +7,17 @@ import '../models/route.dart';
 import '../util/geo.dart';
 import 'evacuation_service.dart';
 
-/// Anything that can work out a road route.
 abstract class RouteProvider {
   Future<RoutePlan> route(GeoPoint from, GeoPoint to);
 }
 
-/// Road routes through the project's own Edge Function (supabase/functions/route).
-/// The openrouteservice key stays on the server, so it cannot be copied out
-/// of the app; the function also limits how many routes each phone may ask for.
+/// Routes through our Edge Function, so the openrouteservice key stays on the server.
 class EdgeRouteProvider implements RouteProvider {
   EdgeRouteProvider(this.api, {this.profile = 'driving-car', this.language = 'en'});
   final SupabaseApi api;
   final String profile;
 
-  /// Language of the turn-by-turn steps ('en' or 'zh'; others fall back to English).
+  /// 'en' or 'zh', others fall back to English
   final String language;
 
   Map<String, Object?> body(GeoPoint from, GeoPoint to) => {
@@ -41,7 +38,7 @@ class EdgeRouteProvider implements RouteProvider {
     if (r.status == 429) throw RoutingException('Too many route requests. Try again in a minute.');
     if (r.status == 401) throw RoutingException('Could not sign in to the routing service');
     if (!r.ok) {
-      // Error replies carry {"error": {"message": ...}}; this throws with that message.
+      // Throws with the server's error message
       parseOrsDirections(r.body, from: from, to: to);
       throw RoutingException('Routing service error (${r.status})');
     }
@@ -49,7 +46,6 @@ class EdgeRouteProvider implements RouteProvider {
   }
 }
 
-/// Reads an openrouteservice directions reply (GeoJSON).
 RoutePlan parseOrsDirections(String body, {required GeoPoint from, required GeoPoint to}) {
   try {
     final j = jsonDecode(body);
@@ -93,13 +89,12 @@ RouteStep _step(Map s) {
       distanceM: ((s['distance'] ?? 0) as num).toDouble(),
       durationS: ((s['duration'] ?? 0) as num).toDouble(),
       type: s['type'] is num ? (s['type'] as num).toInt() : null,
-      // openrouteservice writes "-" for a road without a name.
+      // openrouteservice writes "-" for an unnamed road
       name: (name.isEmpty || name == '-') ? null : name,
       exitNumber: s['exit_number'] is num ? (s['exit_number'] as num).toInt() : null,
       wayPoint: wp is List && wp.isNotEmpty && wp.first is num ? (wp.first as num).toInt() : null);
 }
 
-/// Keeps the last route on the phone so it still shows without internet.
 abstract class RouteStore {
   Future<String?> load();
   Future<void> save(String value);
@@ -115,7 +110,6 @@ class InMemoryRouteStore implements RouteStore {
 
 enum RouteSource { live, saved, none }
 
-/// What the Evacuation screen shows.
 class EvacuationRoute {
   EvacuationRoute({
     required this.centre,
@@ -129,20 +123,15 @@ class EvacuationRoute {
   final EvacuationPoint centre;
   final double straightLineKm;
 
-  /// live = fresh from the internet; saved = last known route; none = no steps.
   final RouteSource source;
   final RoutePlan? plan;
   final DateTime? savedAt;
 
-  /// Message for the user, e.g. "Route saved 1 min ago - showing last known route".
   final String? notice;
 
-  /// Fallback: opens Google Maps.
   final String directionsUrl;
 }
 
-/// "Emergency Evacuation": route to the nearest open relief centre,
-/// with the last route kept for offline use.
 class EvacuationRouteService {
   EvacuationRouteService({
     required this.evacuation,
@@ -156,11 +145,9 @@ class EvacuationRouteService {
   final RouteStore store;
   final DateTime Function() _clock;
 
-  /// A saved route is only reused if the user is still this close to where it started.
   final double reuseWithinKm;
 
-  /// Returns null when no relief centre is open with space.
-  /// "Nearest" is by straight line; the route itself follows roads.
+  /// Null when no centre is open with space. Nearest by straight line.
   Future<EvacuationRoute?> toNearest(GeoPoint user) async {
     final near = await evacuation.nearest(user, limit: 1);
     if (near.isEmpty) return null;
@@ -194,7 +181,7 @@ class EvacuationRouteService {
       await store.save(jsonEncode(
           {'centreId': centre.id, 'savedAt': at.toUtc().toIso8601String(), 'plan': plan.toJson()}));
     } catch (_) {
-      // Saving is a bonus; a full phone must not block the live route.
+      // A full phone must not block the live route
     }
   }
 
@@ -208,7 +195,7 @@ class EvacuationRouteService {
       if (distanceKm(user, plan.from) > reuseWithinKm) return null;
       return (plan, DateTime.parse(j['savedAt'] as String));
     } catch (_) {
-      return null; // damaged saved route: behave as if there is none
+      return null; // damaged saved route
     }
   }
 

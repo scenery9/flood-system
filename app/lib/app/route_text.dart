@@ -3,10 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_controller.dart';
 
-/// Turn-by-turn wording in the app's language, built from the step type,
-/// so a route saved in English reads in Malay or Chinese without internet.
-/// Steps without a type (routes saved by an older version) keep the
-/// server's English text.
+/// Built from the step type so saved routes translate offline. Older steps keep the server's English.
 String stepText(BuildContext context, RouteStep s) {
   final kind = StepKind.fromOrs(s.type);
   if (kind == null) return s.instruction;
@@ -59,7 +56,6 @@ IconData stepIcon(RouteStep s) => switch (StepKind.fromOrs(s.type)) {
 
 String distanceText(double m) => m >= 1000 ? '${(m / 1000).toStringAsFixed(1)} km' : '${m.round()} m';
 
-/// "just now", "20 min ago", "3 h ago", "2 days ago".
 String savedAgo(BuildContext context, DateTime at) {
   final d = DateTime.now().difference(at);
   if (d.inMinutes < 1) return context.tr('just now', 'sebentar tadi', '刚刚');

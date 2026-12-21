@@ -1,6 +1,4 @@
-// Tests supabase/alerts.sql (push alert rules) on a local Postgres (PGlite),
-// with a small stand-in for Supabase Auth. Run:  npm install && npm run alerts
-// The timing cases match packages/flood_core/test/personalise_test.dart (TP24).
+// Tests alerts.sql on PGlite. Run with npm run alerts
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 
@@ -54,13 +52,11 @@ function check(name, ok, detail = '') {
 }
 const denied = (r) => !!r.error || r.count === 0;
 
-// River reading for a station at minute [min] after T0.
 let minute = 0;
 async function river(code, level, min = minute) {
   await db.exec(`insert into public.jps_river_levels values ('${code}', '${at(min)}', ${level})
                  on conflict (station_code, observed_at) do update set level_m = excluded.level_m`);
 }
-// One run of the 15-minute job: what is due, and mark it sent (like send-alerts).
 async function tick(min = minute, { send = true } = {}) {
   const r = await server(`select * from public.alerts_tick('${at(min)}')`);
   if (r.error) throw new Error(r.error);

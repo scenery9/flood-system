@@ -1,15 +1,6 @@
-"""Report figures from a run's test_predictions.csv (written by run.py):
-
-1. predicted_vs_actual.png: every test-day forecast against what really happened,
-   next hour (t+1) and next 3 hours (t+3). On the grey line = perfect.
-2. station_timeline.png: one station's real level through the test days, with the
-   1 h and 3 h forecasts drawn at the hour they were for.
+"""Report figures from test_predictions.csv. Needs matplotlib.
 
     python -m flood_ml.plot_predictions --run output --out ../docs/report/figures
-
-Needs matplotlib (report figures only; the pipeline itself does not use it).
-Colours: the dataviz reference palette (blue, orange, aqua), checked with its validator;
-orange is below 3:1 on white, so every line is also labelled at its end and dashed.
 """
 import argparse
 from pathlib import Path
@@ -19,7 +10,7 @@ import pandas as pd
 
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
-GLITCH_JUMP_M = 5.0  # the biggest real rise logged is 2.5 m in an hour (Kajang, 26 Nov 2026)
+GLITCH_JUMP_M = 5.0  # biggest real rise logged is 2.5 m in an hour
 
 
 def _style(ax):
@@ -33,8 +24,7 @@ def _style(ax):
 
 
 def pick_station(preds):
-    """The station whose real level moved most over the test days (most to see), among those
-    with most hours present and no jump above GLITCH_JUMP_M in one hour (a sensor fault, not a river)."""
+    """Station that moved most over the test days, skipping sensor faults."""
     p = preds[preds["horizon_h"] == 3].sort_values("time")
     counts = p.groupby("station_id")["level_m"].count()
     jump = p.groupby("station_id")["level_m"].apply(lambda v: v.diff().abs().max())
@@ -78,17 +68,17 @@ def timeline_figure(preds, station, path):
     series = [("Real level", real["time"], real["level_m"], BLUE, "-")]
     for h, colour, dash in ((1, AQUA, ":"), (3, ORANGE, "--")):
         q = p[p["horizon_h"] == h].sort_values("time")
-        # a forecast made at t is drawn at t+h, the hour it is for
+        # A forecast made at t is drawn at t+h
         series.append((f"{h} h forecast", q["time"] + pd.Timedelta(hours=h), q["level_m"] + q["predicted_change_m"],
                        colour, dash))
-    for (name, x, y, colour, dash), dy in zip(series, (0, 12, -12)):  # staggered so end labels never overlap
+    for (name, x, y, colour, dash), dy in zip(series, (0, 12, -12)):
         ax.plot(x, y, color=colour, linestyle=dash, linewidth=2, label=name)
         ax.annotate(name, (x.iloc[-1], y.iloc[-1]), xytext=(6, dy), textcoords="offset points", va="center",
                     color=INK, fontsize=9)
     ax.set_title(f"Station {station}: real level and forecasts, test days", color=INK, loc="left", fontsize=12, pad=28)
     ax.set_ylabel("River level (m)", color=MUTED)
     ax.set_xlabel("Malaysia time", color=MUTED)
-    ax.legend(frameon=False, loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, labelcolor=INK)  # above the plot
+    ax.legend(frameon=False, loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, labelcolor=INK)
     ax.margins(x=0.12)
     _style(ax)
     fig.autofmt_xdate()

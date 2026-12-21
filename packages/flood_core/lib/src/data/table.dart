@@ -1,6 +1,3 @@
-/// A simple "table" of records keyed by id. Services only know this interface.
-/// Tests use [MemoryTable]; a Supabase version can be added later per table
-/// without changing any service.
 abstract class Table<T> {
   Future<List<T>> all();
   Future<T?> byId(String id);
@@ -11,7 +8,7 @@ abstract class Table<T> {
 class MemoryTable<T> implements Table<T> {
   final Map<String, T> _rows = {};
 
-  /// Set to true in tests to simulate storage being unreachable.
+  /// Simulates unreachable storage in tests
   bool fail = false;
   void _check() {
     if (fail) throw StateError('storage unavailable');
@@ -42,7 +39,6 @@ class MemoryTable<T> implements Table<T> {
   }
 }
 
-/// Makes new record ids. Supabase will generate real ids later.
 typedef IdGenerator = String Function();
 
 IdGenerator sequentialIds([String prefix = 'id']) {

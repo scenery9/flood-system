@@ -23,7 +23,7 @@ const RANK: Record<string, number> = { normal: 0, alert: 1, warning: 2, danger: 
 
 const m2 = (v: number) => v.toFixed(2);
 
-/** One phone and one station may have two rules due at once (level and height): send one message. */
+/** One message when a phone has a level rule and a height rule due for the same station. */
 export function groupDue(rows: DueAlert[]): DueAlert[][] {
   const groups = new Map<string, DueAlert[]>();
   for (const r of rows) {
@@ -35,7 +35,6 @@ export function groupDue(rows: DueAlert[]): DueAlert[][] {
   return [...groups.values()];
 }
 
-/** Title and body for one group. Prefers the risk-level rule; else the height rule. */
 export function alertText(group: DueAlert[]): { title: string; body: string } {
   const risk = group.filter((r) => r.kind === 'risk').sort((a, b) => RANK[b.level] - RANK[a.level])[0];
   const r = risk ?? group[0];

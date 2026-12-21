@@ -1,8 +1,4 @@
-// Tests supabase/weather.sql (rain forecast), supabase/jkr.sql (JKR disaster incidents)
-// and supabase/flood_events.sql (one row per flood spot)
-// on a local Postgres (PGlite), after readings.sql: everyone may read, only the logger
-// (service_role) may write, and no column exists for the JKR officer's personal details.
-// Run:  npm install && npm test
+// Tests weather.sql, jkr.sql and flood_events.sql on PGlite. Run with npm test
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 
@@ -81,8 +77,7 @@ r = await db.query(`select column_name from information_schema.columns
     and column_name in ('report_by', 'phone_no', 'phone_no_office', 'user_id', 'action_by_id', 'verification_note')`);
 check('no JKR table has a column for personal details', r.rows.length === 0, r.rows);
 
-// WJ4 flood spots: every report counts, except a re-post of the same spot
-// (same road, within 3 hours, under 300 m). 10637 is already stored above.
+// WJ4 every report counts except a re-post (same road, within 3 hours, under 300 m)
 r = await as('service_role', `insert into public.jkr_incident
   (incident_id, type, type_ms, occurred_at, lat, lon, district, route_name, depth_m, last_seen_at) values
   (10636, 'Flood', 'Banjir', '2026-11-25T01:00:00Z', 2.815525, 101.661452, 'Kuala Langat', 'JALAN TM 3', 0.1, '2026-11-27T07:27:00Z'),

@@ -14,14 +14,10 @@ class MapPin {
   final String semantics;
   final bool selected;
 
-  /// Short text under the pin (e.g. "42 mm/h").
   final String? text;
 }
 
-/// A simple map of what is near you, drawn from real coordinates: you in
-/// the middle, distance rings, and pins at their true direction and
-/// distance. Works offline and needs no map key. Turn-by-turn directions
-/// open in Google Maps.
+/// Offline map from real coordinates, needing no map key.
 class NearbyMap extends StatelessWidget {
   const NearbyMap({super.key, required this.center, required this.pins, this.routeToId, this.onPinTap, this.height = 320, required this.youLabel, this.legend});
   final GeoPoint center;
@@ -34,7 +30,6 @@ class NearbyMap extends StatelessWidget {
 
   static const _nice = [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0];
 
-  /// East and north distance in km from [center].
   Offset _km(GeoPoint p) => Offset(
         (p.lon - center.lon) * 111.32 * math.cos(center.lat * math.pi / 180),
         (p.lat - center.lat) * 110.57,
@@ -79,7 +74,6 @@ class NearbyMap extends StatelessWidget {
                   ),
                 ),
               ),
-              // You.
               Positioned(
                 left: mid.dx - 12,
                 top: mid.dy - 12,
@@ -190,7 +184,7 @@ class _MapPainter extends CustomPainter {
       tp.paint(canvas, mid + Offset(4, -r - 2));
     }
     if (route != null) {
-      // Straight dotted line: direction only. Real roads come from Google Maps.
+      // Direction only, real roads come from Google Maps
       final p = Paint()
         ..color = routeColor
         ..strokeWidth = 5

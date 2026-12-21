@@ -1,5 +1,4 @@
-// TP80-TP86: easier alerts, offline route guide, station lists by distance,
-// household counts, public flood reports and the relief-centre headcount.
+// TP80-TP86: alerts, route guide, station lists, reports and headcount.
 import 'dart:convert';
 
 import 'package:flood_core/flood_core.dart';
@@ -176,6 +175,21 @@ void main() {
       expect(low.banner, isNull);
     });
 
+    test('a river level alert shows for any station once the height is reached, even unsaved and far away', () {
+      final user = GeoPoint(2.5, 102.8);
+      final statuses = [
+        assess(st('FARD', loc: GeoPoint(4.0, 101.0)), rd('FARD', river: 17), user: user), // far, not saved
+        assess(st('LOW', loc: GeoPoint(4.0, 101.0)), rd('LOW', river: 12.5), user: user), // below the set height
+        assess(st('OLD', loc: GeoPoint(4.0, 101.0)), rd('OLD', river: 17, minAgo: 600), user: user), // stale
+      ];
+      final r = activeAlerts(
+          statuses: statuses, savedIds: {}, minLevel: RiskLevel.danger, heights: {'FARD': 16.2, 'LOW': 14.5, 'OLD': 16.2});
+      expect([for (final x in r.now) x.status.station.id], ['FARD']);
+      expect(r.now.single.why, AlertWhy.myLevel);
+      expect(activeAlerts(statuses: statuses, savedIds: {}, heights: {'FARD': 17}).now.single.why, AlertWhy.myLevel,
+          reason: 'exactly at the height counts, same as the server');
+    });
+
     test('nearest station: fresh readings only', () {
       final user = GeoPoint(2.5, 102.8);
       final statuses = [
@@ -255,45 +269,9 @@ void main() {
     });
   });
 
-  group('TP86 Flood reports and headcount', () {
-    FloodReportDraft draft({ReportKind kind = ReportKind.damage, DateTime? at, DamageType? type = DamageType.road,
-            DamageSeverity? severity = DamageSeverity.severe, String text = '', String ref = 'ref-1'}) =>
-        FloodReportDraft(
-            kind: kind, location: a, occurredAt: at ?? kNow.subtract(const Duration(hours: 1)), clientRef: ref,
-            depth: DepthBand.knee, type: type, severity: severity, description: text);
-
-    test('report checks: no future time, at most 60 days old, damage needs type and severity', () {
-      final s = PublicReportsService(LocalReportsBackend(InMemorySettingsStore()), clock: fixedClock);
-      expect(() => s.checkReport(draft(at: kNow.add(const Duration(hours: 1)))), throwsA(isA<ValidationException>()));
-      expect(() => s.checkReport(draft(at: kNow.subtract(const Duration(days: 61)))), throwsA(isA<ValidationException>()));
-      expect(() => s.checkReport(draft(type: null)), throwsA(isA<ValidationException>()));
-      expect(() => s.checkReport(draft(text: 'x' * 501)), throwsA(isA<ValidationException>()));
-      s.checkReport(draft(kind: ReportKind.floodingNow, type: null, severity: null)); // no damage questions
-    });
-
-    test('what is sent: body-height depth with a rough metre value; damage fields only for damage', () {
-      final j = draft(kind: ReportKind.floodingNow).toJson();
-      expect(j['kind'], 'sighting');
-      expect(j['depth_band'], 'knee');
-      expect(j['depth_m'], 0.5);
-      expect(j.containsKey('type'), isFalse);
-      expect(draft().toJson()['severity'], 'severe');
-    });
-
-    test('phone-only version: a retry with the same reference is not added twice; newest first', () async {
-      final store = InMemorySettingsStore();
-      final s = PublicReportsService(LocalReportsBackend(store, clock: fixedClock), clock: fixedClock);
-      expect(s.reachesStaff, isFalse);
-      await s.submitReport(draft());
-      await s.submitReport(draft());
-      await s.submitReport(draft(kind: ReportKind.floodingNow, type: null, severity: null, ref: 'ref-2'));
-      final mine = await s.myReports();
-      expect([for (final r in mine) r.kind], [ReportKind.floodingNow, ReportKind.damage]);
-      expect(mine.last.status, ReportStatus.pending);
-    });
-
+  group('TP86 Headcount', () {
     test('headcount checks match the server', () {
-      final s = PublicReportsService(LocalReportsBackend(InMemorySettingsStore()), clock: fixedClock);
+      final s = PublicReportsService(LocalReportsBackend(InMemorySettingsStore()));
       expect(() => s.checkHeadcount(HeadcountDraft(total: 0)), throwsA(isA<ValidationException>()));
       expect(() => s.checkHeadcount(HeadcountDraft(total: 31)), throwsA(isA<ValidationException>()));
       expect(() => s.checkHeadcount(HeadcountDraft(total: 2, babies: 2, elderly: 1)), throwsA(isA<ValidationException>()));
@@ -306,15 +284,14 @@ void main() {
 
     test('headcount on the phone: send, arrive, leave (stops counting), remove', () async {
       final s = PublicReportsService(
-          LocalReportsBackend(InMemorySettingsStore(), clock: fixedClock, centreName: (id) => 'Hall $id'),
-          clock: fixedClock);
+          LocalReportsBackend(InMemorySettingsStore(), clock: fixedClock, centreName: (id) => 'Hall $id'));
       final h = await s.submitHeadcount(HeadcountDraft(
           total: 4, elderly: 1, adults: 2, children: 1, pets: 1, powerMachine: true,
           needs: {SpecialNeed.power, SpecialNeed.other}, otherNeed: ' halal food ', centreId: 'C1'));
       expect([h.adults, h.children, h.pets, h.powerMachine], [2, 1, 1, true]);
       expect(h.centreName, 'Hall C1');
       expect(h.otherNeed, 'halal food');
-      expect(h.expiresAt, kNow.add(const Duration(hours: 72)));
+      expect(h.expiresAt, kNow.add(const Duration(hours: 6))); // places held for 6 hours
       expect(h.isCurrent(kNow), isTrue);
       expect((await s.setHeadcountStatus(HeadcountStatus.arrived)).status, HeadcountStatus.arrived);
       final left = await s.setHeadcountStatus(HeadcountStatus.left);
@@ -327,29 +304,18 @@ void main() {
 
     test('Supabase: the right database functions, as the signed-in phone', () async {
       final http = FakeHttp()
-        ..reply('/rest/v1/rpc/submit_flood_report', 200, '"00000000-0000-0000-0000-000000000001"')
-        ..reply('/rest/v1/rpc/my_flood_reports', 200, jsonEncode([
-          {'id': 'r1', 'kind': 'sighting', 'occurred_at': '2026-11-17T02:00:00Z', 'status': 'verified', 'depth_band': 'waist'},
-          {'id': 'bad'}, // unreadable rows are skipped
-        ]))
         ..reply('/rest/v1/rpc/submit_headcount', 200, jsonEncode({
           'total': 3, 'babies': 1, 'elderly': 0, 'reduced_mobility': 0, 'needs': ['formula', 'unknown'],
           'other_need': '', 'status': 'on_the_way', 'updated_at': '2026-11-17T03:00:00Z',
           'expires_at': '2026-11-20T03:00:00Z', 'centre_id': 'uuid-1', 'centre_name': 'Dewan A',
         }))
         ..reply('/rest/v1/rpc/my_headcount', 200, 'null');
-      final s = PublicReportsService(SupabaseReportsBackend(http.api()), clock: fixedClock);
+      final s = PublicReportsService(SupabaseReportsBackend(http.api()));
       expect(s.reachesStaff, isTrue);
-      await s.submitReport(draft());
-      final sent = jsonDecode(http.calls.last.body!) as Map;
-      expect((sent['p'] as Map)['client_ref'], 'ref-1');
-      expect(http.calls.last.headers['Authorization'], startsWith('Bearer '));
-      final mine = await s.myReports();
-      expect(mine.single.status, ReportStatus.verified);
-      expect(mine.single.depth, DepthBand.waist);
       final h = await s.submitHeadcount(HeadcountDraft(total: 3, babies: 1, adults: 2, needs: {SpecialNeed.babyFormula}));
       expect(h.needs, {SpecialNeed.babyFormula});
       expect(h.centreName, 'Dewan A');
+      expect(http.calls.last.headers['Authorization'], startsWith('Bearer '));
       expect(await s.myHeadcount(), isNull);
     });
   });

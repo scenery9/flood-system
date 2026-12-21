@@ -1,5 +1,4 @@
-// TP72-TP73: phone notifications (push alerts) and river-level alerts.
-// The alert server is a fake; nothing is sent anywhere.
+// TP72-TP73: push alerts and river-level alerts against a fake server.
 import 'package:flood_app/app/app_controller.dart';
 import 'package:flood_app/app/platform.dart';
 import 'package:flood_app/app/sample_data.dart';
@@ -83,7 +82,8 @@ void main() {
       await app.start(tester);
       await tapIt(tester, find.text(buloh));
       await tapIt(tester, find.byKey(const ValueKey('height-alert')));
-      expect(find.text('From 8.20 m · suggested'), findsOneWidget);
+      expect(find.text('From 8.20 m'), findsOneWidget);
+      expect(find.text('Suggested'), findsOneWidget);
       expect(find.byKey(const ValueKey('height-field')), findsNothing, reason: 'nothing to type');
       await tapIt(tester, find.byKey(const ValueKey('level-warning')));
       expect(app.controller.heights, {'JHR-BULOH': 8.2});

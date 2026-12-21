@@ -3,8 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'phone_lock.dart';
 
-/// Shows [child] (the household details) only when the lock rules allow it.
-/// The rules themselves are in flood_core's HouseholdLockService.
+/// The rules are in flood_core's HouseholdLockService.
 class HouseholdLockGate extends StatefulWidget {
   const HouseholdLockGate({super.key, required this.lock, required this.phone, required this.child});
   final HouseholdLockService lock;
@@ -43,7 +42,7 @@ class _HouseholdLockGateState extends State<HouseholdLockGate> {
     if (turnOn) {
       await _refresh();
     } else if (mounted) {
-      setState(() => _step = LockStep.open); // said no: show the details this time
+      setState(() => _step = LockStep.open); // said no, so show the details this time
     }
   }
 

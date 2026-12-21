@@ -1,29 +1,4 @@
--- =====================================================================
--- Flood report triage for large floods: anti-spam limits, a credibility
--- score per report, and clusters for staff.
--- How to use: Supabase dashboard -> SQL Editor -> paste this whole file -> Run.
--- Run it once, AFTER shelter.sql.
---
--- Limits (on top of schema.sql's "5 waiting for review"):
---   * at most 3 reports an hour from one phone;
---   * official-data points and CORROBORATED need the reporter's phone to have
---     been within 5 km of the pin (the app sends its GPS; only the distance
---     is stored, not where the reporter was).
---
--- Credibility, 0-100, worked out when the report arrives:
---   up to 50  JPS fact support: the nearest gauge within 5 km of the pin was
---             at Alert (Waspada) or above, or had > 20 mm rain in the 3 hours
---             before (25 for 5-20 mm)
---   up to 50  crowd consensus: 25 for each OTHER phone that reported within
---             1 km and 60 minutes with the same kind/type or a similar
---             description (pg_trgm similarity > 0.35)
---   CORROBORATED = 70 or more, and the reporter was within 5 km.
--- It is a triage aid for staff, never shown to the public as "true".
---
--- Clusters (report_clusters): reports in the same ~500 m grid cell
--- (0.0045 degrees) and the same 30-minute window, ranked by severity and
--- count, so 10,000 reports become a short list of places.
--- =====================================================================
+-- Report limits, credibility score (0-100) and clusters for staff. Run after shelter.sql.
 
 create extension if not exists pg_trgm with schema extensions;
 
@@ -39,9 +14,7 @@ create index damage_reports_created_by_reporter_idx on public.damage_reports (re
 create index damage_reports_description_trgm on public.damage_reports
   using gin (description extensions.gin_trgm_ops);
 
--- ---------- scoring ----------
-
--- 0, 25 or 50 from JPS readings near (p_lat, p_lon) around p_at.
+-- 0, 25 or 50 from JPS readings near the pin
 create function private.report_fact_support(p_lat double precision, p_lon double precision,
     p_at timestamptz) returns smallint
 language sql stable security definer set search_path = ''
@@ -60,8 +33,7 @@ as $$
       order by r.observed_at desc limit 1) l
     where n.wl_alert is not null
   ), rain as (
-    -- hourly_mm is a rolling 60-minute total: add the readings nearest to
-    -- p_at, p_at - 1 h and p_at - 2 h.
+    -- hourly_mm is a rolling 60-minute total, so add readings at p_at, p_at - 1 h and p_at - 2 h
     select max(t.mm) as mm3
     from near n
     cross join lateral (
@@ -81,7 +53,7 @@ as $$
     else 0 end)::smallint
 $$;
 
--- Rate limit, district already set (triggers run in name order), then score.
+-- Runs after the district trigger because triggers run in name order
 create function public.damage_reports_triage() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -106,7 +78,6 @@ begin
          or (length(new.description) >= 8 and length(r.description) >= 8
              and extensions.similarity(r.description, new.description) > 0.35));
 
-  -- Never taken from the client.
   new.fact_support := case when near_ok then private.report_fact_support(new.lat, new.lon, at) else 0 end;
   new.consensus := least(50, 25 * others);
   new.credibility_score := new.fact_support + new.consensus;
@@ -116,7 +87,7 @@ end $$;
 create trigger damage_reports_triage before insert on public.damage_reports
   for each row execute function public.damage_reports_triage();
 
--- A review never changes the score or the reporter's distance.
+-- A review never changes the score
 create function public.damage_reports_keep_triage() returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -131,9 +102,7 @@ end $$;
 create trigger damage_reports_keep_triage before update on public.damage_reports
   for each row execute function public.damage_reports_keep_triage();
 
--- ---------- submitting: same as public_reports.sql, plus the reporter's GPS ----------
--- p also takes "reporter_lat", "reporter_lon": where the phone is now. Only
--- the distance to the pin is kept.
+-- Keeps only the reporter's distance to the pin, not their location
 create or replace function public.submit_flood_report(p jsonb) returns uuid
 language plpgsql security invoker set search_path = ''
 as $$
@@ -148,7 +117,7 @@ begin
   if me is null then raise exception 'Sign in first'; end if;
   if ref is not null then
     select id into existing from public.damage_reports where reporter_id = me and client_ref = ref;
-    if existing is not null then return existing; end if; -- a retry: same report
+    if existing is not null then return existing; end if;
   end if;
   happened := (p->>'occurred_at')::timestamptz;
   if happened is null then raise exception 'When did it happen?'; end if;
@@ -159,7 +128,7 @@ begin
        or (p->>'reporter_lon')::double precision not between -180 and 180 then
       raise exception 'Bad phone location';
     end if;
-    -- Haversine, written out: this function runs as the caller, who cannot use private.*.
+    -- Haversine written out, because the caller cannot use private.*
     select 2 * 6371 * asin(least(1, sqrt(
              power(sin(radians(b.la - a.la) / 2), 2)
              + cos(radians(a.la)) * cos(radians(b.la)) * power(sin(radians(b.lo - a.lo) / 2), 2))))
@@ -186,8 +155,6 @@ end $$;
 
 revoke execute on all functions in schema private from public;
 
--- ---------- clusters for staff ----------
-
 create function public.report_clusters(p_since timestamptz default now() - interval '24 hours',
     p_limit integer default 100)
 returns table (cell_lat double precision, cell_lon double precision, window_start timestamptz,
@@ -210,7 +177,7 @@ as $$
            + 2 * count(*) filter (where r.corroborated),
          (array_agg(r.id order by r.credibility_score desc, r.created_at))[1:20]
   from public.damage_reports r
-  where public.staff_role() is not null           -- staff only; row rules limit it to their area
+  where public.staff_role() is not null
     and coalesce(r.occurred_at, r.created_at) >= p_since
     and r.status in ('pending', 'verified')
   group by 1, 2, 3

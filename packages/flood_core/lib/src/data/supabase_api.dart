@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import '../services/settings_service.dart';
 
-/// One HTTP reply.
 class HttpReply {
   const HttpReply(this.status, this.body);
   final int status;
@@ -10,13 +9,10 @@ class HttpReply {
   bool get ok => status >= 200 && status < 300;
 }
 
-/// Sends one HTTP request. The Flutter app passes a small function built on
-/// the `http` package; tests pass a fake. Throws when there is no connection.
 typedef HttpSend = Future<HttpReply> Function(String method, Uri uri,
     {Map<String, String> headers, String? body});
 
-/// Supabase project address and its publishable key (safe to put in the app;
-/// row level security decides what it can reach). Never put a secret key here.
+/// Publishable key only, never a secret key.
 class SupabaseConfig {
   const SupabaseConfig({required this.url, required this.publishableKey});
   final String url;
@@ -30,7 +26,6 @@ class SupabaseConfig {
   }
 }
 
-/// Thrown when Supabase answers with an error or cannot be reached.
 class SupabaseException implements Exception {
   SupabaseException(this.message, {this.status});
   final String message;
@@ -39,10 +34,7 @@ class SupabaseException implements Exception {
   String toString() => 'SupabaseException${status == null ? '' : ' ($status)'}: $message';
 }
 
-/// Keeps this phone signed in as an anonymous Supabase user, so each phone
-/// has its own id for its alerts. No account or password is needed.
-/// The session (tokens) is kept in [store] so the same id is used after a
-/// restart. Requires "Allow anonymous sign-ins" in the Supabase dashboard.
+/// Anonymous sign-in, so each phone has its own id. The session is kept in [store].
 class SupabaseAuth {
   SupabaseAuth({required this.config, required this.send, required this.store, DateTime Function()? clock})
       : _clock = clock ?? DateTime.now;
@@ -54,11 +46,9 @@ class SupabaseAuth {
   _Session? _session;
   Future<String>? _pending;
 
-  /// The signed-in user id, once [accessToken] has worked.
   String? get userId => _session?.userId;
 
-  /// A valid access token: from memory, from the phone, refreshed, or from a
-  /// new anonymous sign-in, in that order. Calls at the same time share one request.
+  /// Concurrent calls share one request
   Future<String> accessToken() => _pending ??= _token().whenComplete(() => _pending = null);
 
   Future<String> _token() async {
@@ -71,7 +61,7 @@ class SupabaseAuth {
           query: {'grant_type': 'refresh_token'}, allowFail: true);
       if (refreshed != null) return _keep(refreshed, now);
     }
-    // No session, or the refresh token is no longer valid: sign in again.
+      // No session or the refresh token expired, so sign in again
     final fresh = await _call('/auth/v1/signup', {'data': <String, Object?>{}});
     return _keep(fresh!, now);
   }
@@ -87,7 +77,7 @@ class SupabaseAuth {
     try {
       await store.save(s.toMap());
     } catch (_) {
-      // Keeping the session is a bonus: a full phone must not stop the request.
+        // A full phone must not stop the request
     }
     return token;
   }
@@ -111,7 +101,6 @@ class SupabaseAuth {
     return j;
   }
 
-  /// Forgets the session (e.g. after the server says it is no longer valid).
   Future<void> forget() async {
     _session = null;
     try {
@@ -141,14 +130,12 @@ class _Session {
   }
 }
 
-/// Small Supabase client: public reads, database functions (RPC) and Edge
-/// Functions. Only what the app needs; no extra packages.
+/// Small client for reads, RPC and Edge Functions, with no extra packages.
 class SupabaseApi {
   SupabaseApi({required this.config, required this.send, this.auth});
   final SupabaseConfig config;
   final HttpSend send;
 
-  /// Needed for [rpc] and [function]; public [select] works without it.
   final SupabaseAuth? auth;
 
   Map<String, String> get _publicHeaders => {
@@ -162,23 +149,22 @@ class SupabaseApi {
     return {..._publicHeaders, 'Authorization': 'Bearer ${await a.accessToken()}', 'Content-Type': 'application/json'};
   }
 
-  /// Reads rows from a table or view the public may read, e.g.
-  /// select('jps_latest', {'select': '*'}).
-  Future<List<Map<String, dynamic>>> select(String table, Map<String, String> query) async {
-    final r = await _send('GET', config.uri('/rest/v1/$table', query), _publicHeaders, null);
+  /// [asUser] reads rows only the signed-in phone may see
+  Future<List<Map<String, dynamic>>> select(String table, Map<String, String> query, {bool asUser = false}) async {
+    final uri = config.uri('/rest/v1/$table', query);
+    final r = asUser
+        ? await _withUser((h) => _send('GET', uri, h, null))
+        : await _send('GET', uri, _publicHeaders, null);
     final j = _decode(r.body);
     if (j is! List) throw SupabaseException('Unexpected reply from $table');
     return [for (final row in j) if (row is Map<String, dynamic>) row];
   }
 
-  /// Calls a database function as the signed-in phone. Returns its JSON result.
   Future<Object?> rpc(String name, Map<String, Object?> args) async {
     final r = await _withUser((h) => _send('POST', config.uri('/rest/v1/rpc/$name'), h, jsonEncode(args)));
     return r.body.trim().isEmpty ? null : _decode(r.body);
   }
 
-  /// Calls an Edge Function as the signed-in phone. Returns the reply as it
-  /// came (the caller checks the status).
   Future<HttpReply> function(String name, Map<String, Object?> body) async {
     final h = await _userHeaders();
     try {
@@ -190,8 +176,7 @@ class SupabaseApi {
     }
   }
 
-  /// Runs [call] with the user's token; if the server rejects the token,
-  /// signs in again once and retries.
+  /// Signs in again once and retries if the token is rejected
   Future<HttpReply> _withUser(Future<HttpReply> Function(Map<String, String>) call) async {
     try {
       return await call(await _userHeaders());

@@ -8,7 +8,7 @@ DISTRICT_IDS = range(1, 10)
 MYT = timezone(timedelta(hours=8))
 FAULT_BELOW = -8888  # -9999 offline, -8888 estimated
 HEADERS = {"User-Agent": "fyp-flood-logger (student project; reads public data every 15 min)"}
-TIMEOUT_S = 30
+TIMEOUT_S = (10, 30)
 MAX_CLOCK_AHEAD = timedelta(minutes=10)
 # Stuck stations show readings from months ago, and the archive needs days to close
 MAX_READING_AGE = timedelta(hours=24)

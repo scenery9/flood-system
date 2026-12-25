@@ -2,7 +2,6 @@
 import 'package:flood_app/screens/home/home_screen.dart';
 import 'package:flood_core/flood_core.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 
 import 'helpers.dart';
 

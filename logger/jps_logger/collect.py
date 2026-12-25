@@ -51,8 +51,11 @@ class _Run:
         self._lists = None
         self._ids = {"river": {}, "rain": {}}  # national id -> Selangor code
         self._stored_ids = None
+        self._api_down = False
 
     def _station_lists(self):
+        if self._api_down:
+            return {"wl": [], "rf": []}
         if self._lists is None:
             self._lists = {}
             for name, path in (("wl", "StationRiverLevels"), ("rf", "StationRainfalls")):
@@ -68,8 +71,13 @@ class _Run:
                   else "StationRainfalls/GetRFAllStationData")
         payloads, failed = [], 0
         for d in jps.DISTRICT_IDS:
+            if self._api_down:
+                break
             try:
                 payloads.append(self.fetch(f"{prefix}/{d}"))
+            except requests.ConnectionError as e:
+                self._api_down = True
+                self.problems.append(f"Selangor API unreachable ({type(e).__name__}), using the second source")
             except Exception as e:  # noqa: BLE001 - report and carry on with other districts
                 failed += 1
                 self.problems.append(f"district {d} {KINDS[kind]}: {type(e).__name__}")

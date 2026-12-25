@@ -258,3 +258,16 @@ def test_training_dry_run_stores_nothing():
     msgs = []
     collect.log_training(training_pages(), None, NOW, msgs.append, states=("Terengganu",))
     assert msgs[-1].startswith("Training states: Terengganu ")
+
+
+def test_unreachable_selangor_api_is_tried_once_then_the_pages_are_used():
+    import requests
+    calls = []
+
+    def down(path):
+        calls.append(path)
+        raise requests.ConnectTimeout("no answer")
+    store, msgs = FakeStore(stored_ids=[]), []
+    assert collect.run(down, store, NOW, msgs.append, fetch_page=pages()) == 0
+    assert len(calls) == 1
+    assert any("Selangor API unreachable" in m for m in msgs)

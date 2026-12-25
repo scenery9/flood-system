@@ -352,9 +352,15 @@ def log_training(fetch_page, store, now, out=print, states=TRAINING_STATES):
         counts.append(f"{state} {len(found['river'])} river, {len(found['rain'])} rain")
     levels, _ = drop_zero_glitches(_unique_readings(levels), {})
     rain = _unique_readings(rain)
+    total = len(levels) + len(rain)
+    levels = [r for r in levels if -100 < r["level_m"] < 1000]
+    rain = [r for r in rain if all(r.get(k) is None or 0 <= r[k] < cap
+                                   for k, cap in (("hourly_mm", 1000), ("today_mm", 2000)))]
     for p in problems:
         out(f"::warning::Training states: could not read {p}")
     out("Training states: " + "; ".join(counts))
+    if len(levels) + len(rain) < total:
+        out(f"Training states: {total - len(levels) - len(rain)} out-of-range readings dropped")
     if store is None:
         return
     try:

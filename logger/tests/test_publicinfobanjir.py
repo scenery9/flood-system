@@ -271,3 +271,14 @@ def test_unreachable_selangor_api_is_tried_once_then_the_pages_are_used():
     assert collect.run(down, store, NOW, msgs.append, fetch_page=pages()) == 0
     assert len(calls) == 1
     assert any("Selangor API unreachable" in m for m in msgs)
+
+
+def test_out_of_range_training_readings_are_dropped_not_the_whole_batch(monkeypatch):
+    real = collect.melaka.river_level_rows
+    monkeypatch.setattr(collect.melaka, "river_level_rows", lambda rows, now: real(rows, now) + [
+        {"station_code": "BAD1", "observed_at": "2026-12-25T16:30:00+00:00", "level_m": 1277.41}])
+    store, msgs = FakeStore(), []
+    collect.log_training(training_pages(), store, NOW, msgs.append, states=("Johor",))
+    levels = store.rows("training_river_levels")
+    assert levels and all(r["station_code"] != "BAD1" for r in levels)
+    assert msgs[-1] == "Training states: 1 out-of-range readings dropped"

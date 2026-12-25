@@ -1,8 +1,10 @@
-"""One logging run for Selangor and Melaka. Each state falls back to its second source when the first fails.
+"""One logging run for Selangor and Melaka, plus the training states. Each state falls back to its second source
+when the first fails.
 
     python -m jps_logger.collect [--dry-run]
 """
 import argparse
+import functools
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -26,6 +28,8 @@ MELAKA_CODES = {
     "0290301RF": "2421004",   # Kg. Sg. Siput (rain)
 }
 KINDS = {"river": "river level", "rain": "rainfall"}
+TRAINING_STATES = ("Kelantan", "Terengganu", "Pahang", "Johor")
+TRAINING_TABLES = {"stations": "training_stations", "river": "training_river_levels", "rain": "training_rainfall"}
 ID_COLUMNS = {"river": "jps_wl_id", "rain": "jps_rf_id"}
 _NO_POSITION = ("lat", "lon", "jps_wl_id", "jps_rf_id")
 
@@ -323,6 +327,39 @@ def run(fetch, store, now, out=print, fetch_page=None, sources=None):
     return 0
 
 
+def log_training(fetch_page, store, now, out=print, states=TRAINING_STATES):
+    problems = []
+    r = _Run(None, fetch_page, store, now, problems)
+    levels, rain, stations, counts = [], [], [], []
+    for state in states:
+        found = {}
+        for kind in KINDS:
+            url, parse = ((pib.river_url(state), pib.river_stations) if kind == "river"
+                          else (pib.rain_url(state), pib.rain_stations))
+            found[kind] = r._page(state, kind, "publicinfobanjir", url, parse) or []
+        levels += r._readings("river", found["river"], now)
+        rain += r._readings("rain", found["rain"], now)
+        stations += [{k: v for k, v in s.items() if k not in _NO_POSITION}
+                     for s in melaka.station_rows(found["river"], found["rain"], now, state=state)]
+        counts.append(f"{state} {len(found['river'])} river, {len(found['rain'])} rain")
+    levels, _ = drop_zero_glitches(_unique_readings(levels), {})
+    rain = _unique_readings(rain)
+    for p in problems:
+        out(f"::warning::Training states: could not read {p}")
+    out("Training states: " + "; ".join(counts))
+    if store is None:
+        return
+    try:
+        for table, rows, update in ((TRAINING_TABLES["stations"], _merge_stations(stations), True),
+                                    (TRAINING_TABLES["river"], levels, False),
+                                    (TRAINING_TABLES["rain"], rain, False)):
+            if rows:
+                store.insert(table, rows, ["station_code"] if update else ["station_code", "observed_at"],
+                             update_existing=update)
+    except RuntimeError as e:
+        out(f"::warning::Training states not stored: {e}")
+
+
 def get_page(url, session=None):
     s = session or requests
     r = s.get(url, headers=jps.HEADERS, timeout=jps.TIMEOUT_S)
@@ -339,8 +376,10 @@ def main():
     if not a.dry_run:
         from .store import Store
         store = Store()
-    code = run(lambda path: jps.get_json(path, session), store, datetime.now(timezone.utc),
-               fetch_page=lambda url: get_page(url, session))
+    now = datetime.now(timezone.utc)
+    page = functools.partial(get_page, session=session)
+    code = run(lambda path: jps.get_json(path, session), store, now, fetch_page=page)
+    log_training(page, store, now)
     sys.exit(code)
 
 

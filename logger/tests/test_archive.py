@@ -1,4 +1,5 @@
 import gzip
+import json
 from datetime import date, datetime, timezone
 
 import pandas as pd
@@ -121,9 +122,9 @@ def test_nothing_stored_yet(tmp_path):
 
 
 # AR3 cleanup
-def test_cleanup_deletes_only_archived_days_older_than_30_days(tmp_path):
+def test_cleanup_deletes_only_archived_days_older_than_14_days(tmp_path):
     old_archived, old_missing = date(2026, 10, 1), date(2026, 10, 2)
-    recent = date(2026, 11, 1)  # 19 days ago: kept
+    recent = date(2026, 11, 10)  # 10 days ago: kept
     store = FakeStore(levels=[lvl("A", day_bounds(d)[0], 1.0) for d in (old_archived, old_missing, recent)])
     for d in (old_archived, recent):
         write_day(archive_path(tmp_path, d), [], [])
@@ -136,14 +137,14 @@ def test_cleanup_deletes_only_archived_days_older_than_30_days(tmp_path):
     assert left == {day_bounds(old_missing)[0], day_bounds(recent)[0]}
 
 
-def test_exactly_30_days_are_kept(tmp_path):
-    keep_from = date(2026, 10, 21)  # TODAY minus 30 days
-    days = [date(2026, 10, 20), keep_from]
+def test_exactly_14_days_are_kept(tmp_path):
+    keep_from = date(2026, 11, 6)  # TODAY minus 14 days
+    days = [date(2026, 11, 5), keep_from]
     store = FakeStore(levels=[lvl("A", day_bounds(d)[0], 1.0) for d in days])
     for d in days:
         write_day(archive_path(tmp_path, d), [], [])
     archive.run_cleanup(store, tmp_path, TODAY, lambda m: None)
-    assert [s for _, s, _ in store.deleted] == [day_bounds(date(2026, 10, 20))[0]] * 2
+    assert [s for _, s, _ in store.deleted] == [day_bounds(date(2026, 11, 5))[0]] * 2
 
 
 # AR4 size check
@@ -231,3 +232,46 @@ def test_store_delete_first_time_and_size():
     assert s.storage_mb() == 123.4 and h.calls[-1][1].endswith("/rest/v1/rpc/jps_storage_mb")
     with pytest.raises(RuntimeError):
         Store("https://x.supabase.co", "k", session=Http(status=500)).delete_between("t", "a", "b")
+
+
+# AR5 training tables
+class TrainingStore(FakeStore):
+    def __init__(self, levels=(), rain=(), stations=(), missing=False):
+        super().__init__()
+        self.tables = {"training_river_levels": list(levels), "training_rainfall": list(rain)}
+        self.stations, self.missing = list(stations), missing
+
+    def first_time(self, table):
+        if self.missing:
+            raise RuntimeError(f"Supabase read of {table} failed: HTTP 404")
+        return super().first_time(table)
+
+    def select(self, table, params):
+        assert table == "training_stations"
+        return self.stations
+
+
+def test_training_tables_go_to_their_own_folder_with_station_levels(tmp_path):
+    d = date(2026, 11, 18)
+    store = TrainingStore(levels=[lvl("T1", day_bounds(d)[0], 2.0)],
+                          stations=[{"station_code": "T2", "state": "Johor"}, {"station_code": "T1", "state": "Pahang"}])
+    msgs = []
+    archive.run_training("archive", store, tmp_path / "training", TODAY, msgs.append)
+    assert read_archive(tmp_path / "training", d)[0] == [lvl("T1", "2026-11-17T16:00:00Z", 2.0)]
+    saved = json.loads((tmp_path / "training" / "stations.json").read_text(encoding="utf-8"))
+    assert [s["station_code"] for s in saved] == ["T1", "T2"]
+    assert "2 training stations saved" in msgs[-1]
+
+
+def test_training_cleanup_keeps_the_same_days(tmp_path):
+    old = date(2026, 11, 1)
+    store = TrainingStore(levels=[lvl("T1", day_bounds(old)[0], 2.0)])
+    write_day(archive_path(tmp_path, old), [], [])
+    archive.run_training("cleanup", store, tmp_path, TODAY, lambda m: None)
+    assert {t for t, _, _ in store.deleted} == {"training_river_levels", "training_rainfall"}
+
+
+def test_missing_training_tables_are_only_a_warning(tmp_path):
+    msgs = []
+    archive.run_training("archive", TrainingStore(missing=True), tmp_path, TODAY, msgs.append)
+    assert msgs == [msgs[0]] and msgs[0].startswith("::warning::Training tables skipped")

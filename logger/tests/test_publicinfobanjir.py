@@ -216,3 +216,45 @@ def test_rain_and_river_rows_of_one_station_are_merged():
     rows = [r for r in store.rows("jps_stations") if r["station_code"] == "BKLG0002L"]
     assert len(rows) == 1 and rows[0]["has_river_level"] and rows[0]["has_rainfall"]
     assert rows[0]["wl_alert"] == 4.4 and rows[0]["jps_rf_id"] == "3015084"
+
+
+# LG7 training states
+def training_pages(down=()):
+    def fetch_page(url):
+        if any(d in url for d in down):
+            raise ConnectionError("down")
+        return page("pib_sel_wl.html" if "aras-air" in url else "pib_sel_rf.html")
+    return fetch_page
+
+
+def test_training_states_go_to_the_training_tables_only():
+    store, msgs = FakeStore(), []
+    collect.log_training(training_pages(), store, NOW, msgs.append, states=("Johor",))
+    tables = {t for t, *_ in store.calls}
+    assert tables == {"training_stations", "training_river_levels", "training_rainfall"}
+    stations = store.rows("training_stations")
+    assert stations and all(s["state"] == "Johor" and "lat" not in s and "jps_wl_id" not in s for s in stations)
+    assert store.rows("training_river_levels") and store.rows("training_rainfall")
+    assert msgs[-1].startswith("Training states: Johor ")
+
+
+def test_a_failing_training_state_is_only_a_warning():
+    store, msgs = FakeStore(), []
+    collect.log_training(training_pages(down=("state=KEL",)), store, NOW, msgs.append, states=("Kelantan", "Johor"))
+    assert any(m.startswith("::warning::Training states: could not read Kelantan") for m in msgs)
+    assert "Kelantan 0 river, 0 rain" in msgs[-1] and store.rows("training_river_levels")
+
+
+def test_refused_training_rows_are_only_a_warning():
+    class Refusing(FakeStore):
+        def insert(self, table, rows, conflict_cols, update_existing=False):
+            raise RuntimeError("Supabase refused training_stations rows: HTTP 404")
+    msgs = []
+    collect.log_training(training_pages(), Refusing(), NOW, msgs.append, states=("Pahang",))
+    assert msgs[-1].startswith("::warning::Training states not stored")
+
+
+def test_training_dry_run_stores_nothing():
+    msgs = []
+    collect.log_training(training_pages(), None, NOW, msgs.append, states=("Terengganu",))
+    assert msgs[-1].startswith("Training states: Terengganu ")

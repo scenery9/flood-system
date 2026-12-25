@@ -1,6 +1,7 @@
 """Exports readings as station_id,time,rainfall_mm,river_level_m for ml/. Archive first, Supabase only for newer days.
 
     python -m jps_logger.export --since 2026-11-17 [--stations ../ml/stations_klang.json] [--no-database] --out readings.csv
+    python -m jps_logger.export --since 2026-12-26 --training --out readings_training.csv
 """
 import argparse
 import json
@@ -9,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .archive import DATA_DIR, read_archive
+from .archive import DATA_DIR, TRAINING_DIR, TRAINING_TABLES, TABLES, read_archive
 from .rain import increments
 
 COLUMNS = ["station_id", "time", "rainfall_mm", "river_level_m"]
@@ -56,24 +57,28 @@ def main():
     p.add_argument("--stations", help="only these stations (a stations JSON file) and their upstream stations")
     p.add_argument("--data", default=str(DATA_DIR), help="archive folder (default: data/ in the repository)")
     p.add_argument("--no-database", action="store_true", help="use the archive files only")
+    p.add_argument("--training", action="store_true", help="export the training states instead")
     p.add_argument("--out", default="readings.csv")
     a = p.parse_args()
     since_ts = pd.Timestamp(a.since, tz="UTC")
     since = since_ts.strftime("%Y-%m-%dT%H:%M:%SZ")
     codes = codes_from_stations_file(a.stations) if a.stations else None
+    root, tables = a.data, TABLES
+    if a.training:
+        root, tables = (TRAINING_DIR if a.data == str(DATA_DIR) else a.data), TRAINING_TABLES
 
-    levels, rain = read_archive(a.data, (since_ts - pd.Timedelta(days=1)).date())
+    levels, rain = read_archive(root, (since_ts - pd.Timedelta(days=1)).date())
     keep = lambda r: (codes is None or r["station_code"] in codes) and pd.Timestamp(r["observed_at"]) >= since_ts
     levels, rain = [r for r in levels if keep(r)], [r for r in rain if keep(r)]
     if not a.no_database:
         from .store import Store
         store = Store()
-        db_since = database_since(since_ts, a.data).strftime("%Y-%m-%dT%H:%M:%SZ")
+        db_since = database_since(since_ts, root).strftime("%Y-%m-%dT%H:%M:%SZ")
         filters = [("observed_at", f"gte.{db_since}")]
         if codes:
             filters.append(("station_code", "in.(" + ",".join(codes) + ")"))
-        levels += store.select_all("jps_river_levels", "station_code,observed_at,level_m", filters)
-        rain += store.select_all("jps_rainfall", "station_code,observed_at,today_mm", filters)
+        levels += store.select_all(tables["level"][0], "station_code,observed_at,level_m", filters)
+        rain += store.select_all(tables["rain"][0], "station_code,observed_at,today_mm", filters)
     df = to_model_csv(levels, rain)
     df.to_csv(a.out, index=False)
     print(f"Wrote {len(df)} rows for {df['station_id'].nunique()} stations to {a.out}")

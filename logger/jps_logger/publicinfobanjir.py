@@ -1,10 +1,12 @@
-"""National JPS pages, a second source for both states. No positions. Bad rows are skipped, never guessed."""
+"""National JPS pages: a second source for Selangor and Melaka, the only one for the training states.
+No positions. Bad rows are skipped, never guessed."""
 from html.parser import HTMLParser
 
 from . import jps
 
 BASE = "https://publicinfobanjir.water.gov.my"
-STATE_CODES = {"Selangor": "SEL", "Melaka": "MLK"}
+STATE_CODES = {"Selangor": "SEL", "Melaka": "MLK", "Kelantan": "KEL", "Terengganu": "TRG", "Pahang": "PHG",
+               "Johor": "JHR"}
 
 
 def river_url(state):

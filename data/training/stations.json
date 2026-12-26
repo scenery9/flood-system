@@ -104,6 +104,19 @@
   "wl_danger": null
  },
  {
+  "station_code": "0320091RF",
+  "state": "Johor",
+  "name": "Ldg. Segamat",
+  "district": "SEGAMAT",
+  "river_basin": null,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
   "station_code": "0320191RF",
   "state": "Johor",
   "name": "Ldg. Ban Heng",
@@ -718,6 +731,19 @@
   "station_code": "0360081RF",
   "state": "Johor",
   "name": "Pintu Kawalan Tampok",
+  "district": "BATU PAHAT",
+  "river_basin": null,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
+  "station_code": "0360201RF",
+  "state": "Johor",
+  "name": "Pintu Pasang Surut Kg. Sg. Rengit",
   "district": "BATU PAHAT",
   "river_basin": null,
   "has_river_level": false,
@@ -2184,6 +2210,19 @@
   "wl_danger": null
  },
  {
+  "station_code": "0552211RF",
+  "state": "Pahang",
+  "name": "Empangan Repas",
+  "district": "BENTONG",
+  "river_basin": null,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
   "station_code": "0552231WL",
   "state": "Pahang",
   "name": "Sg. Jelai di Jeram Bungor",
@@ -2695,6 +2734,19 @@
   "state": "Pahang",
   "name": "Pusat Latihan JAKOA KM. 56 (Bt. 34) F1",
   "district": "MARAN",
+  "river_basin": null,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
+  "station_code": "0552691RF",
+  "state": "Pahang",
+  "name": "Sg. Chalit",
+  "district": "RAUB",
   "river_basin": null,
   "has_river_level": false,
   "has_rainfall": true,
@@ -4485,6 +4537,19 @@
   "wl_danger": 13
  },
  {
+  "station_code": "0680261RF",
+  "state": "Terengganu",
+  "name": "Hulu Sg. Tarom",
+  "district": "SETIU",
+  "river_basin": null,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
   "station_code": "0680271WL",
   "state": "Terengganu",
   "name": "Sg. Setiu di Jambatan Permaisuri",
@@ -5484,6 +5549,19 @@
   "wl_alert": 1.5,
   "wl_warning": 1.7,
   "wl_danger": 1.85
+ },
+ {
+  "station_code": "0731311RF",
+  "state": "Kelantan",
+  "name": "JPS Machang",
+  "district": "MACHANG",
+  "river_basin": null,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
  },
  {
   "station_code": "0731321RF",
@@ -6580,8 +6658,8 @@
  {
   "station_code": "1835001",
   "state": "Johor",
-  "name": "Layang-Layang",
-  "district": "KLUANG",
+  "name": "Ladang Pekan",
+  "district": "KOTA TINGGI",
   "river_basin": null,
   "has_river_level": false,
   "has_rainfall": true,
@@ -7124,6 +7202,19 @@
   "wl_danger": null
  },
  {
+  "station_code": "2130002",
+  "state": "Johor",
+  "name": "Kangkar Chaah",
+  "district": "SEGAMAT",
+  "river_basin": null,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
   "station_code": "2130068",
   "state": "Johor",
   "name": "Ladang Union",
@@ -7161,6 +7252,19 @@
   "wl_alert": 6,
   "wl_warning": 6.5,
   "wl_danger": 7
+ },
+ {
+  "station_code": "2130402",
+  "state": "Johor",
+  "name": "Sg. Lenik di Kangkar Chaah",
+  "district": "SEGAMAT",
+  "river_basin": "Sungai Batu Pahat",
+  "has_river_level": true,
+  "has_rainfall": false,
+  "wl_normal": 11,
+  "wl_alert": 12.6,
+  "wl_warning": 12.72,
+  "wl_danger": 13
  },
  {
   "station_code": "2130422",
@@ -7215,6 +7319,19 @@
   "wl_danger": 14.5
  },
  {
+  "station_code": "2225001",
+  "state": "Johor",
+  "name": "Kg. Seri Ma'amor",
+  "district": "TANGKAK",
+  "river_basin": null,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
   "station_code": "2225002",
   "state": "Johor",
   "name": "Paya Mas",
@@ -7226,6 +7343,19 @@
   "wl_alert": null,
   "wl_warning": null,
   "wl_danger": null
+ },
+ {
+  "station_code": "2225401",
+  "state": "Johor",
+  "name": "Sg. Tangkak di Kg. Seri Ma'amor",
+  "district": "TANGKAK",
+  "river_basin": "Sungai Kesang (Johor)",
+  "has_river_level": true,
+  "has_rainfall": false,
+  "wl_normal": 2,
+  "wl_alert": 3,
+  "wl_warning": 3.5,
+  "wl_danger": 4
  },
  {
   "station_code": "2226001",

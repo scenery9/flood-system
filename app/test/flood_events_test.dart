@@ -16,14 +16,17 @@ void main() {
     expect(find.text('Ongoing (1)'), findsOneWidget);
     expect(find.byKey(const ValueKey('flood-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('flood-2')), findsNothing);
-    expect(tester.widget<Text>(find.byKey(const ValueKey('flood-peak'))).data, 'Danger'); // beside the place
-    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'River peak: Danger'), findsOneWidget); // read aloud in full
+    expect(find.textContaining('river reached Danger'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is RiskDot && w.label == 'River peak: Danger'), findsOneWidget); // read aloud in full
 
     // Settled: only the settled one, with why.
     await tapIt(tester, find.text('Settled (1)'));
     expect(find.byKey(const ValueKey('flood-1')), findsNothing);
     expect(find.byKey(const ValueKey('flood-2')), findsOneWidget);
-    expect(find.textContaining('Rivers nearby stayed at Alert or lower for 8 days'), findsOneWidget);
+    await tapIt(tester, find.byKey(const ValueKey('flood-2')));
+    expect(find.textContaining('Rivers nearby stayed at Alert or lower for 8 days'), findsOneWidget); // the reason is on its own page
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     // Detail of the ongoing one.
     await tapIt(tester, find.text('Ongoing (1)'));

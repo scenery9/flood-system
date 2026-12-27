@@ -103,7 +103,7 @@ extension AppThemeX on BuildContext {
   TextTheme get text => Theme.of(this).textTheme;
 }
 
-const double kCardRadius = 20;
+const double kCardRadius = 16;
 const double kButtonRadius = 16;
 const double kMinTap = 48;
 

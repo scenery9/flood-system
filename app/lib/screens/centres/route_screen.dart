@@ -8,6 +8,7 @@ import '../../app/route_text.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_map.dart';
 import '../../widgets/common.dart';
+import 'centre_changed_notice.dart';
 import 'centres_screen.dart' show distanceWithoutRoute;
 import '../../widgets/read_aloud_button.dart';
 import 'headcount_screen.dart';
@@ -34,16 +35,24 @@ class _RouteScreenState extends State<RouteScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_result == null) _load();
+    // Also finds the route again when staff move or check the map pin
+    final c = AppScope.of(context).centreNow(widget.centre);
+    final to = (c.location.lat, c.location.lon, c.locationChecked);
+    if (to == _to) return;
+    _to = to;
+    _load();
   }
+
+  (double, double, bool)? _to;
 
   Future<void> _load({bool fresh = false}) async {
     final app = AppScope.read(context);
     if (fresh) setState(() => _updating = true);
     if (fresh) await app.refresh();
     if (!mounted) return;
-    final r = await app.routeTo(widget.centre, fresh: fresh);
-    if (mounted) {
+    final to = _to;
+    final r = await app.routeTo(app.centreNow(widget.centre), fresh: fresh);
+    if (mounted && to == _to) {
       setState(() {
         _result = r;
         _updating = false;
@@ -97,7 +106,7 @@ class _RouteScreenState extends State<RouteScreen> {
     final app = AppScope.of(context);
     final r = _result;
     final plan = r?.plan;
-    final c = widget.centre;
+    final c = app.centreNow(widget.centre);
     final straightKm = distanceKm(app.userLocation, c.location);
     final hazards = plan == null ? const <RouteHazard>[] : routeHazards(plan, app.statuses);
     final old = r?.savedAt != null && DateTime.now().difference(r!.savedAt!) > SavedRoute.oldAfter;
@@ -113,16 +122,14 @@ class _RouteScreenState extends State<RouteScreen> {
     final stepLine = plan == null ? null : stepPath(plan, step);
     final canTranslate = plan == null || plan.steps.every((s) => StepKind.fromOrs(s.type) != null);
 
-    Widget googleButton() => OutlinedButton.icon(
-          key: const ValueKey('route-google'),
-          onPressed: () async {
-            final host = dialogHost(context);
-            final msg = context.tr('Could not open maps.', 'Peta tidak dapat dibuka.', '无法打开地图。');
-            if (!await app.deps.opener.open(app.directionsTo(c)) && host.mounted) await showProblem(host, msg);
-          },
-          icon: const Icon(Icons.open_in_new),
-          label: Text(context.tr('Open in Google Maps', 'Buka dalam Google Maps', '在Google地图中打开')),
-        );
+    Future<void> openGoogle() async {
+      final host = dialogHost(context);
+      final msg = context.tr('Could not open maps.', 'Peta tidak dapat dibuka.', '无法打开地图。');
+      if (!await app.deps.opener.open(app.directionsTo(c)) && host.mounted) await showProblem(host, msg);
+    }
+
+    final googleLabel = context.tr('Open in Google Maps', 'Buka dalam Google Maps', '在Google地图中打开');
+    void openHeadcount() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HeadcountScreen(centre: c)));
 
     String savedLine() {
       final ago = savedAgo(context, r!.savedAt!);
@@ -134,9 +141,27 @@ class _RouteScreenState extends State<RouteScreen> {
           '路线已于 $ago 保存，没有网络也能使用。');
     }
 
+    final canRetry =
+        r != null && r.error != RouteError.notSetUp && r.error != RouteError.unchecked && r.error != RouteError.tooFar;
+    const spinner = SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5));
+
     return SubPage(
       title: context.tr('Route to centre', 'Laluan ke pusat', '前往疏散中心的路线'),
+      actions: [
+        if (plan != null)
+          IconButton(
+            key: const ValueKey('route-update'),
+            tooltip: _updating
+                ? context.tr('Updating route…', 'Mengemas kini laluan…', '正在更新路线……')
+                : context.tr('Update route from where I am', 'Kemas kini laluan dari lokasi saya', '从我的位置更新路线'),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            color: context.colors.primary,
+            onPressed: _updating ? null : () => _load(fresh: true),
+            icon: _updating ? spinner : const Icon(Icons.refresh),
+          ),
+      ],
       children: [
+        CentreChangedNotice(c),
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: kMargin),
@@ -167,91 +192,90 @@ class _RouteScreenState extends State<RouteScreen> {
             straightLine: plan == null,
             highlight: stepLine,
             controller: _map,
-            height: 280,
+            height: 220,
           ),
         ),
-        const SizedBox(height: kGap),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: kMargin),
-          child: AppCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(c.name, style: context.text.titleLarge),
-              const SizedBox(height: 4),
-              if (r == null)
-                Row(children: [
-                  const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5)),
-                  const SizedBox(width: 12),
-                  Text(context.tr('Finding the road route…', 'Mencari laluan jalan…', '正在寻找道路路线……'), style: context.text.bodyLarge),
-                ])
-              else if (plan != null) ...[
-                Text(
-                  context.tr('${plan.distanceKm.toStringAsFixed(1)} km · about ${plan.durationMin} min by car',
-                      '${plan.distanceKm.toStringAsFixed(1)} km · kira-kira ${plan.durationMin} min dengan kereta',
-                      '${plan.distanceKm.toStringAsFixed(1)} 公里 · 开车约 ${plan.durationMin} 分钟'),
-                  style: context.text.titleMedium!.copyWith(fontFeatures: AppText.tabular),
-                ),
-                if (r.savedAt != null) ...[
-                  const SizedBox(height: 4),
-                  Text(savedLine(), key: const ValueKey('route-saved'), style: context.text.bodyMedium),
-                ],
-              ] else ...[
-                Text(
-                  switch (r.error) {
-                    RouteError.notSetUp => context.tr('Road route inside the app is not set up yet.',
-                        'Laluan jalan dalam aplikasi belum disediakan.', '应用内道路路线尚未设置。'),
-                    RouteError.unchecked => context.tr(
-                        "This centre's location has not been checked yet, so the app gives no route. Google Maps searches for it by name.",
-                        'Lokasi pusat ini belum disemak, jadi aplikasi tidak memberi laluan. Google Maps mencarinya mengikut nama.',
-                        '此中心的位置尚未核实，因此应用不提供路线。Google地图会按名称搜索。'),
-                    RouteError.tooFar => context.tr(
-                        'This centre is too far for a route in the app (over ${maxRouteKm.toStringAsFixed(0)} km). Use Google Maps for directions.',
-                        'Pusat ini terlalu jauh untuk laluan dalam aplikasi (lebih ${maxRouteKm.toStringAsFixed(0)} km). Guna Google Maps untuk arah.',
-                        '此中心太远，应用无法提供路线（超过 ${maxRouteKm.toStringAsFixed(0)} 公里）。请使用Google地图导航。'),
-                    _ => context.tr('Could not get the road route. Check your internet.',
-                        'Tidak dapat mendapatkan laluan jalan. Semak internet anda.', '无法取得道路路线，请检查网络。'),
-                  },
-                  style: context.text.bodyLarge,
-                ),
-                if (r.error != RouteError.unchecked) ...[
-                  const SizedBox(height: 4),
-                  Text(distanceWithoutRoute(context, straightKm, long: true),
-                      style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
-                ],
+          padding: const EdgeInsets.fromLTRB(kMargin, 16, kMargin, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(c.name, style: context.text.titleLarge),
+            const SizedBox(height: 4),
+            if (r == null)
+              Row(children: [
+                spinner,
+                const SizedBox(width: 12),
+                Expanded(child: Text(context.tr('Finding the road route…', 'Mencari laluan jalan…', '正在寻找道路路线……'), style: context.text.bodyLarge)),
+              ])
+            else if (plan != null) ...[
+              Text(
+                context.tr('${plan.distanceKm.toStringAsFixed(1)} km · about ${plan.durationMin} min by car',
+                    '${plan.distanceKm.toStringAsFixed(1)} km · kira-kira ${plan.durationMin} min dengan kereta',
+                    '${plan.distanceKm.toStringAsFixed(1)} 公里 · 开车约 ${plan.durationMin} 分钟'),
+                style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular),
+              ),
+              if (r.savedAt != null) ...[
+                const SizedBox(height: 4),
+                Text(savedLine(), key: const ValueKey('route-saved'), style: context.text.bodyMedium),
               ],
-              if (old) ...[
-                const SizedBox(height: 8),
-                Container(
-                  key: const ValueKey('route-old'),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: RiskStyle.of(RiskLevel.warning).tint, borderRadius: BorderRadius.circular(12)),
-                  child: Text(
+            ] else ...[
+              Text(
+                switch (r.error) {
+                  RouteError.notSetUp => context.tr('Road route inside the app is not set up yet.',
+                      'Laluan jalan dalam aplikasi belum disediakan.', '应用内道路路线尚未设置。'),
+                  RouteError.unchecked => context.tr(
+                      "This centre's location has not been checked yet, so the app gives no route. Google Maps searches for it by name.",
+                      'Lokasi pusat ini belum disemak, jadi aplikasi tidak memberi laluan. Google Maps mencarinya mengikut nama.',
+                      '此中心的位置尚未核实，因此应用不提供路线。Google地图会按名称搜索。'),
+                  RouteError.tooFar => context.tr(
+                      'This centre is too far for a route in the app (over ${maxRouteKm.toStringAsFixed(0)} km). Use Google Maps for directions.',
+                      'Pusat ini terlalu jauh untuk laluan dalam aplikasi (lebih ${maxRouteKm.toStringAsFixed(0)} km). Guna Google Maps untuk arah.',
+                      '此中心太远，应用无法提供路线（超过 ${maxRouteKm.toStringAsFixed(0)} 公里）。请使用Google地图导航。'),
+                  _ => context.tr('Could not get the road route. Check your internet.',
+                      'Tidak dapat mendapatkan laluan jalan. Semak internet anda.', '无法取得道路路线，请检查网络。'),
+                },
+                style: context.text.bodyLarge,
+              ),
+              if (r.error != RouteError.unchecked) ...[
+                const SizedBox(height: 4),
+                Text(distanceWithoutRoute(context, straightKm, long: true),
+                    style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
+              ],
+              const SizedBox(height: 16),
+              if (canRetry)
+                FilledButton.icon(
+                  key: const ValueKey('route-retry'),
+                  onPressed: _updating ? null : () => _load(fresh: true),
+                  icon: _updating ? spinner : const Icon(Icons.refresh),
+                  label: Text(_updating
+                      ? context.tr('Updating route…', 'Mengemas kini laluan…', '正在更新路线……')
+                      : context.tr('Try again', 'Cuba lagi', '重试')),
+                )
+              else
+                FilledButton.icon(
+                  key: const ValueKey('route-google'), onPressed: openGoogle, icon: const Icon(Icons.open_in_new), label: Text(googleLabel)),
+            ],
+            if (old) ...[
+              const SizedBox(height: 12),
+              Container(
+                key: const ValueKey('route-old'),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: RiskStyle.of(RiskLevel.warning).tint, borderRadius: BorderRadius.circular(kCardRadius)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(
                       context.tr('This route is old. Update it before you travel.', 'Laluan ini sudah lama. Kemas kini sebelum bertolak.',
                           '此路线已过时，出发前请更新。'),
                       style: context.text.bodyLarge!.copyWith(color: RiskStyle.of(RiskLevel.warning).onTint)),
-                ),
-              ],
-              const SizedBox(height: 16),
-              if (r != null &&
-                  r.error != RouteError.notSetUp &&
-                  r.error != RouteError.unchecked &&
-                  r.error != RouteError.tooFar) ...[
-                FilledButton.icon(
-                  key: ValueKey(plan == null ? 'route-retry' : 'route-update'),
-                  onPressed: _updating ? null : () => _load(fresh: true),
-                  icon: _updating
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
-                      : const Icon(Icons.refresh),
-                  label: Text(_updating
-                      ? context.tr('Updating route…', 'Mengemas kini laluan…', '正在更新路线……')
-                      : plan == null
-                          ? context.tr('Try again', 'Cuba lagi', '重试')
-                          : context.tr('Update route from where I am', 'Kemas kini laluan dari lokasi saya', '从我的位置更新路线')),
-                ),
-                const SizedBox(height: kGap),
-              ],
-              googleButton(),
-            ]),
-          ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: _updating ? null : () => _load(fresh: true),
+                    child: Text(_updating
+                        ? context.tr('Updating route…', 'Mengemas kini laluan…', '正在更新路线……')
+                        : context.tr('Update route', 'Kemas kini laluan', '更新路线')),
+                  ),
+                ]),
+              ),
+            ],
+          ]),
         ),
         if (hazards.isNotEmpty) ...[
           const SizedBox(height: kGap),
@@ -286,81 +310,87 @@ class _RouteScreenState extends State<RouteScreen> {
               'Pusat ini ${straightKm.toStringAsFixed(1)} km jauhnya. Pusat yang lebih dekat mungkin dibuka semasa banjir; ikut pengumuman rasmi.',
               '此中心距离 ${straightKm.toStringAsFixed(1)} 公里。水灾期间可能会开放更近的中心，请留意官方公告。')),
         if (plan != null && plan.steps.isNotEmpty) ...[
-          SectionHeader(context.tr('Steps', 'Langkah', '步骤')),
+          const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: kMargin),
             child: AppCard(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                for (var i = 0; i < plan.steps.length; i++)
-                  _StepRow(
-                    step: plan.steps[i],
-                    index: i,
-                    count: plan.steps.length,
-                    focused: i == step,
-                    last: i == plan.steps.length - 1,
-                    onTap: () => _move(plan, () => _focus!.select(i)),
-                  ),
-                const SizedBox(height: 12),
-                Row(children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(stepIcon(plan.steps[step]), size: 48, color: context.colors.primary),
+                  const SizedBox(width: 16),
                   Expanded(
-                    child: OutlinedButton.icon(
-                      key: const ValueKey('step-back'),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 56)),
-                      onPressed: _focus!.atFirst ? null : () => _move(plan, _focus!.back),
-                      icon: const Icon(Icons.arrow_upward),
-                      label: Text(context.tr('Back', 'Kembali', '上一步')),
-                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(context.tr('Step ${step + 1} of ${plan.steps.length}', 'Langkah ${step + 1} daripada ${plan.steps.length}',
+                          '第 ${step + 1} 步，共 ${plan.steps.length} 步'), style: context.text.bodyMedium),
+                      const SizedBox(height: 4),
+                      Text(stepText(context, plan.steps[step]), key: const ValueKey('next-step'), style: context.text.headlineSmall),
+                      if (plan.steps[step].distanceM >= 1)
+                        Text(
+                            context.tr('then ${distanceText(plan.steps[step].distanceM)}', 'kemudian ${distanceText(plan.steps[step].distanceM)}',
+                                '然后 ${distanceText(plan.steps[step].distanceM)}'),
+                            style: context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular)),
+                    ]),
                   ),
-                  const SizedBox(width: kGap),
-                  Expanded(
-                    child: FilledButton.icon(
-                      key: const ValueKey('step-next'),
-                      style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
-                      onPressed: _focus!.atLast ? null : () => _move(plan, _focus!.next),
-                      icon: const Icon(Icons.arrow_downward),
-                      label: Text(context.tr('Next', 'Seterusnya', '下一步')),
-                    ),
-                  ),
-                ]),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: ReadAloudButton(
+                  ReadAloudButton(
                       id: 'route-${c.id}',
+                      iconOnly: true,
                       text: () => [for (final s in plan.steps.skip(step)) stepText(context, s)].join('. ')),
+                ]),
+                const SizedBox(height: 16),
+                FilledButton(
+                  key: const ValueKey('step-next'),
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 60)),
+                  onPressed: _focus!.atLast ? null : () => _move(plan, _focus!.next),
+                  child: Text(context.tr('Next step', 'Langkah seterusnya', '下一步')),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  key: const ValueKey('step-back'),
+                  onPressed: _focus!.atFirst ? null : () => _move(plan, _focus!.back),
+                  child: Text(context.tr('Back one step', 'Kembali satu langkah', '返回上一步')),
                 ),
               ]),
             ),
           ),
+          SectionHeader(context.tr('All steps', 'Semua langkah', '所有步骤')),
+          GroupCard(children: [
+            for (var i = 0; i < plan.steps.length; i++)
+              _StepRow(
+                step: plan.steps[i],
+                index: i,
+                focused: i == step,
+                last: i == plan.steps.length - 1,
+                onTap: () => _move(plan, () => _focus!.select(i)),
+              ),
+          ]),
           if (!canTranslate)
             NoteText(context.tr('Update the route to see the steps in your language.', 'Kemas kini laluan untuk melihat langkah dalam bahasa anda.',
                 '更新路线即可以您的语言显示步骤。')),
         ],
-        const SizedBox(height: kGap),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: kMargin),
-          child: OutlinedButton.icon(
+        const SizedBox(height: kGroupGap),
+        GroupCard(children: [
+          LinkRow(
             key: const ValueKey('route-headcount'),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HeadcountScreen(centre: c))),
-            icon: const Icon(Icons.groups_outlined),
-            label: Text(context.tr("Tell this centre we're coming", 'Beritahu pusat ini kami akan datang', '告知此中心我们正前往')),
+            icon: Icons.groups_outlined,
+            label: context.tr("Tell this centre we're coming", 'Beritahu pusat ini kami akan datang', '告知此中心我们正前往'),
+            last: plan == null && !canRetry,
+            onTap: openHeadcount,
           ),
-        ),
-        NoteText(context.tr('Routes do not show if a road is flooded. Never drive or walk through flood water; follow police and APM directions.',
-            'Laluan tidak menunjukkan sama ada jalan banjir. Jangan memandu atau berjalan meredah air banjir; ikut arahan polis dan APM.',
-            '路线无法显示道路是否被淹。切勿驾车或步行涉水，请听从警方和民防部队的指示。')),
+          if (plan != null || canRetry)
+            LinkRow(key: const ValueKey('route-google'), icon: Icons.open_in_new, label: googleLabel, last: true, onTap: openGoogle),
+        ]),
+        NoteText(context.tr('Routes do not show flooded roads. Never drive or walk through flood water. Follow police and APM.',
+            'Laluan tidak menunjukkan jalan yang banjir. Jangan memandu atau berjalan meredah air banjir. Ikut arahan polis dan APM.',
+            '路线不会显示被淹的道路。切勿驾车或步行涉水。请听从警方和民防部队的指示。')),
       ],
     );
   }
 }
 
 class _StepRow extends StatelessWidget {
-  const _StepRow(
-      {required this.step, required this.index, required this.count, required this.focused, required this.last, required this.onTap});
+  const _StepRow({required this.step, required this.index, required this.focused, required this.last, required this.onTap});
   final RouteStep step;
   final int index;
-  final int count;
   final bool focused;
   final bool last;
   final VoidCallback onTap;
@@ -368,50 +398,37 @@ class _StepRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final muted = context.colors.textMuted;
+    final line = muted.withValues(alpha: 0.4);
     final text = stepText(context, step);
-    final row = Container(
-      key: ValueKey('step-$index'),
-      constraints: BoxConstraints(minHeight: focused ? 96 : 56),
-      padding: EdgeInsets.symmetric(vertical: focused ? 16 : 10),
-      decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: context.colors.divider))),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (focused)
-          Icon(stepIcon(step), size: 48, color: context.colors.primary)
-        else
-          Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: context.colors.divider, shape: BoxShape.circle),
-            child: Icon(stepIcon(step), size: 18, color: muted),
-          ),
-        SizedBox(width: focused ? 16 : 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(text,
-                key: focused ? const ValueKey('next-step') : null,
-                style: focused ? context.text.headlineSmall : context.text.bodyLarge!.copyWith(color: muted)),
-            if (step.distanceM >= 1)
-              Text(
-                  focused
-                      ? context.tr('then ${distanceText(step.distanceM)}', 'kemudian ${distanceText(step.distanceM)}',
-                          '然后 ${distanceText(step.distanceM)}')
-                      : distanceText(step.distanceM),
-                  style: (focused ? context.text.bodyLarge! : context.text.bodyMedium!.copyWith(color: muted))
-                      .copyWith(fontFeatures: AppText.tabular)),
-            if (focused)
-              Text(context.tr('Step ${index + 1} of $count', 'Langkah ${index + 1} daripada $count', '第 ${index + 1} 步，共 $count 步'),
-                  style: context.text.bodyMedium),
-          ]),
-        ),
-      ]),
-    );
-    if (focused) return Semantics(selected: true, child: row);
     return Semantics(
       button: true,
+      selected: focused,
       label: context.tr('Step ${index + 1}: $text', 'Langkah ${index + 1}: $text', '第 ${index + 1} 步：$text'),
       excludeSemantics: true,
-      child: InkWell(onTap: onTap, child: row),
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(key: ValueKey('step-$index'), children: [
+          // Thin line joining this step to its neighbours
+          if (index > 0) Positioned(left: 11, top: 0, height: 8, child: ColoredBox(color: line, child: const SizedBox(width: 2))),
+          if (!last) ...[
+            Positioned(left: 11, top: 36, bottom: 0, child: ColoredBox(color: line, child: const SizedBox(width: 2))),
+            Positioned(left: 36, right: 0, bottom: 0, child: Container(height: 1, color: context.colors.divider)),
+          ],
+          Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(stepIcon(step), size: 24, color: focused ? context.colors.primary : muted),
+              const SizedBox(width: 12),
+              Expanded(child: Text(text, style: context.text.bodyLarge!.copyWith(fontWeight: focused ? FontWeight.w700 : null))),
+              if (step.distanceM >= 1) ...[
+                const SizedBox(width: 12),
+                Text(distanceText(step.distanceM), style: context.text.bodyLarge!.copyWith(color: muted, fontFeatures: AppText.tabular)),
+              ],
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }

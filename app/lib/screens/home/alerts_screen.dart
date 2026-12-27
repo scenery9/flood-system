@@ -12,14 +12,17 @@ import 'station_detail_screen.dart';
 String alertWhy(BuildContext context, ActiveAlert a) {
   final km = a.status.distanceKm;
   return switch (a.why) {
-    AlertWhy.myLevel => context.tr('Your river level alert', 'Amaran paras sungai anda', '您设的河水位警报'),
-    AlertWhy.saved => context.tr('Saved area', 'Kawasan disimpan', '已保存地区'),
-    AlertWhy.nearest => context.tr('Nearest to you', 'Paling dekat dengan anda', '离您最近'),
+    AlertWhy.myLevel => context.tr('your river level alert', 'amaran paras sungai anda', '您设的河水位警报'),
+    AlertWhy.saved => context.tr('saved area', 'kawasan disimpan', '已保存地区'),
+    AlertWhy.nearest => context.tr('nearest to you', 'paling dekat dengan anda', '离您最近'),
     AlertWhy.nearby => km == null
-        ? context.tr('Near you', 'Berdekatan anda', '在您附近')
+        ? context.tr('near you', 'berdekatan anda', '在您附近')
         : context.tr('${km.toStringAsFixed(1)} km from you', '${km.toStringAsFixed(1)} km dari anda', '距您 ${km.toStringAsFixed(1)} 公里'),
   };
 }
+
+String _moveHint(BuildContext context) => context.tr('Press and hold an alert to move it. Swipe it left to remove it from this list.',
+    'Tekan lama amaran untuk mengalihnya. Leret ke kiri untuk membuangnya dari senarai ini.', '长按警报可移动。向左滑动可从此列表移除。');
 
 /// One row per station in the user's order (new ones on top), then what the AI expects.
 class AlertsScreen extends StatelessWidget {
@@ -36,10 +39,10 @@ class AlertsScreen extends StatelessWidget {
     final level = app.settings.notificationThreshold;
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('Alerts', 'Amaran', '警报')), actions: [
-        HelpButton(context.tr(
+        HelpButton('${context.tr(
             'No setup needed. You get alerts for your saved areas, the station nearest you and stations within 10 km, from ${context.levelName(level)} level. River level alerts you set on any station show here too.',
             'Tiada tetapan diperlukan. Anda menerima amaran untuk kawasan disimpan, stesen paling dekat dan stesen dalam 10 km, mulai tahap ${context.levelName(level)}. Amaran paras sungai yang anda tetapkan pada mana-mana stesen juga dipaparkan di sini.',
-            '无需设置。您会收到已保存地区、离您最近的测站及 10 公里内测站的警报（${context.levelName(level)}及以上）。您在任何测站设的河水位警报也会显示在这里。')),
+            '无需设置。您会收到已保存地区、离您最近的测站及 10 公里内测站的警报（${context.levelName(level)}及以上）。您在任何测站设的河水位警报也会显示在这里。')}\n\n${_moveHint(context)}'),
         const SizedBox(width: 4),
       ]),
       body: SafeArea(
@@ -61,7 +64,6 @@ class AlertsScreen extends StatelessWidget {
                   ),
                 ])
               else ...[
-                const Padding(padding: EdgeInsets.fromLTRB(kMargin, 0, kMargin, 12), child: RiskLegend()),
                 AlertList(shown: now.take(AlertsScreen.shortList).toList(), all: now),
                 if (now.length > AlertsScreen.shortList)
                   Padding(
@@ -75,32 +77,37 @@ class AlertsScreen extends StatelessWidget {
                       ),
                     ]),
                   ),
-                const AlertListHint(),
               ],
               const RestoreAlertsButton(),
               if (a.expected.isNotEmpty) ...[
-                SectionHeader(context.tr('Expected in the next 3 hours · AI forecast', 'Dijangka dalam 3 jam · ramalan AI', '未来 3 小时预计 · AI预测')),
-                GroupCard(children: [
+                SectionHeader(context.tr('Expected in the next 3 hours', 'Dijangka dalam 3 jam akan datang', '未来 3 小时预计')),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: kMargin),
+                  child: AppCard(
+                    padding: EdgeInsets.zero,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(kCardRadius),
+                      child: Column(children: [
                   for (var i = 0; i < a.expected.length; i++)
                     AlertRow(alert: a.expected[i], expected: true, last: i == a.expected.length - 1),
-                ]),
-                NoteText(context.tr('This is a computer prediction, not an official warning.', 'Ini ramalan komputer, bukan amaran rasmi.',
-                    '这是电脑预测，不是官方警报。')),
+                      ]),
+                    ),
+                  ),
+                ),
               ],
-              SectionHeader(context.tr('Settings', 'Tetapan', '设置')),
+              const SizedBox(height: kGroupGap),
               GroupCard(children: [
                 LinkRow(
                   key: const ValueKey('alerts-notify-from'),
+                  icon: Icons.notifications_none,
                   label: context.tr('Notify me from', 'Beritahu saya mulai'),
                   value: context.levelName(level),
                   last: true,
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NotifyLevelScreen())),
                 ),
               ]),
-              NoteText(app.deps.liveData
-                  ? context.tr('JPS readings, checked every 15 minutes. Not an official warning; follow JPS and NADMA.',
-                      'Bacaan JPS, disemak setiap 15 minit. Bukan amaran rasmi; ikut JPS dan NADMA.', 'JPS读数，每15分钟检查一次。不是官方警报，请听从JPS和NADMA。')
-                  : context.tr('Sample data. Not an official warning.', 'Data contoh. Bukan amaran rasmi.')),
+              NoteText(context.tr('AI forecasts are not official warnings. Follow JPS and NADMA.', 'Ramalan AI bukan amaran rasmi. Ikut JPS dan NADMA.',
+                  'AI预测不是官方警报。请听从JPS和NADMA。')),
             ],
           ),
         ),
@@ -118,29 +125,18 @@ class AllAlertsScreen extends StatelessWidget {
     final now = AppScope.of(context).alertsNow;
     return SubPage(
       title: context.tr('All alerts', 'Semua amaran', '全部警报'),
+      help: _moveHint(context),
       children: [
         const SizedBox(height: 8),
         if (now.isEmpty)
           NoteText(context.tr('No alerts right now.', 'Tiada amaran sekarang.', '目前没有警报。'))
         else ...[
-          const Padding(padding: EdgeInsets.fromLTRB(kMargin, 0, kMargin, 12), child: RiskLegend()),
           AlertList(shown: now, all: now),
-          const AlertListHint(),
         ],
         const RestoreAlertsButton(),
       ],
     );
   }
-}
-
-class AlertListHint extends StatelessWidget {
-  const AlertListHint({super.key});
-
-  @override
-  Widget build(BuildContext context) => NoteText(context.tr(
-      'Press and hold an alert to move it. Swipe it left to remove it from this list.',
-      'Tekan lama amaran untuk mengalihnya. Leret ke kiri untuk membuangnya dari senarai ini.',
-      '长按警报可移动。向左滑动可从此列表移除。'));
 }
 
 /// Shown only while some removed alerts are still active
@@ -170,29 +166,9 @@ class AlertList extends StatelessWidget {
   final List<ActiveAlert> shown;
   final List<ActiveAlert> all;
 
+  /// The pop-up has Undo, so it does not ask first
   Future<void> _remove(BuildContext context, ActiveAlert a) async {
     final app = AppScope.read(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(d.tr('Remove this alert?', 'Buang amaran ini?', '移除此警报？')),
-        content: Text(
-            d.tr('${a.status.station.name} is hidden from this list until the river reaches a higher level. Notifications on your phone do not change.',
-                '${a.status.station.name} disembunyikan dari senarai ini sehingga sungai mencapai tahap lebih tinggi. Pemberitahuan pada telefon anda tidak berubah.',
-                '${a.status.station.name} 会从此列表隐藏，直到河水升到更高等级。手机通知不变。'),
-            style: d.text.bodyLarge),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(d).pop(false), child: Text(d.tr('Cancel', 'Batal', '取消'))),
-          FilledButton(
-            key: const ValueKey('alert-remove-confirm'),
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFA8221A)),
-            onPressed: () => Navigator.of(d).pop(true),
-            child: Text(d.tr('Remove', 'Buang', '移除')),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !context.mounted) return;
     final id = a.status.station.id;
     await saveAndShow(context,
         action: () => app.removeAlert(a),
@@ -211,7 +187,9 @@ class AlertList extends StatelessWidget {
       child: AppCard(
         padding: EdgeInsets.zero,
         // Screen readers get move up and down actions from the list
-        child: ReorderableListView.builder(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(kCardRadius),
+          child: ReorderableListView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,
@@ -221,7 +199,7 @@ class AlertList extends StatelessWidget {
             builder: (context, child) => Material(
               elevation: 6 * animation.value,
               color: c.surface,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(kCardRadius),
               child: child,
             ),
             child: child,
@@ -259,7 +237,7 @@ class AlertList extends StatelessWidget {
               ),
             );
           },
-        ),
+        )),
       ),
     );
   }
@@ -280,16 +258,16 @@ class AlertRow extends StatelessWidget {
     final arrow = f == null
         ? ''
         : switch (f.trend) {
-            Trend.rising => context.tr(' · rising', ' · meningkat', ' · 上涨中'),
-            Trend.falling => context.tr(' · falling', ' · menurun', ' · 下降中'),
-            Trend.steady => context.tr(' · steady', ' · stabil', ' · 平稳'),
+            Trend.rising => context.tr(', river expected to rise', ', sungai dijangka naik', '，预计河水上涨'),
+            Trend.falling => context.tr(', river expected to fall', ', sungai dijangka turun', '，预计河水下降'),
+            Trend.steady => context.tr(', river expected to stay steady', ', sungai dijangka stabil', '，预计河水平稳'),
           };
-    final line = expected
-        ? '${alertWhy(context, alert)} · ${context.tr('now ${context.levelName(s.isActionable ? s.level : null)}', 'kini ${context.levelName(s.isActionable ? s.level : null)}', '目前${context.levelName(s.isActionable ? s.level : null)}')}'
-        : '${alertWhy(context, alert)}$arrow';
     final levelLabel = expected
         ? context.tr('${context.levelName(alert.level)} expected', '${context.levelName(alert.level)} dijangka', '预计${context.levelName(alert.level)}')
         : context.levelName(alert.level);
+    final line = expected
+        ? '$levelLabel, ${context.tr('now ${context.levelName(s.isActionable ? s.level : null)}', 'kini ${context.levelName(s.isActionable ? s.level : null)}', '目前${context.levelName(s.isActionable ? s.level : null)}')}'
+        : '$levelLabel$arrow, ${alertWhy(context, alert)}, ${formatAge(context, s.age)}';
     return Material(
       color: c.surface,
       child: InkWell(
@@ -300,7 +278,7 @@ class AlertRow extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
           decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: c.divider))),
           child: Row(children: [
-            RiskDot(alert.level, label: levelLabel),
+            ExcludeSemantics(child: RiskDot(alert.level, label: levelLabel)),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -309,10 +287,6 @@ class AlertRow extends StatelessWidget {
                 Text(line, style: context.text.bodyMedium!.copyWith(color: c.textMuted)),
               ]),
             ),
-            if (!expected) ...[
-              const SizedBox(width: 8),
-              Text(formatAge(context, s.age), style: context.text.bodySmall!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
-            ],
             const Chevron(),
           ]),
         ),

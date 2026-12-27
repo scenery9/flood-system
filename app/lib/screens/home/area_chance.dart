@@ -23,14 +23,8 @@ class AreaChanceStat extends StatelessWidget {
       key: const ValueKey('forecast-chance'),
       label: '${_value(context, r)} $label',
       excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(color: colour.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text(_value(context, r), style: TextStyle(fontSize: 26, height: 1.1, fontWeight: FontWeight.w800, color: colour, fontFeatures: AppText.tabular)),
-          Text(label, style: TextStyle(fontSize: 12, color: context.colors.textMuted)),
-        ]),
-      ),
+      child: Text(_value(context, r),
+          style: TextStyle(fontSize: 34, height: 1.1, fontWeight: FontWeight.w700, color: colour, fontFeatures: AppText.tabular)),
     );
   }
 }
@@ -47,14 +41,18 @@ class AreaChanceBlock extends StatelessWidget {
     final h = compact && a.higher?.atDanger != true ? null : a.higher;
     final c = context.colors;
     String kmOf(RiverDangerChance x) => x.distanceKm == null || x.distanceKm! < 0.1 ? '' : ' · ${x.distanceKm!.toStringAsFixed(1)} km';
-    final km = kmOf(r);
     final n = r.hoursAhead;
+    // Another river's chance is always named
+    final from = r.distanceKm == null
+        ? null
+        : '${r.gauge.station.name}${r.distanceKm! < 0.1 ? '' : ' (${r.distanceKm!.toStringAsFixed(1)}\u00A0km)'}';
+    final river = from ?? context.tr('The nearest river', 'Sungai terdekat', '最近的河流');
     final main = Text(
         r.atDanger
-            ? context.tr('The nearest river is at the JPS Danger level now. Follow JPS and NADMA instructions.',
-                'Sungai terdekat kini di paras Bahaya JPS. Ikut arahan JPS dan NADMA.', '最近的河流现已达到 JPS 危险水位。请遵从 JPS 和 NADMA 的指示。')
-            : context.tr('Chance the nearest river reaches Danger in $n hours', 'Peluang sungai terdekat mencapai Bahaya dalam $n jam',
-                '最近的河流在 $n 小时内达到危险水位的概率'),
+            ? context.tr('$river is at the JPS Danger level now. Follow JPS and NADMA instructions.',
+                '$river kini di paras Bahaya JPS. Ikut arahan JPS dan NADMA.', '$river现已达到 JPS 危险水位。请遵从 JPS 和 NADMA 的指示。')
+            : context.tr('Chance ${from ?? 'the nearest river'} reaches Danger in $n hours', 'Peluang ${from ?? 'sungai terdekat'} mencapai Bahaya dalam $n jam',
+                '$river在 $n 小时内达到危险水位的概率'),
         style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600));
     final source = r.atDanger
         ? null
@@ -69,16 +67,18 @@ class AreaChanceBlock extends StatelessWidget {
                 'Daripada ${r.hours} jam lepas sungai-sungai pada paras yang sama, ${a.from} hingga ${a.to}.',
                 '依据各河流在相近水位的 ${r.hours} 个历史小时（${a.from} 至 ${a.to}）。');
     return Column(key: const ValueKey('area-chance'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Semantics(header: true, child: Text(context.tr('Next $n hours', '$n jam akan datang', '未来 $n 小时'), style: context.text.labelMedium)),
-      const SizedBox(height: 8),
+      if (!compact) ...[
+        Semantics(header: true, child: Text(context.tr('Next $n hours', '$n jam akan datang', '未来 $n 小时'), style: context.text.labelMedium)),
+        const SizedBox(height: 8),
+      ],
       // Large text puts the number above the words
       if (largeText(context))
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [AreaChanceStat(a), const SizedBox(height: 8), main])
       else
-        Row(children: [AreaChanceStat(a), const SizedBox(width: 12), Expanded(child: main)]),
-      if (!compact) ...[
+        Row(children: [AreaChanceStat(a), const SizedBox(width: 16), Expanded(child: main)]),
+      if (!compact && from == null) ...[
         const SizedBox(height: 10),
-        Text('${r.gauge.station.name}$km', style: context.text.bodyMedium!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
+        Text(r.gauge.station.name, style: context.text.bodyMedium!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
       ],
       if (source != null && !compact) ...[
         const SizedBox(height: 2),

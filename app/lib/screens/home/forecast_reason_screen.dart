@@ -5,6 +5,7 @@ import '../../app/app_controller.dart';
 import '../../app/forecast_text.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/skeleton.dart';
 import '../../widgets/history_chart.dart';
 import '../../widgets/impact_bar.dart';
 import 'home_screen.dart' show rainShort;
@@ -108,11 +109,24 @@ class ForecastReasonScreen extends StatelessWidget {
   }
 }
 
-class _StationHistory extends StatelessWidget {
+class _StationHistory extends StatefulWidget {
   const _StationHistory({required this.stationId, required this.rain, required this.upstream});
   final String stationId;
   final bool rain;
   final bool upstream;
+
+  @override
+  State<_StationHistory> createState() => _StationHistoryState();
+}
+
+class _StationHistoryState extends State<_StationHistory> {
+  String get stationId => widget.stationId;
+  bool get rain => widget.rain;
+  bool get upstream => widget.upstream;
+
+  // Kept between rebuilds, and loaded again only for a new reading
+  Object? _for;
+  Future<List<HistoryPoint>>? _points;
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +135,11 @@ class _StationHistory extends StatelessWidget {
     final name = s?.station.name ?? stationId;
     final t = s?.station.thresholds;
     final source = app.deps.readingHistory;
+    final reading = (source, rain ? s?.reading?.rainfallTime : s?.reading?.time);
+    if (source != null && _for != reading) {
+      _for = reading;
+      _points = rain ? source.rain(stationId, hours: ForecastReasonScreen.hours) : source.river(stationId, hours: ForecastReasonScreen.hours);
+    }
     final marks = rain
         ? [
             ChartMark(context.tr('Moderate from 10 mm/h', 'Sederhana dari 10 mm/j', '中雨 10 毫米/时起'), 10, const Color(0xFF8A94A0)),
@@ -146,10 +165,10 @@ class _StationHistory extends StatelessWidget {
             const SizedBox(height: 8),
             if (source != null)
               FutureBuilder<List<HistoryPoint>>(
-                future: rain ? source.rain(stationId, hours: ForecastReasonScreen.hours) : source.river(stationId, hours: ForecastReasonScreen.hours),
+                future: _points,
                 builder: (context, snap) {
-                  if (snap.connectionState != ConnectionState.done) {
-                    return const SizedBox(height: 200, child: Center(child: CircularProgressIndicator()));
+                  if (snap.connectionState != ConnectionState.done && !snap.hasData) {
+                    return const SkeletonGroup(child: SkeletonBox(height: 200));
                   }
                   final pts = snap.data ?? const <HistoryPoint>[];
                   if (snap.hasError || pts.isEmpty) {

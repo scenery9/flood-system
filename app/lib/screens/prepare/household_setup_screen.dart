@@ -57,9 +57,6 @@ class _HouseholdSetupScreenState extends State<HouseholdSetupScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(kMargin, 16, kMargin, 0),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (widget.firstLaunch)
-              Text(context.tr('Set up · takes 1 minute', 'Persediaan · ambil 1 minit'), style: context.text.labelMedium),
-            const SizedBox(height: 8),
             Semantics(header: true, child: Text(context.tr('About your household', 'Tentang isi rumah anda'), style: context.text.headlineSmall)),
             const SizedBox(height: 8),
             Text(context.tr('This lets the app give you a checklist that fits your home. You can change it later.',

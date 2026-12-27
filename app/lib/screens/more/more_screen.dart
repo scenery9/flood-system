@@ -33,7 +33,7 @@ class MoreScreen extends StatelessWidget {
         SectionHeader(context.tr('Your household', 'Isi rumah anda')),
         GroupCard(children: [
           LinkRow(
-            label: context.tr('Household and transport', 'Isi rumah dan kenderaan'),
+            label: context.tr('Household', 'Isi rumah', '家庭'),
             value: p == null ? context.tr('Not set', 'Belum diisi') : context.tr('${p.people} ${p.people == 1 ? 'person' : 'people'}', '${p.people} orang', '${p.people} 人'),
             onTap: () async {
               await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HouseholdScreen()));
@@ -47,30 +47,24 @@ class MoreScreen extends StatelessWidget {
           ),
           LinkRow(
             key: const ValueKey('more-family'),
-            label: context.tr('Family list and location', 'Senarai keluarga dan lokasi', '家人名单与位置'),
+            label: context.tr('Family', 'Keluarga', '家人'),
             value: app.family == null ? null : '${app.family!.members.length}',
             onTap: () => _push(context, const FamilyScreen()),
           ),
-          LinkRow(
-            label: context.tr('Relief centres', 'Pusat pemindahan'),
-            last: true,
-            onTap: () => app.selectTab(AppTab.centres),
-          ),
+          const LockSwitchRow(),
         ]),
         SectionHeader(context.tr('Location', 'Lokasi', '位置')),
         GroupCard(children: [
           _SwitchRow(
             key: const ValueKey('location-switch'),
-            title: context.tr('Use my location automatically', 'Guna lokasi saya secara automatik', '自动使用我的位置'),
-            subtitle: context.tr('Nearest station, relief centres and alerts near you', 'Stesen paling dekat, pusat pemindahan dan amaran berdekatan',
-                '最近的测站、疏散中心和附近警报'),
+            title: context.tr('Use my location', 'Guna lokasi saya', '使用我的位置'),
             value: app.locationChoice.automatic == true && !app.locationChoice.usesChosen,
             onChanged: (v) => app.setLocationAutomatic(v),
           ),
           LinkRow(
             key: const ValueKey('location-choose'),
             label: context.tr('Choose a place on the map', 'Pilih tempat pada peta', '在地图上选择地点'),
-            subtitle: locationSourceText(context, app),
+            subtitle: app.usingChosenPlace ? locationSourceText(context, app) : null,
             last: !(app.locationChoice.automatic == true &&
                 (app.locationIssue == LocationIssue.deniedForever || app.locationIssue == LocationIssue.serviceOff)),
             onTap: () => _push(context, const ChooseLocationScreen()),
@@ -87,8 +81,6 @@ class MoreScreen extends StatelessWidget {
               onTap: app.deps.location.openSettings,
             ),
         ]),
-        SectionHeader(context.tr('Privacy', 'Privasi')),
-        const GroupCard(children: [LockSwitchRow()]),
         SectionHeader(context.tr('Easy to read', 'Mudah dibaca')),
         GroupCard(children: [
           Padding(
@@ -120,34 +112,25 @@ class MoreScreen extends StatelessWidget {
           _SwitchRow(
             key: const ValueKey('high-contrast'),
             title: context.tr('High contrast', 'Kontras tinggi'),
-            subtitle: context.tr('Darker text and borders', 'Teks dan sempadan lebih gelap'),
             value: s.highContrast,
             onChanged: (v) => app.updateSettings(s.copyWith(highContrast: v)),
           ),
           _SwitchRow(
             key: const ValueKey('glass-nav'),
             title: context.tr('See-through bottom menu', 'Menu bawah lut sinar', '半透明底部菜单'),
-            subtitle: s.highContrast
-                ? context.tr('Turn off high contrast to use this', 'Matikan kontras tinggi untuk menggunakan ini', '请先关闭高对比度')
-                : context.tr('Blurred glass look instead of solid white', 'Rupa kaca kabur, bukan putih padu', '用磨砂玻璃效果代替纯白'),
+            subtitle: s.highContrast ? context.tr('Turn off high contrast to use this', 'Matikan kontras tinggi untuk menggunakan ini', '请先关闭高对比度') : null,
             value: s.glassNav,
             onChanged: (v) => app.updateSettings(s.copyWith(glassNav: v)),
-            last: true,
           ),
-        ]),
-        SectionHeader(context.tr('Read aloud', 'Baca kuat', '朗读')),
-        GroupCard(children: [
           _SwitchRow(
             key: const ValueKey('read-aloud-switch'),
             title: context.tr('Read aloud', 'Baca kuat', '朗读'),
-            subtitle: context.tr('Speaker button on AI forecasts', 'Butang pembesar suara pada ramalan AI', 'AI预测上显示朗读按钮'),
             value: app.readAloud,
             onChanged: (v) => app.setReadAloud(v),
           ),
           _SwitchRow(
             key: const ValueKey('slow-speech-switch'),
             title: context.tr('Slower speech', 'Pertuturan lebih perlahan', '放慢语速'),
-            subtitle: context.tr('Easier to follow', 'Lebih mudah diikuti', '更容易听懂'),
             value: app.slowSpeech,
             onChanged: app.readAloud ? (v) => app.setSlowSpeech(v) : null,
             last: true,
@@ -174,7 +157,7 @@ class MoreScreen extends StatelessWidget {
         GroupCard(children: [
           LinkRow(
             key: const ValueKey('more-alerts'),
-            label: context.tr('Alerts near you now', 'Amaran berdekatan anda sekarang', '您附近的当前警报'),
+            label: context.tr('Alerts near you', 'Amaran berdekatan anda', '您附近的警报'),
             value: '${app.alerts.now.length}',
             onTap: () => _push(context, const AlertsScreen()),
           ),
@@ -185,11 +168,11 @@ class MoreScreen extends StatelessWidget {
             onTap: () => _push(context, const NotifyLevelScreen()),
           ),
         ]),
-        SectionHeader(context.tr('Help and information', 'Bantuan dan maklumat')),
+        SectionHeader(context.tr('Help', 'Bantuan', '帮助')),
         GroupCard(children: [
+          LinkRow(label: context.tr('Emergency numbers', 'Nombor kecemasan'), onTap: () => _push(context, const EmergencyNumbersScreen())),
           LinkRow(label: context.tr('How the prediction works', 'Cara ramalan berfungsi'), onTap: () => _push(context, const HowAiWorksScreen())),
           LinkRow(label: context.tr('Where the data comes from', 'Sumber data'), onTap: () => _push(context, const DataSourcesScreen())),
-          LinkRow(label: context.tr('Emergency numbers', 'Nombor kecemasan'), onTap: () => _push(context, const EmergencyNumbersScreen())),
           const StaffEntryRow(),
           LinkRow(label: context.tr('About this app', 'Tentang aplikasi ini'), last: true, onTap: () => _push(context, const AboutScreen())),
         ]),
@@ -267,9 +250,9 @@ class _LockSwitchRowState extends State<LockSwitchRow> {
 }
 
 class _SwitchRow extends StatelessWidget {
-  const _SwitchRow({super.key, required this.title, required this.subtitle, required this.value, required this.onChanged, this.last = false});
+  const _SwitchRow({super.key, required this.title, this.subtitle, required this.value, required this.onChanged, this.last = false});
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final bool value;
   final ValueChanged<bool>? onChanged;
   final bool last;
@@ -286,7 +269,7 @@ class _SwitchRow extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(title, style: context.text.bodyLarge),
-                  Text(subtitle, style: context.text.bodyMedium),
+                  if (subtitle != null) Text(subtitle!, style: context.text.bodyMedium),
                 ]),
               ),
               Switch(value: value, onChanged: onChanged),
@@ -341,14 +324,14 @@ class _SizeChoice extends StatelessWidget {
       label: name,
       excludeSemantics: true,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(kCardRadius),
         onTap: onTap,
         child: MediaQuery.withNoTextScaling(
           child: Container(
             height: 64,
             decoration: BoxDecoration(
               color: selected ? const Color(0xFFEAF1F8) : Colors.white,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(kCardRadius),
               border: Border.all(color: selected ? c.primary : c.divider, width: 2),
             ),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [

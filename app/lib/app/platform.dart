@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
+import 'package:realtime_client/realtime_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -227,6 +229,19 @@ Future<HttpReply> deviceHttp(String method, Uri uri, {Map<String, String> header
   final res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 20)));
     // Station names can contain any character, so always read UTF-8
   return HttpReply(res.statusCode, utf8.decode(res.bodyBytes, allowMalformed: true));
+}
+
+/// Says "centres changed" with no details, from supabase/live_updates.sql. Also fires on every (re)connect, for changes missed while offline.
+Stream<void> centreChanges(SupabaseConfig config) {
+  final out = StreamController<void>.broadcast();
+  RealtimeClient('${config.uri('/realtime/v1')}'.replaceFirst('http', 'ws'), params: {'apikey': config.publishableKey})
+      .channel('centre-changes')
+      .onPostgresChanges(
+          event: PostgresChangeEvent.insert, schema: 'public', table: 'centre_changes', callback: (_) => out.add(null))
+      .subscribe((status, _) {
+    if (status == RealtimeSubscribeStatus.subscribed) out.add(null);
+  });
+  return out.stream;
 }
 
 class LiveDefaults {

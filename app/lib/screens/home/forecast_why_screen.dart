@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_controller.dart';
 import '../../app/forecast_text.dart';
+import '../../widgets/no_forecast_note.dart';
 import '../../widgets/read_aloud_button.dart';
 import '../../widgets/river_gauge.dart';
 import '../../theme/app_theme.dart';
@@ -42,10 +43,7 @@ class _ForecastWhyScreenState extends State<ForecastWhyScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: kMargin),
             child: AppCard(
-              child: Text(
-                app.forecast?.unavailableReason ?? context.tr('No forecast for this area.', 'Tiada ramalan untuk kawasan ini.'),
-                style: context.text.bodyLarge,
-              ),
+              child: NoForecastNote(stationId),
             ),
           ),
         if (f == null || s == null)
@@ -83,9 +81,9 @@ class _ForecastWhyScreenState extends State<ForecastWhyScreen> {
                     _Row(context.tr('Now', 'Kini'), s.riverLevel == null ? '—' : metres(s.riverLevel!)),
                     _Row(
                       context.tr(
-                        'In ${f.horizonHours} hours (most likely)',
-                        'Dalam ${f.horizonHours} jam (paling mungkin)',
-                        '${f.horizonHours} 小时后（最可能）',
+                        'By ${forecastTime(context, f)} (most likely)',
+                        'Menjelang ${forecastTime(context, f)} (paling mungkin)',
+                        '到 ${forecastTime(context, f)}（最可能）',
                       ),
                       metres(f.predictedLevelM),
                     ),

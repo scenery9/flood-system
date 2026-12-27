@@ -44,14 +44,14 @@ class ChoiceBoxes<T> extends StatelessWidget {
             excludeSemantics: true,
             child: InkWell(
               key: ValueKey('$keyPrefix-${_name(v)}'),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(kCardRadius),
               onTap: () => onTap(v),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 48, minWidth: 64),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   color: selected.contains(v) ? const Color(0xFFEAF1F8) : Colors.white,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(kCardRadius),
                   border: Border.all(color: selected.contains(v) ? c.primary : c.divider, width: 2),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [

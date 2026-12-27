@@ -34,14 +34,17 @@ class SupabaseException implements Exception {
   String toString() => 'SupabaseException${status == null ? '' : ' ($status)'}: $message';
 }
 
-/// Anonymous sign-in, so each phone has its own id. The session is kept in [store].
+/// Anonymous sign-in, so each phone has its own id. Staff use [signIn] instead. The session is kept in [store].
 class SupabaseAuth {
-  SupabaseAuth({required this.config, required this.send, required this.store, DateTime Function()? clock})
+  SupabaseAuth({required this.config, required this.send, required this.store, DateTime Function()? clock, this.anonymous = true})
       : _clock = clock ?? DateTime.now;
   final SupabaseConfig config;
   final HttpSend send;
   final SettingsStore store;
   final DateTime Function() _clock;
+
+  /// False for staff, who must type their password when the session ends
+  final bool anonymous;
 
   _Session? _session;
   Future<String>? _pending;
@@ -61,9 +64,17 @@ class SupabaseAuth {
           query: {'grant_type': 'refresh_token'}, allowFail: true);
       if (refreshed != null) return _keep(refreshed, now);
     }
+    if (!anonymous) throw SupabaseException('Please sign in again.', status: 401);
       // No session or the refresh token expired, so sign in again
     final fresh = await _call('/auth/v1/signup', {'data': <String, Object?>{}});
     return _keep(fresh!, now);
+  }
+
+  /// Returns the user id
+  Future<String> signIn(String email, String password) async {
+    final j = await _call('/auth/v1/token', {'email': email, 'password': password}, query: {'grant_type': 'password'});
+    await _keep(j!, _clock());
+    return userId!;
   }
 
   Future<String> _keep(Map<String, dynamic> j, DateTime now) async {
@@ -158,6 +169,16 @@ class SupabaseApi {
     final j = _decode(r.body);
     if (j is! List) throw SupabaseException('Unexpected reply from $table');
     return [for (final row in j) if (row is Map<String, dynamic>) row];
+  }
+
+  /// Returns the rows that were really changed, none when the access rules hide them
+  Future<List<Map<String, dynamic>>> write(String method, String table,
+      {Map<String, String>? query, Map<String, Object?>? row}) async {
+    final r = await _withUser((h) => _send(method, config.uri('/rest/v1/$table', query),
+        {...h, 'Prefer': 'return=representation'}, row == null ? null : jsonEncode(row)));
+    final j = _decode(r.body);
+    if (j is! List) throw SupabaseException('Unexpected reply from $table');
+    return [for (final x in j) if (x is Map<String, dynamic>) x];
   }
 
   Future<Object?> rpc(String name, Map<String, Object?> args) async {

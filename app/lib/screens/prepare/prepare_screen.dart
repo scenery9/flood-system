@@ -28,63 +28,54 @@ class _PrepareScreenState extends State<PrepareScreen> {
     final now = app.checklistLevel;
     final level = _picked ?? now;
     final items = app.checklist(level);
-    final advice = app.advice(level);
     final doneCount = items.where((i) => app.done.contains(i.id)).length;
     final area = app.currentArea;
     final areaName = area == null ? '' : (area.station.name.contains(' di ') ? area.station.name.split(' di ').last : area.station.name);
+    final danger = level == RiskLevel.danger;
+    final urgent = [if (danger) const Padding(padding: EdgeInsets.fromLTRB(kMargin, 16, kMargin, 0), child: DangerActions())];
+    void openSteps([int? at]) => Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => at == null ? ChecklistStepsScreen(level: level) : ChecklistStepsScreen(level: level, startAt: at)));
+    final startLabel = Text(context.tr('Go step by step', 'Ikut langkah demi langkah'));
 
     return ListView(
       primary: false,
       padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         ScreenTitle(
-          context.tr('Prepare', 'Bersedia'),
-          subtitle: area == null
-              ? context.tr('Save an area to match your checklist to it', 'Simpan kawasan untuk padankan senarai semak')
-              : context.tr('For $areaName · now at ${context.levelName(now)}', 'Untuk $areaName · kini ${context.levelName(now)}', '$areaName · 目前为${context.levelName(now)}'),
+            context.tr('Prepare', 'Bersedia'),
+            subtitle: area == null
+                ? context.tr('Save an area to match your checklist to it', 'Simpan kawasan untuk padankan senarai semak')
+                : context.tr('$areaName is at ${context.levelName(now)} now', '$areaName kini di tahap ${context.levelName(now)}',
+                    '$areaName目前为${context.levelName(now)}'),
         ),
-        const SizedBox(height: kGap),
-        const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: HouseholdSummaryCard()),
-        const SizedBox(height: kGap),
+        // At Danger these come first. When only looking at the Danger list they sit below, so the level buttons never jump.
+        if (now == RiskLevel.danger) ...urgent,
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: kMargin),
-          child: AppCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              CardLabel(context.tr('Show checklist for · river is now at ${context.levelName(now)}',
-                  'Papar senarai semak untuk · sungai kini ${context.levelName(now)}', '显示清单级别 · 河流目前为${context.levelName(now)}')),
-              const SizedBox(height: 12),
-              PillSegments<RiskLevel>(
-                semanticsLabel: context.tr('Risk level', 'Tahap risiko'),
-                values: RiskLevel.values,
-                selected: level,
-                label: (l) => context.levelName(l),
-                colorFor: (l) => RiskStyle.of(l).color,
-                onChanged: (l) => setState(() => _picked = l),
-              ),
-            ]),
+          padding: const EdgeInsets.fromLTRB(kMargin, kGroupGap, kMargin, 0),
+          child: PillSegments<RiskLevel>(
+            semanticsLabel: context.tr('Risk level', 'Tahap risiko'),
+            values: RiskLevel.values,
+            selected: level,
+            label: (l) => context.levelName(l),
+            colorFor: (l) => RiskStyle.of(l).color,
+            onChanged: (l) => setState(() => _picked = l),
           ),
         ),
-        if (level == RiskLevel.danger && app.dangerRain != null)
-          Padding(padding: const EdgeInsets.fromLTRB(kMargin, kGap, kMargin, 0), child: DangerRainCard(app.dangerRain!)),
-        if (advice.isNotEmpty) ...[
-          SectionHeader(context.tr('Stay safe', 'Kekal selamat', '注意安全')),
-          for (final a in advice)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap),
-              child: AdviceCard(item: a),
-            ),
-        ] else
-          const SizedBox(height: kGap),
+        if (now != RiskLevel.danger) ...urgent,
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: kMargin),
+          padding: const EdgeInsets.fromLTRB(kMargin, 16, kMargin, 0),
           child: AppCard(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(context.tr('When river is at ${context.levelName(level)}', 'Apabila sungai pada tahap ${context.levelName(level)}', '当河流处于${context.levelName(level)}时'),
-                  style: context.text.titleLarge),
-              const SizedBox(height: 4),
-              Text(context.tr('$doneCount of ${items.length} done', '$doneCount daripada ${items.length} selesai', '已完成 $doneCount / ${items.length}'),
-                  style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Semantics(header: true, child: Text(context.tr('Your checklist', 'Senarai semak anda', '您的清单'), style: context.text.titleLarge)),
+                  Text(context.tr('$doneCount of ${items.length} done', '$doneCount daripada ${items.length} selesai', '已完成 $doneCount / ${items.length}'),
+                      style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
+                ],
+              ),
               const SizedBox(height: 12),
               ProgressSegments(done: doneCount, total: items.length),
               const SizedBox(height: 4),
@@ -95,55 +86,36 @@ class _PrepareScreenState extends State<PrepareScreen> {
                   showReason: app.householdVisible,
                   last: i == items.length - 1,
                   onToggle: (v) => app.setDone(items[i].id, v),
-                  onOpen: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => ChecklistStepsScreen(level: level, startAt: i))),
+                  onOpen: () => openSteps(i),
                 ),
+              const SizedBox(height: 8),
+              // SOS is the main button at Danger
+              if (danger)
+                OutlinedButton(key: const ValueKey('start-steps'), onPressed: openSteps, child: startLabel)
+              else
+                FilledButton(key: const ValueKey('start-steps'), onPressed: openSteps, child: startLabel),
+              if (doneCount > 0) ...[
+                const SizedBox(height: 4),
+                TextButton(
+                  key: const ValueKey('reset-level'),
+                  onPressed: () => _reset(context, level),
+                  child: Text(context.tr('Clear ticks', 'Kosongkan tanda', '清除勾选')),
+                ),
+              ],
             ]),
           ),
         ),
-        const SizedBox(height: kGap),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: kMargin),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            FilledButton.icon(
-              key: const ValueKey('start-steps'),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChecklistStepsScreen(level: level))),
-              icon: const Icon(Icons.play_arrow),
-              label: Text(context.tr('Go step by step', 'Ikut langkah demi langkah')),
-            ),
-            if (doneCount > 0) ...[
-              const SizedBox(height: 4),
-              TextButton(
-                key: const ValueKey('reset-level'),
-                onPressed: () => _confirmReset(context, level),
-                child: Text(context.tr('Clear ticks for ${context.levelName(level)}', 'Kosongkan tanda untuk ${context.levelName(level)}', '清除${context.levelName(level)}的勾选')),
-              ),
-            ],
-          ]),
-        ),
-        const SizedBox(height: kGap),
-        // SOS is in the Danger checklist only
-        Padding(padding: const EdgeInsets.symmetric(horizontal: kMargin), child: WayOutCard(showSos: level == RiskLevel.danger)),
-        NoteText(context.tr('This checklist helps you prepare. It does not replace official warnings from JPS and NADMA.',
-            'Senarai semak ini membantu anda bersedia. Ia tidak menggantikan amaran rasmi JPS dan NADMA.')),
+        const WayOutCard(),
+        const HouseholdSummaryCard(),
+        NoteText(context.tr('This checklist does not replace official warnings from JPS and NADMA.',
+            'Senarai semak ini tidak menggantikan amaran rasmi JPS dan NADMA.', '此清单不能代替JPS和NADMA的官方警报。')),
       ],
     );
   }
 
-  Future<void> _confirmReset(BuildContext context, RiskLevel level) async {
+  /// The pop-up has Undo, so it does not ask first
+  Future<void> _reset(BuildContext context, RiskLevel level) async {
     final app = AppScope.read(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(d.tr('Clear all ticks?', 'Kosongkan semua tanda?')),
-        content: Text(d.tr('Items for ${d.levelName(level)} will be unticked.', 'Item untuk ${d.levelName(level)} akan dinyahtanda.', '${d.levelName(level)}的项目将取消勾选。')),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(d).pop(false), child: Text(d.tr('Cancel', 'Batal'))),
-          TextButton(onPressed: () => Navigator.of(d).pop(true), child: Text(d.tr('Clear', 'Kosongkan'))),
-        ],
-      ),
-    );
-    if (ok != true || !context.mounted) return;
     final before = {...app.done};
     await saveAndShow(context,
         action: () => app.resetLevel(level),
@@ -211,10 +183,6 @@ class ChecklistRow extends StatelessWidget {
                           )),
                       if (showReason && item.reason != null)
                         Text(item.reason!, style: context.text.bodyMedium!.copyWith(color: c.primary)),
-                      if (item.bring.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        BringList(item: item),
-                      ],
                     ]),
                   ),
                   const Chevron(),
@@ -228,46 +196,51 @@ class ChecklistRow extends StatelessWidget {
   }
 }
 
-/// Tinted card with no tick box, so it does not read as a task.
-class AdviceCard extends StatelessWidget {
-  const AdviceCard({super.key, required this.item});
-  final PrepItem item;
+/// SOS first, then the way out, then the one caution that saves lives
+class DangerActions extends StatelessWidget {
+  const DangerActions({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final near = app.nearestAvailable;
     final s = RiskStyle.of(RiskLevel.danger);
-    final icon = item.call != null ? Icons.call : Icons.info_outline;
-    return Semantics(
-      container: true,
-      child: Container(
-        key: ValueKey('advice-${item.id}'),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SosButton(),
+      if (near != null) ...[
+        const SizedBox(height: kGap),
+        OutlinedButton.icon(
+          key: const ValueKey('danger-route'),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RouteScreen(centre: near.point))),
+          icon: const Icon(Icons.directions),
+          label: Text(context.tr('Show route to ${near.point.name}', 'Tunjuk laluan ke ${near.point.name}', '显示前往${near.point.name}的路线'),
+              maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+      if (app.dangerRain != null) ...[const SizedBox(height: kGap), DangerRainCard(app.dangerRain!)],
+      const SizedBox(height: kGap),
+      Container(
+        key: const ValueKey('advice-danger.call'),
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: s.tint, borderRadius: BorderRadius.circular(16)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            ExcludeSemantics(child: Icon(icon, color: s.onTint, size: 28)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(item.title, style: context.text.titleMedium!.copyWith(color: s.onTint)),
-                const SizedBox(height: 2),
-                Text(item.howTo, style: context.text.bodyMedium!.copyWith(color: s.onTint)),
-              ]),
-            ),
-          ]),
-          if (item.call != null) ...[
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              key: ValueKey('advice-call-${item.call}'),
-              style: FilledButton.styleFrom(backgroundColor: s.color, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48)),
-              onPressed: () => callEmergency(context),
-              icon: const Icon(Icons.call),
-              label: Text(context.tr('Call ${item.call}', 'Hubungi ${item.call}', '拨打 ${item.call}')),
-            ),
-          ],
+        decoration: BoxDecoration(color: s.tint, borderRadius: BorderRadius.circular(kCardRadius)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ExcludeSemantics(child: Icon(Icons.warning, color: s.onTint, size: 28)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(context.tr('Do not walk or drive through flood water', 'Jangan berjalan atau memandu meredah air banjir', '切勿涉水步行或驾车'),
+                  style: context.text.titleMedium!.copyWith(color: s.onTint)),
+              const SizedBox(height: 4),
+              Text(
+                  context.tr('If you cannot leave, call 999. Go to the highest floor with your phone and wait. Do not go into a closed attic.',
+                      'Jika tidak dapat keluar, hubungi 999. Naik ke tingkat paling atas dengan telefon dan tunggu. Jangan masuk ke loteng tertutup.',
+                      '如果无法离开，请拨打999。带上手机前往最高楼层等待。不要进入封闭的阁楼。'),
+                  style: context.text.bodyMedium!.copyWith(color: s.onTint)),
+            ]),
+          ),
         ]),
       ),
-    );
+    ]);
   }
 }
 
@@ -276,158 +249,104 @@ class BringList extends StatelessWidget {
   final PrepItem item;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Container(
-      key: ValueKey('bring-${item.id}'),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(color: const Color(0xFFEAF1F8), borderRadius: BorderRadius.circular(12)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(context.tr('What to bring', 'Apa yang perlu dibawa', '需要携带的物品'), style: context.text.titleSmall!.copyWith(color: c.primary)),
+  Widget build(BuildContext context) => Column(key: ValueKey('bring-${item.id}'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(context.tr('What to bring', 'Apa yang perlu dibawa', '需要携带的物品'), style: context.text.titleMedium!.copyWith(color: context.colors.primary)),
         const SizedBox(height: 4),
         for (final b in item.bring)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              ExcludeSemantics(child: Text('•  ', style: context.text.bodyMedium)),
-              Expanded(child: Text(b, style: context.text.bodyMedium)),
+              ExcludeSemantics(child: Text('•  ', style: context.text.bodyLarge)),
+              Expanded(child: Text(b, style: context.text.bodyLarge)),
             ]),
           ),
-      ]),
-    );
-  }
+      ]);
 }
 
 class HouseholdSummaryCard extends StatelessWidget {
   const HouseholdSummaryCard({super.key});
 
   String _transport(BuildContext context, Transport t) => switch (t) {
-        Transport.ownCar => context.tr('Own car', 'Kereta sendiri'),
-        Transport.motorcycle => context.tr('Motorcycle', 'Motosikal'),
-        Transport.lift => context.tr('Lift from family or neighbour', 'Tumpang keluarga atau jiran'),
-        Transport.none => context.tr('No transport', 'Tiada kenderaan'),
+        Transport.ownCar => context.tr('own car', 'kereta sendiri', '自己的汽车'),
+        Transport.motorcycle => context.tr('motorcycle', 'motosikal', '摩托车'),
+        Transport.lift => context.tr('lift from family or neighbour', 'tumpang keluarga atau jiran', '搭家人或邻居的车'),
+        Transport.none => context.tr('no transport', 'tiada kenderaan', '没有交通工具'),
       };
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final p = app.profile;
-    final pill = FilledButton.styleFrom(
-      minimumSize: const Size(48, 48),
-      shape: const StadiumBorder(),
-      backgroundColor: const Color(0xFFEAF1F8),
-      foregroundColor: context.colors.primary,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-    );
-    Future<void> openLocked() async {
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HouseholdScreen()));
-      await app.refreshHouseholdVisibility();
-    }
-
-    if (p == null) {
-      return AppCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          CardLabel(context.tr('Your household', 'Isi rumah anda')),
-          const SizedBox(height: 4),
-          Text(context.tr('Not set up yet', 'Belum diisi'), style: context.text.titleMedium),
-          Text(context.tr('Add your household to get a checklist made for you.', 'Isi maklumat isi rumah untuk senarai semak khas anda.'),
-              style: context.text.bodyMedium),
-          const SizedBox(height: 12),
-          FilledButton.tonal(
+    final shown = app.householdVisible;
+    final details = p == null
+        ? const <String>[]
+        : [
+            if (p.elderly > 0) context.tr('${p.elderly} aged 60+', '${p.elderly} berumur 60+', '${p.elderly} 名60岁以上'),
+            if (p.babies > 0) context.tr('${p.babies} baby or toddler', '${p.babies} bayi', '${p.babies} 名婴幼儿'),
+            if (p.children > 0) context.tr('${p.children} ${p.children == 1 ? 'child' : 'children'}', '${p.children} kanak-kanak', '${p.children} 名儿童'),
+            if (p.mobility > 0)
+              context.tr('${p.mobility} with wheelchair or walking aid', '${p.mobility} dengan kerusi roda atau alat bantu jalan', '${p.mobility} 人使用轮椅或助行器'),
+            if (p.pets > 0) context.tr('${p.pets} ${p.pets == 1 ? 'pet' : 'pets'}', '${p.pets} haiwan peliharaan', '${p.pets} 只宠物'),
+            _transport(context, p.transport),
+          ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionHeader(context.tr('Your household', 'Isi rumah anda')),
+      GroupCard(children: [
+        if (p == null)
+          LinkRow(
             key: const ValueKey('setup-household'),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HouseholdSetupScreen())),
-            child: Text(context.tr('Set up household', 'Isi maklumat isi rumah')),
-          ),
-        ]),
-      );
-    }
-    final needs = [
-      if (p.elderly > 0) context.tr('${p.elderly} aged 60+', '${p.elderly} berumur 60+', '${p.elderly} 名60岁以上'),
-      if (p.babies > 0) context.tr('${p.babies} baby or toddler', '${p.babies} bayi', '${p.babies} 名婴幼儿'),
-      if (p.children > 0) context.tr('${p.children} ${p.children == 1 ? 'child' : 'children'}', '${p.children} kanak-kanak', '${p.children} 名儿童'),
-      if (p.mobility > 0) context.tr('${p.mobility} with wheelchair or walking aid', '${p.mobility} dengan kerusi roda atau alat bantu jalan', '${p.mobility} 人使用轮椅或助行器'),
-      if (p.pets > 0) context.tr('${p.pets} ${p.pets == 1 ? 'pet' : 'pets'}', '${p.pets} haiwan peliharaan', '${p.pets} 只宠物'),
-    ];
-    return AppCard(
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            CardLabel(context.tr('Your household', 'Isi rumah anda')),
-            const SizedBox(height: 4),
-            Text(context.tr('${p.people} ${p.people == 1 ? 'person' : 'people'}', '${p.people} orang', '${p.people} 人'),
-                style: context.text.titleMedium!.copyWith(fontFeatures: AppText.tabular)),
-            if (app.householdVisible) ...[
-              Text(needs.isEmpty ? context.tr('No special needs', 'Tiada keperluan khas') : needs.join(' · '),
-                  style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted)),
-              Text(_transport(context, p.transport), style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted)),
-            ] else
-              Text(context.tr('Details hidden for privacy', 'Butiran disembunyikan untuk privasi'),
-                  style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted)),
-          ]),
-        ),
-        const SizedBox(width: 12),
-        if (app.householdVisible)
-          FilledButton(
-            key: const ValueKey('edit-household'),
-            style: pill,
-            onPressed: openLocked,
-            child: Text(context.tr('Edit', 'Ubah')),
+            icon: Icons.family_restroom,
+            label: context.tr('Set up household', 'Isi maklumat isi rumah'),
+            subtitle: context.tr('Get a checklist made for you', 'Dapatkan senarai semak khas untuk anda', '获取为您定制的清单'),
+            last: true,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HouseholdSetupScreen())),
           )
         else
-          FilledButton.icon(
-            key: const ValueKey('show-household'),
-            style: pill,
-            onPressed: openLocked,
-            icon: const Icon(Icons.lock, size: 18),
-            label: Text(context.tr('Show', 'Papar')),
+          LinkRow(
+            key: ValueKey(shown ? 'edit-household' : 'show-household'),
+            icon: shown ? Icons.family_restroom : Icons.lock_outline,
+            label: context.tr('${p.people} ${p.people == 1 ? 'person' : 'people'}', '${p.people} orang', '${p.people} 人'),
+            subtitle: shown ? details.join(', ') : context.tr('Details hidden for privacy', 'Butiran disembunyikan untuk privasi'),
+            last: true,
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HouseholdScreen()));
+              await app.refreshHouseholdVisibility();
+            },
           ),
       ]),
-    );
+    ]);
   }
 }
 
 class WayOutCard extends StatelessWidget {
-  const WayOutCard({super.key, this.showSos = false});
-
-  final bool showSos;
+  const WayOutCard({super.key});
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final near = app.nearestAvailable;
-    final p = app.profile;
-    final advice = p == null
-        ? context.tr('Add your household to get advice for your transport.', 'Isi maklumat isi rumah untuk nasihat mengikut kenderaan anda.')
-        : (p.needsHelpToLeave
-            ? context.tr('You have no own transport, so ask your driver early. If no one can take you, call 999.',
-                'Anda tiada kenderaan sendiri, jadi minta pemandu anda awal. Jika tiada sesiapa, hubungi 999.')
-            : context.tr('Leave early by your own transport. Avoid roads that are already flooded.',
-                'Keluar awal dengan kenderaan sendiri. Elak jalan yang sudah dinaiki air.'));
-    return AppCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        CardLabel(context.tr('Your way out', 'Jalan keluar anda')),
-        const SizedBox(height: 4),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionHeader(context.tr('Your way out', 'Jalan keluar anda')),
+      GroupCard(children: [
         if (near == null)
-          Text(context.tr('No relief centre with space found nearby.', 'Tiada pusat pemindahan dengan ruang berdekatan.'), style: context.text.titleMedium)
-        else ...[
-          Text(near.point.name, style: context.text.titleMedium),
-          Text(centreDistance(context, app, near, long: true),
-              style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
-        ],
-        const SizedBox(height: 8),
-        Text(advice, style: context.text.bodyLarge),
-        const SizedBox(height: 16),
-        if (near != null) ...[
-          FilledButton.icon(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Text(context.tr('No relief centre with space found nearby.', 'Tiada pusat pemindahan dengan ruang berdekatan.'), style: context.text.bodyLarge),
+          )
+        else
+          LinkRow(
             key: const ValueKey('wayout-directions'),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RouteScreen(centre: near.point))),
-            icon: const Icon(Icons.directions),
-            label: Text(context.tr('Show route', 'Tunjuk laluan', '显示路线')),
+            icon: Icons.directions,
+            label: near.point.name,
+            subtitle: centreDistance(context, app, near),
+            last: true,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RouteScreen(centre: near.point))),
           ),
-          if (showSos) const SizedBox(height: kGap),
-        ],
-        if (showSos) const SosButton(),
       ]),
-    );
+      // Only for people without their own transport, who need to ask early
+      if (app.profile?.needsHelpToLeave ?? false)
+        NoteText(context.tr('Ask your driver early. If no one can take you, call 999.', 'Minta pemandu anda awal. Jika tiada sesiapa, hubungi 999.',
+            '请尽早联系司机。如果没人能接您，请拨打999。')),
+    ]);
   }
 }

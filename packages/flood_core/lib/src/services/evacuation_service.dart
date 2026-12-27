@@ -169,6 +169,34 @@ class EvacuationService {
     return updated;
   }
 
+  /// Adds or takes away people, so two staff counting at once both count
+  Future<EvacuationPoint> changeOccupancy(StaffSession? session, String id, int delta) =>
+      retryOnConflict(() async => setOccupancy(session, id, (await _get(id)).occupancy + delta));
+
+  /// [estimated] is only for undoing back to a guessed number
+  Future<EvacuationPoint> setCapacity(StaffSession? session, String id, int capacity, {bool estimated = false}) async {
+    AccessControl.require(session, Permission.managePoints);
+    final p = await _get(id);
+    AccessControl.requireArea(session!.coversCentre(p));
+    if (capacity <= 0) throw ValidationException('Capacity must be more than 0');
+    if (capacity < p.occupancy) throw ValidationException('${p.occupancy} people are here now, so capacity cannot be lower than that');
+    final updated = p.copyWith(capacity: capacity, capacityEstimated: estimated);
+    await points.put(id, updated);
+    return updated;
+  }
+
+  /// Staff looked at the map and placed the pin. [checked] is false only when undoing.
+  Future<EvacuationPoint> setLocation(StaffSession? session, String id, GeoPoint location, {bool checked = true}) async {
+    AccessControl.require(session, Permission.managePoints);
+    final p = await _get(id);
+    AccessControl.requireArea(session!.coversCentre(p));
+    if (p.fromFile) throw ValidationException('The map pin of this centre is set in places/centres.csv');
+    if (!validCoordinates(location.lat, location.lon)) throw ValidationException('This place is not on the map');
+    final updated = p.copyWith(location: location, locationChecked: checked);
+    await points.put(id, updated);
+    return updated;
+  }
+
   Future<EvacuationPoint> setOpen(StaffSession? session, String id, bool isOpen) async {
     AccessControl.require(session, Permission.updateOccupancy);
     final p = await _get(id);

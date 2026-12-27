@@ -136,6 +136,8 @@ class TestApp {
     FloodEventSource? floodEvents,
     this.family,
     this.inviteTapToJoin = false,
+    Stream<void>? centreChanges,
+    LiveStaff? staff,
   })  : flagsStore = InMemorySettingsStore(flags ??
             {
               if (pushAskedBefore) 'pushAsked': 'true',
@@ -184,6 +186,8 @@ class TestApp {
       contacts: contacts,
       family: family,
       inviteTapToJoin: inviteTapToJoin,
+      centreChanges: centreChanges,
+      staff: staff,
       // The real table shipped with the app, read at once (an asset load would not finish in a test).
       floodHistory: () async => File('assets/flood_history.json').readAsStringSync(),
     ));

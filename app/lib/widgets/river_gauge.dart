@@ -83,7 +83,7 @@ class _Fact extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(color: context.colors.divider.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(color: context.colors.divider.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(kCardRadius)),
         child: MergeSemantics(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(label, style: context.text.bodySmall!.copyWith(color: context.colors.textMuted)),
@@ -151,7 +151,7 @@ class _LevelBox extends StatelessWidget {
     return Container(
       key: ValueKey(keyName),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: s.tint, borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(color: s.tint, borderRadius: BorderRadius.circular(kCardRadius)),
       child: MergeSemantics(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: context.text.bodyMedium!.copyWith(color: s.onTint)),

@@ -38,7 +38,7 @@ class _CentresScreenState extends State<CentresScreen> {
 
   void _loadRoad(AppController app, EvacuationPoint p) {
     if (!p.locationChecked) return;
-    final key = '${p.id}@${app.userLocation.lat},${app.userLocation.lon}';
+    final key = '${p.id}:${p.location.lat},${p.location.lon}@${app.userLocation.lat},${app.userLocation.lon}';
     if (_routeAskedFor == key) return;
     _routeAskedFor = key;
     _road = app.knownRoute(p);
@@ -154,7 +154,7 @@ class _CentresScreenState extends State<CentresScreen> {
       primary: false,
       padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
       children: [
-        ScreenTitle(context.tr('Centres', 'Pusat'), subtitle: context.tr('Relief centres near you', 'Pusat pemindahan berdekatan anda')),
+        ScreenTitle(context.tr('Centres', 'Pusat')),
         if (app.locationIssue != null) ...[
           const SizedBox(height: kGap),
           const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: LocationNotice()),
@@ -235,24 +235,31 @@ class _CentresScreenState extends State<CentresScreen> {
           ],
         ],
         if (_layer == MapLayer.centres) ...[
-          const SizedBox(height: kGap),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: kMargin),
-            child: _Shortlist(
-              picks: shortlist,
-              selectedId: selectedId,
-              onPick: (id) => setState(() => _selected = id),
-              onSeeAll: () async {
-                final id = await Navigator.of(context)
-                    .push<String>(MaterialPageRoute(builder: (_) => AllCentresScreen(selectedId: selectedId)));
-                if (id != null && mounted) setState(() => _selected = id);
-              },
-            ),
-          ),
           if (sel != null) ...[
             const SizedBox(height: kGap),
             Padding(padding: const EdgeInsets.symmetric(horizontal: kMargin), child: _SelectedCentre(item: sel)),
           ],
+          _Shortlist(
+            picks: shortlist,
+            selectedId: selectedId,
+            onPick: (id) => setState(() => _selected = id),
+            onSeeAll: () async {
+              final id = await Navigator.of(context)
+                  .push<String>(MaterialPageRoute(builder: (_) => AllCentresScreen(selectedId: selectedId)));
+              if (id != null && mounted) setState(() => _selected = id);
+            },
+          ),
+          const SizedBox(height: kGroupGap),
+          GroupCard(children: [
+            LinkRow(
+              key: const ValueKey('open-family'),
+              icon: Icons.family_restroom,
+              label: context.tr('My family', 'Keluarga saya', '我的家人'),
+              value: app.family == null ? null : '${app.family!.members.length}',
+              last: true,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FamilyScreen())),
+            ),
+          ]),
         ],
         if (_layer == MapLayer.rain) ...[
           const SizedBox(height: kGap),
@@ -266,22 +273,29 @@ class _CentresScreenState extends State<CentresScreen> {
               padding: const EdgeInsets.symmetric(horizontal: kMargin),
               child: _RiverList(statuses: app.statuses, sort: sort, withinKm: hasLocation ? _radiusKm : null)),
         ],
-        // One link for the whole page: how the list is chosen (centres view) and where the centres come from
-        MoreInfo([
-          if (_layer == MapLayer.centres) context.tr(
-              'The list shows open centres within 30 km with room for all $n of you, so your family stays together. If none is that close, it looks up to 150 km. "Less crowded, safer" also weighs how full each centre is and the river near it. Places are held only after you tell the centre you are coming.',
-              'Senarai menunjukkan pusat dibuka dalam 30 km yang muat kesemua $n orang, supaya keluarga anda bersama. Jika tiada yang sedekat itu, ia mencari sehingga 150 km. "Kurang sesak, lebih selamat" juga mengambil kira kepadatan pusat dan sungai berhampiran. Tempat hanya ditahan selepas anda memberitahu pusat anda akan datang.',
-              '列表显示30公里内开放且能容纳您全部 $n 人的中心，让家人在一起。若附近没有，会搜索到150公里。“较不拥挤，更安全”还会考虑中心的拥挤程度和附近河流。告知中心您将前往后，位置才会保留。'),
-          app.deps.liveData
-            ? context.tr(
-                'Relief centres from the FloodReady list; a centre opens only when the district calls for it. "Route not loaded yet" and a dotted line on the map mean the road route is not loaded; Show route gives the road route and steps. Centres over ${maxRouteKm.toStringAsFixed(0)} km away are "too far" for a route in the app.',
-                'Pusat pemindahan daripada senarai FloodReady; pusat dibuka hanya apabila diarahkan oleh daerah. "Laluan belum dimuatkan" dan garis bertitik pada peta bermaksud laluan jalan belum dimuatkan; Tunjuk laluan memberi laluan jalan dan langkah. Pusat lebih ${maxRouteKm.toStringAsFixed(0)} km "terlalu jauh" untuk laluan dalam aplikasi.',
-                '疏散中心来自FloodReady名单；中心只在县府宣布时开放。“路线尚未载入”和地图上的虚线表示道路路线尚未载入；“显示路线”会给出道路路线和步骤。超过 ${maxRouteKm.toStringAsFixed(0)} 公里的中心“太远”，应用不提供路线。')
-            : context.tr(
-                'Sample relief centres. "Route not loaded yet" and a dotted line on the map mean the road route is not loaded; Show route gives the road route and steps. Centres over ${maxRouteKm.toStringAsFixed(0)} km away are "too far" for a route in the app.',
-                'Pusat pemindahan contoh. "Laluan belum dimuatkan" dan garis bertitik pada peta bermaksud laluan jalan belum dimuatkan; Tunjuk laluan memberi laluan jalan dan langkah. Pusat lebih ${maxRouteKm.toStringAsFixed(0)} km "terlalu jauh" untuk laluan dalam aplikasi.',
-                '示例疏散中心。“路线尚未载入”和地图上的虚线表示道路路线尚未载入；“显示路线”会给出道路路线和步骤。超过 ${maxRouteKm.toStringAsFixed(0)} 公里的中心“太远”，应用不提供路线。'),
-        ].join('\n\n')),
+        // One link for the whole page
+        MoreInfo(switch (_layer) {
+          MapLayer.centres => [
+              context.tr(
+                  'The list shows open centres within 30 km with room for all $n of you, so your family stays together. If none is that close, it looks up to 150 km. "Less crowded, safer" also weighs how full each centre is and the river near it. Places are held only after you tell the centre you are coming.',
+                  'Senarai menunjukkan pusat dibuka dalam 30 km yang muat kesemua $n orang, supaya keluarga anda bersama. Jika tiada yang sedekat itu, ia mencari sehingga 150 km. "Kurang sesak, lebih selamat" juga mengambil kira kepadatan pusat dan sungai berhampiran. Tempat hanya ditahan selepas anda memberitahu pusat anda akan datang.',
+                  '列表显示30公里内开放且能容纳您全部 $n 人的中心，让家人在一起。若附近没有，会搜索到150公里。“较不拥挤，更安全”还会考虑中心的拥挤程度和附近河流。告知中心您将前往后，位置才会保留。'),
+              app.deps.liveData
+                  ? context.tr('Relief centres come from the FloodReady list. A centre opens only when the district calls for it.',
+                      'Pusat pemindahan daripada senarai FloodReady. Pusat dibuka hanya apabila diarahkan oleh daerah.', '疏散中心来自FloodReady名单。中心只在县府宣布时开放。')
+                  : context.tr('These are sample relief centres.', 'Ini ialah pusat pemindahan contoh.', '这些是示例疏散中心。'),
+              context.tr(
+                  'A dotted line on the map is the straight distance. Show route gives the road route and steps. Centres over ${maxRouteKm.toStringAsFixed(0)} km away are too far for a route in the app.',
+                  'Garis bertitik pada peta ialah jarak lurus. Tunjuk laluan memberi laluan jalan dan langkah. Pusat lebih ${maxRouteKm.toStringAsFixed(0)} km terlalu jauh untuk laluan dalam aplikasi.',
+                  '地图上的虚线表示直线距离。“显示路线”会给出道路路线和步骤。超过 ${maxRouteKm.toStringAsFixed(0)} 公里的中心太远，应用不提供路线。'),
+            ].join('\n\n'),
+          MapLayer.rain => context.tr('Latest gauge readings. Tap a gauge for more, or drag a card right to save it.',
+              'Bacaan tolok terkini. Ketik tolok untuk maklumat lanjut, atau seret kad ke kanan untuk menyimpannya.', '最新雨量读数。点击测站查看更多，或向右拖动卡片以保存。'),
+          MapLayer.river => context.tr(
+              '↑ the river rose, ↓ it fell by 5 cm or more in the last 3 hours (or the last hour if that is all we have). Tap a station for its JPS levels and forecast, or drag a card right to save it.',
+              '↑ sungai naik, ↓ sungai turun 5 cm atau lebih dalam 3 jam lalu (atau sejam lalu jika itu sahaja yang ada). Ketik stesen untuk paras JPS dan ramalan, atau seret kad ke kanan untuk menyimpannya.',
+              '↑ 河水上涨，↓ 河水下降，指过去3小时内变化5厘米或以上（若无3小时读数则用过去1小时）。点击测站查看 JPS 警戒线和预测，或向右拖动卡片以保存。'),
+        }),
       ],
     );
   }
@@ -314,7 +328,7 @@ class _Legend extends StatelessWidget {
           maxScaleFactor: 1.2,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.95), borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.95), borderRadius: BorderRadius.circular(kCardRadius)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF111418))),
               for (final r in rows)
@@ -339,15 +353,10 @@ class _Shortlist extends StatelessWidget {
   final ValueChanged<String> onPick;
   final VoidCallback onSeeAll;
 
-  Widget? _tag(BuildContext context, CentrePick why) => switch (why) {
-        CentrePick.nearestSafest => TagBadge(
-            text: context.tr('Nearest and safest', 'Terdekat dan paling selamat', '最近也最安全'),
-            icon: Icons.near_me, color: const Color(0xFF176B3A), tint: const Color(0xFFE3F2E8)),
-        CentrePick.nearest => TagBadge(
-            text: context.tr('Nearest', 'Terdekat', '最近'), icon: Icons.near_me, color: const Color(0xFF176B3A), tint: const Color(0xFFE3F2E8)),
-        CentrePick.safer => TagBadge(
-            text: context.tr('Less crowded, safer', 'Kurang sesak, lebih selamat', '较不拥挤，更安全'),
-            icon: Icons.verified_user, color: const Color(0xFF1F4E9A), tint: const Color(0xFFE4ECF8)),
+  String? _why(BuildContext context, CentrePick why) => switch (why) {
+        CentrePick.nearestSafest => context.tr('Nearest and safest', 'Terdekat dan paling selamat', '最近也最安全'),
+        CentrePick.nearest => context.tr('Nearest', 'Terdekat', '最近'),
+        CentrePick.safer => context.tr('Less crowded, safer', 'Kurang sesak, lebih selamat', '较不拥挤，更安全'),
         _ => null,
       };
 
@@ -357,90 +366,70 @@ class _Shortlist extends StatelessWidget {
     final n = app.partySize;
     final fits = picks.any((p) => p.$2 != CentrePick.filler);
     final all = app.centresInReach.length;
-    return AppCard(
-      key: const ValueKey('centre-shortlist'),
-      padding: EdgeInsets.zero,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+    return Column(key: const ValueKey('centre-shortlist'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Semantics(
+        liveRegion: true,
+        child: SectionHeader(
+            key: const ValueKey('party-size'), context.tr('Room for $n ${n == 1 ? 'person' : 'people'}', 'Muat $n orang', '可容纳 $n 人')),
+      ),
+      GroupCard(children: [
+        Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.colors.divider))),
           child: Row(children: [
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(context.tr('For $n ${n == 1 ? 'person' : 'people'}', 'Untuk $n orang', '适合 $n 人'),
-                    key: const ValueKey('party-size'), style: context.text.titleMedium!.copyWith(fontFeatures: AppText.tabular)),
-              ),
-            ),
+            Expanded(child: Text(context.tr('People', 'Orang', '人数'), style: context.text.bodyLarge)),
             IconButton(
               key: const ValueKey('party-minus'),
               tooltip: context.tr('Fewer people', 'Kurang orang', '减少人数'),
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: n <= 1 ? null : () => app.setPartySize(n - 1),
               icon: const Icon(Icons.remove_circle_outline),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 32),
+              child: Text('$n', textAlign: TextAlign.center, style: context.text.titleLarge!.copyWith(fontFeatures: AppText.tabular)),
             ),
             IconButton(
               key: const ValueKey('party-plus'),
               tooltip: context.tr('More people', 'Lebih orang', '增加人数'),
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: n >= PublicReportsService.maxPeople ? null : () => app.setPartySize(n + 1),
               icon: const Icon(Icons.add_circle_outline),
             ),
           ]),
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: TextButton.icon(
-              key: const ValueKey('open-family'),
-              style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FamilyScreen())),
-              icon: const Icon(Icons.family_restroom, size: 20),
-              label: Text(app.family == null
-                  ? context.tr('Family list and location', 'Senarai keluarga dan lokasi', '家人名单与位置')
-                  : context.tr('My family (${app.family!.members.length})', 'Keluarga saya (${app.family!.members.length})',
-                      '我的家人（${app.family!.members.length}）')),
-            ),
+        if (picks.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Text(context.tr('No relief centres within 150 km.', 'Tiada pusat pemindahan dalam 150 km.', '150 公里内没有疏散中心。'),
+                key: const ValueKey('shortlist-none'), style: context.text.bodyLarge),
+          )
+        else if (!fits)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+                context.tr('No open centre nearby has room for $n people together. Call the district office or 999.',
+                    'Tiada pusat dibuka berdekatan yang muat $n orang bersama. Hubungi pejabat daerah atau 999.',
+                    '附近没有开放的中心能同时容纳 $n 人。请联系县署或拨打999。'),
+                key: const ValueKey('fit-none'),
+                style: context.text.bodyLarge),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (picks.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(context.tr('No relief centres within 150 km.', 'Tiada pusat pemindahan dalam 150 km.', '150 公里内没有疏散中心。'),
-                    key: const ValueKey('shortlist-none'), style: context.text.bodyLarge),
-              )
-            else if (!fits)
-              Padding(
-                padding: const EdgeInsets.only(top: 4, bottom: 4),
-                child: Text(
-                    context.tr('No open centre nearby has room for $n people together. Call the district office or 999.',
-                        'Tiada pusat dibuka berdekatan yang muat $n orang bersama. Hubungi pejabat daerah atau 999.',
-                        '附近没有开放的中心能同时容纳 $n 人。请联系县署或拨打999。'),
-                    key: const ValueKey('fit-none'),
-                    style: context.text.bodyMedium),
-              ),
-            for (var i = 0; i < picks.length; i++)
-              CentreRow(
-                item: picks[i].$1,
-                selected: picks[i].$1.point.id == selectedId,
-                last: i == picks.length - 1,
-                tag: _tag(context, picks[i].$2),
-                onTap: () => onPick(picks[i].$1.point.id),
-              ),
-          ]),
-        ),
-        Divider(height: 1, color: context.colors.divider),
-        TextButton(
+        for (final (item, why) in picks)
+          CentreRow(
+            item: item,
+            selected: item.point.id == selectedId,
+            last: false,
+            why: _why(context, why),
+            onTap: () => onPick(item.point.id),
+          ),
+        LinkRow(
           key: const ValueKey('centres-see-all'),
-          style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          onPressed: onSeeAll,
-          child: Text(context.tr('See all ($all)', 'Lihat semua ($all)', '查看全部（$all）'), style: const TextStyle(fontWeight: FontWeight.w600)),
+          label: context.tr('See all ($all)', 'Lihat semua ($all)', '查看全部（$all）'),
+          last: true,
+          onTap: onSeeAll,
         ),
       ]),
-    );
+    ]);
   }
 }
 
@@ -452,31 +441,54 @@ class _SelectedCentre extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final p = item.point;
-    final st = _CentresScreenState.centreStatus(context, p);
-    final space = !p.isOpen
-        ? context.tr('Opens only if the district calls for it', 'Dibuka hanya jika diarahkan oleh daerah')
-        : (p.isFull
-            ? context.tr('No space left. Choose another centre.', 'Tiada ruang. Pilih pusat lain.')
-            : [
-                context.tr('${p.taken} of ${p.capacity} spaces taken', '${p.taken} daripada ${p.capacity} tempat diisi', '已占用 ${p.taken} / ${p.capacity} 个位置'),
-                if (p.expected > 0)
-                  context.tr('${p.expected} on the way', '${p.expected} dalam perjalanan', '${p.expected} 人在路上'),
-              ].join(' · '));
+    final muted = context.text.bodyLarge!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular);
     return AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(p.name, style: context.text.titleLarge),
-              Text(centreDistance(context, app, item, long: true),
-                  style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
+              Text(centreDistance(context, app, item, long: true), style: muted),
             ]),
           ),
-          const SizedBox(width: 8),
-          TagBadge(text: st.$1, color: st.$2, tint: st.$3, icon: st.$4),
+          if (p.phone != null)
+            IconButton(
+              key: const ValueKey('centre-call'),
+              tooltip: context.tr('Call the centre', 'Hubungi pusat', '致电中心'),
+              color: context.colors.primary,
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              onPressed: () => app.deps.opener.open(phoneUri(p.phone!)),
+              icon: const Icon(Icons.call),
+            ),
         ]),
-        const SizedBox(height: 4),
-        Text(space, style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
+        const SizedBox(height: 12),
+        if (p.isAvailable) ...[
+          ExcludeSemantics(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                  value: p.capacity <= 0 ? 0 : (p.taken / p.capacity).clamp(0.0, 1.0),
+                  minHeight: 8,
+                  color: context.colors.primary,
+                  backgroundColor: const Color(0xFFD5DAE0)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+              [
+                context.tr('${p.taken} of ${p.capacity} places taken', '${p.taken} daripada ${p.capacity} tempat diisi', '已占用 ${p.taken} / ${p.capacity} 个位置'),
+                if (p.expected > 0) context.tr('${p.expected} on the way', '${p.expected} dalam perjalanan', '${p.expected} 人在路上'),
+              ].join(', '),
+              style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
+        ] else ...[
+          Align(alignment: Alignment.centerLeft, child: centreIssueBadge(context, p)),
+          const SizedBox(height: 8),
+          Text(
+              p.isOpen
+                  ? context.tr('No space left. Choose another centre.', 'Tiada ruang. Pilih pusat lain.')
+                  : context.tr('Opens only if the district calls for it', 'Dibuka hanya jika diarahkan oleh daerah'),
+              style: muted),
+        ],
         if (!p.locationChecked) ...[
           const SizedBox(height: 8),
           Text(
@@ -489,48 +501,44 @@ class _SelectedCentre extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 16),
-        if (p.locationChecked) ...[
+        // Google Maps is on the route page, so it shows here only when there is no route
+        if (p.locationChecked)
           FilledButton.icon(
             key: const ValueKey('centre-route'),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RouteScreen(centre: p))),
             icon: const Icon(Icons.directions),
             label: Text(context.tr('Show route', 'Tunjuk laluan', '显示路线')),
+          )
+        else
+          FilledButton.icon(
+            key: const ValueKey('centre-directions'),
+            onPressed: () async {
+              final host = dialogHost(context);
+              final msg = context.tr('Could not open maps.', 'Peta tidak dapat dibuka.', '无法打开地图。');
+              final ok = await app.deps.opener.open(app.directionsTo(p));
+              if (!ok && host.mounted) await showProblem(host, msg);
+            },
+            icon: const Icon(Icons.open_in_new),
+            label: Text(context.tr('Open in Google Maps', 'Buka dalam Google Maps', '在Google地图中打开')),
           ),
-          const SizedBox(height: kGap),
-        ],
-        OutlinedButton.icon(
-          key: const ValueKey('centre-directions'),
-          onPressed: () async {
-            final host = dialogHost(context);
-            final msg = context.tr('Could not open maps.', 'Peta tidak dapat dibuka.', '无法打开地图。');
-            final ok = await app.deps.opener.open(app.directionsTo(p));
-            if (!ok && host.mounted) await showProblem(host, msg);
-          },
-          icon: const Icon(Icons.open_in_new),
-          label: Text(context.tr('Open in Google Maps', 'Buka dalam Google Maps', '在Google地图中打开')),
-        ),
         const SizedBox(height: kGap),
-        OutlinedButton.icon(
+        OutlinedButton(
           key: const ValueKey('centre-headcount'),
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HeadcountScreen(centre: p))),
-          icon: const Icon(Icons.groups_outlined),
-          label: Text(app.headcount?.centreId == p.id && app.headcount!.isCurrent(DateTime.now())
-              ? context.tr('Your headcount: ${app.headcount!.total} people', 'Kiraan anda: ${app.headcount!.total} orang',
-                  '您的登记：${app.headcount!.total} 人')
-              : context.tr("Tell this centre we're coming", 'Beritahu pusat ini kami akan datang', '告知此中心我们正前往')),
+          child: Text(app.headcount?.centreId == p.id && app.headcount!.isCurrent(DateTime.now())
+              ? context.tr('Your headcount: ${app.headcount!.total} people', 'Kiraan anda: ${app.headcount!.total} orang', '您的登记：${app.headcount!.total} 人')
+              : context.tr("Tell this centre we're coming", 'Beritahu pusat ini kami akan datang', '告知此中心我们正前往'), textAlign: TextAlign.center),
         ),
-        if (p.phone != null) ...[
-          const SizedBox(height: kGap),
-          OutlinedButton.icon(
-            key: const ValueKey('centre-call'),
-            onPressed: () => app.deps.opener.open(phoneUri(p.phone!)),
-            icon: const Icon(Icons.call),
-            label: Text(context.tr('Call the centre', 'Hubungi pusat', '致电中心')),
-          ),
-        ],
       ]),
     );
   }
+}
+
+/// Only "Full" and "Not open" get a label; an open centre is the normal case
+Widget? centreIssueBadge(BuildContext context, EvacuationPoint p) {
+  if (p.isAvailable) return null;
+  final st = _CentresScreenState.centreStatus(context, p);
+  return TagBadge(text: st.$1, color: st.$2, tint: st.$3, icon: st.$4);
 }
 
 /// Road distance and time once known, else straight distance or "too far".
@@ -540,8 +548,8 @@ String centreDistance(BuildContext context, AppController app, NearbyEvacuation 
   }
   final road = app.knownRoute(item.point);
   if (road != null) {
-    return context.tr('${road.distanceKm.toStringAsFixed(1)} km · ${road.durationMin} min drive',
-        '${road.distanceKm.toStringAsFixed(1)} km · ${road.durationMin} min memandu', '${road.distanceKm.toStringAsFixed(1)} 公里 · 车程 ${road.durationMin} 分钟');
+    return context.tr('${road.distanceKm.toStringAsFixed(1)} km, ${road.durationMin} min drive',
+        '${road.distanceKm.toStringAsFixed(1)} km, ${road.durationMin} min memandu', '${road.distanceKm.toStringAsFixed(1)} 公里，车程 ${road.durationMin} 分钟');
   }
   return distanceWithoutRoute(context, item.distanceKm, long: long);
 }
@@ -550,25 +558,25 @@ String distanceWithoutRoute(BuildContext context, double distance, {bool long = 
   final km = distance.toStringAsFixed(1);
   if (distance > maxRouteKm) {
     return long
-        ? context.tr('$km km away · too far for a route', '$km km · terlalu jauh untuk laluan', '距离 $km 公里 · 太远，无法提供路线')
-        : context.tr('$km km · too far', '$km km · terlalu jauh', '$km 公里 · 太远');
+        ? context.tr('$km km away, too far for a route', '$km km, terlalu jauh untuk laluan', '距离 $km 公里，太远，无法提供路线')
+        : context.tr('$km km, too far', '$km km, terlalu jauh', '$km 公里，太远');
   }
-  return long
-      ? context.tr('$km km away · route not loaded yet', '$km km · laluan belum dimuatkan', '距离 $km 公里 · 路线尚未载入')
-      : context.tr('$km km · route not loaded yet', '$km km · laluan belum dimuatkan', '$km 公里 · 路线尚未载入');
+  return context.tr('$km km away', '$km km dari anda', '距离 $km 公里');
 }
 
 class CentreRow extends StatelessWidget {
-  const CentreRow({super.key, required this.item, required this.selected, required this.last, required this.onTap, this.tag});
+  const CentreRow({super.key, required this.item, required this.selected, required this.last, required this.onTap, this.why});
   final NearbyEvacuation item;
   final bool selected;
   final bool last;
   final VoidCallback onTap;
-  final Widget? tag;
+
+  /// Why it is suggested, such as "Nearest"
+  final String? why;
 
   @override
   Widget build(BuildContext context) {
-    final st = _CentresScreenState.centreStatus(context, item.point);
+    final issue = centreIssueBadge(context, item.point);
     return Semantics(
       button: true,
       selected: selected,
@@ -580,16 +588,18 @@ class CentreRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: context.colors.divider))),
           child: Row(children: [
+            Icon(selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                color: selected ? context.colors.primary : const Color(0xFF6B7683)),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(item.point.name, style: context.text.titleMedium),
-                Text(centreDistance(context, AppScope.of(context), item), style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
+                Text(item.point.name, style: context.text.bodyLarge!.copyWith(fontWeight: selected ? FontWeight.w600 : null)),
+                Text([centreDistance(context, AppScope.of(context), item), ?why].join('\n'),
+                    style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
                 // Under the name, so large text never pushes it off
-                if (tag != null) Padding(padding: const EdgeInsets.only(top: 4), child: tag),
+                if (issue != null) Padding(padding: const EdgeInsets.only(top: 4), child: issue),
               ]),
             ),
-            TagBadge(text: st.$1, color: st.$2, tint: st.$3, icon: st.$4),
-            if (selected) ...[const SizedBox(width: 4), Icon(Icons.radio_button_checked, color: context.colors.primary)],
           ]),
         ),
       ),
@@ -671,14 +681,6 @@ class _RainList extends StatelessWidget {
           ),
         ),
       ],
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-        child: Text(
-            context.tr('Latest gauge readings. Tap a gauge for more, or drag a card right to save it. MET Malaysia rain forecasts are not connected yet.',
-                'Bacaan tolok terkini. Ketik tolok untuk maklumat lanjut, atau seret kad ke kanan untuk menyimpannya. Ramalan hujan MET Malaysia belum disambungkan.',
-                '最新雨量读数。点击测站查看更多，或向右拖动卡片以保存。尚未接入马来西亚气象局的降雨预报。'),
-            style: context.text.bodyMedium),
-      ),
     ]);
   }
 }
@@ -704,8 +706,8 @@ class _RiverList extends StatelessWidget {
       for (var i = 0; i < list.length; i++)
         Builder(builder: (context) {
           final s = list[i];
-          final f = app.forecastFor(s.station.id);
-          final arrow = switch (f?.trend) { Trend.rising => ' ↑', Trend.falling => ' ↓', _ => '' };
+          final change = app.riverChangeFor(s);
+          final arrow = change == null ? '' : (change > 0 ? ' ↑' : ' ↓');
           final st = RiskStyle.of(s.isActionable ? s.level : null);
           return Padding(
             padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
@@ -722,14 +724,6 @@ class _RiverList extends StatelessWidget {
             ),
           );
         }),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-        child: Text(
-            context.tr('↑ rising, ↓ falling in the next 3 hours (AI forecast). Tap a station for its JPS levels and forecast, or drag a card right to save it.',
-                '↑ naik, ↓ turun dalam 3 jam akan datang (ramalan AI). Ketik stesen untuk paras JPS dan ramalan, atau seret kad ke kanan untuk menyimpannya.',
-                '↑ 上涨，↓ 下降（未来3小时AI预测）。点击测站查看 JPS 警戒线和预测，或向右拖动卡片以保存。'),
-            style: context.text.bodyMedium),
-      ),
     ]);
   }
 }

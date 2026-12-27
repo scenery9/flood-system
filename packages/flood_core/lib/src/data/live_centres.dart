@@ -6,28 +6,20 @@ import '../util/geo.dart';
 import 'supabase_api.dart';
 import 'table.dart';
 
-/// Read-only centres from Supabase. The last list is kept on the phone for offline use.
+/// Read-only centres from Supabase, always asked fresh. The last list is kept on the phone for offline use.
 class LiveCentreTable implements Table<EvacuationPoint> {
-  LiveCentreTable(this.api, {required this.store, DateTime Function()? clock, this.maxAge = const Duration(seconds: 60)})
-      : _clock = clock ?? DateTime.now;
+  LiveCentreTable(this.api, {required this.store});
   final SupabaseApi api;
   final SettingsStore store;
-  final Duration maxAge;
-  final DateTime Function() _clock;
-
-  ({DateTime at, List<EvacuationPoint> rows})? _cache;
 
   bool fromPhone = false;
 
   @override
   Future<List<EvacuationPoint>> all() async {
-    final c = _cache;
-    if (c != null && _clock().difference(c.at) < maxAge) return c.rows;
     try {
       // '*' works before and after places.sql adds its columns
       final raw = await api.select('evacuation_points', {'select': '*', 'order': 'name'});
       final rows = await _withExpected(_parse(raw));
-      _cache = (at: _clock(), rows: rows);
       fromPhone = false;
       await store.save({'rows': jsonEncode(raw)});
       return rows;
@@ -58,10 +50,10 @@ class LiveCentreTable implements Table<EvacuationPoint> {
 
   @override
   Future<void> put(String id, EvacuationPoint value) =>
-      throw UnsupportedError('Relief centres are changed in places/centres.csv');
+      throw UnsupportedError('Only staff change centres, through LiveStaff');
 
   @override
-  Future<void> remove(String id) => throw UnsupportedError('Relief centres are changed in places/centres.csv');
+  Future<void> remove(String id) => throw UnsupportedError('Only staff change centres, through LiveStaff');
 
   /// Without centre_expected the centres show checked-in people only
   Future<List<EvacuationPoint>> _withExpected(List<EvacuationPoint> rows) async {
@@ -103,6 +95,7 @@ class LiveCentreTable implements Table<EvacuationPoint> {
       phone: phone.isEmpty ? null : phone,
       locationChecked: r['location_checked'] != false,
       capacityEstimated: r['capacity_estimated'] == true,
+      fromFile: r['code'] != null,
     );
   }
 

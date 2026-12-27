@@ -38,9 +38,7 @@ class PutatRepository implements StationRepository {
 
 void main() {
   Finder inCard(String text) => find.descendant(of: find.byType(AreaCard), matching: find.text(text));
-  // The name has its distance beside it: "Kg. Sg. Putat (40.1 km)".
-  Finder nameInCard(String name) => find.descendant(
-      of: find.byType(AreaCard), matching: find.byWidgetPredicate((w) => w is Text && (w.data ?? '').startsWith('$name (') && (w.data ?? '').endsWith(' km)')));
+  Finder nameInCard(String name) => find.descendant(of: find.byType(AreaCard), matching: find.text(name));
 
   group('TP99 A saved rain gauge shows the nearest river', () {
     testWidgets('Kg. Sg. Putat RF shows the river gauge at the same place', (tester) async {
@@ -48,7 +46,7 @@ void main() {
       expect(nameInCard('Kg. Sg. Putat'), findsOneWidget); // still the saved area's name
       expect(inCard('Warning'), findsOneWidget);
       expect(inCard('4.20 m'), findsOneWidget);
-      expect(inCard('River gauge 0.0 km: Sg. Putat di Kg. Sg. Putat'), findsOneWidget);
+      expect(inCard('River gauge: Sg. Putat di Kg. Sg. Putat'), findsOneWidget);
       expect(inCard('No recent data'), findsNothing);
       expect(inCard('Rain gauge only, no river reading'), findsNothing);
     });

@@ -5,6 +5,7 @@ import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/choices.dart';
 import '../../widgets/common.dart';
+import '../../widgets/skeleton.dart';
 import '../../widgets/result_dialog.dart';
 import 'family_screen.dart';
 
@@ -97,7 +98,7 @@ class _JoinFamilyScreenState extends State<JoinFamilyScreen> {
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
           return SubPage(title: title, children: const [
-            Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator())),
+            Padding(padding: EdgeInsets.only(top: 16), child: SkeletonList(rows: 4)),
           ]);
         }
         if (snap.hasError) {

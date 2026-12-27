@@ -7,6 +7,7 @@ import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_map.dart';
 import '../../widgets/common.dart';
+import '../../widgets/skeleton.dart';
 
 /// Reloads every minute while open.
 class FamilyMapScreen extends StatefulWidget {
@@ -18,12 +19,15 @@ class FamilyMapScreen extends StatefulWidget {
 
 class _FamilyMapScreenState extends State<FamilyMapScreen> {
   Timer? _timer;
+  bool _loading = true;
 
   @override
   void initState() {
     super.initState();
     final app = AppScope.read(context);
-    unawaited(app.loadFamilyPins());
+    unawaited(app.loadFamilyPins().whenComplete(() {
+      if (mounted) setState(() => _loading = false);
+    }));
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => app.loadFamilyPins());
   }
 
@@ -59,7 +63,7 @@ class _FamilyMapScreenState extends State<FamilyMapScreen> {
         ),
       ),
       const SizedBox(height: kGap),
-      GroupCard(children: [
+      if (_loading && pins.isEmpty) const SkeletonList(rows: 1, dot: true) else GroupCard(children: [
         if (pins.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_controller.dart';
+import '../widgets/common.dart';
 import '../widgets/pill_nav.dart';
+import '../widgets/skeleton.dart';
 import 'centres/centres_screen.dart';
 import 'home/home_screen.dart';
 import 'location_question_screen.dart';
@@ -15,9 +17,10 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    if (app.loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
+    return LoadingFade(loading: app.loading, child: app.loading ? const HomeSkeleton() : _content(context, app));
+  }
+
+  Widget _content(BuildContext context, AppController app) {
     if (app.needsSetup) return const HouseholdSetupScreen(firstLaunch: true);
     if (app.askLocationNow) return const LocationQuestionScreen();
 

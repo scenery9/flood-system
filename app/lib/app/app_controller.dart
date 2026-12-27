@@ -37,6 +37,8 @@ class AppDeps {
     this.reports,
     this.contacts,
     this.refreshEvery,
+    this.centreChanges,
+    this.staff,
     this.floodHistory,
     this.rainOutlook,
     this.rainHistory,
@@ -101,6 +103,12 @@ class AppDeps {
 
   /// Null in tests, so no timer is left running
   final Duration? refreshEvery;
+
+  /// Fires when staff or families change a relief centre. Null without Supabase.
+  final Stream<void>? centreChanges;
+
+  /// Null without Supabase, so the staff page is for practice
+  final LiveStaff? staff;
 
   final Future<String> Function()? floodHistory;
 
@@ -225,6 +233,8 @@ class AppController extends ChangeNotifier {
   final Map<String, SavedRoute> savedRoutes = {};
   DateTime? _lastRefresh;
   Timer? _timer;
+  StreamSubscription<void>? _live;
+  Timer? _liveWait;
 
   String? speakingId;
 
@@ -240,6 +250,11 @@ class AppController extends ChangeNotifier {
 
   Future<void> init() async {
     _watchResume();
+    // Many changes at once cause one reload
+    _live ??= deps.centreChanges?.listen((_) {
+      if (_liveWait?.isActive ?? false) return;
+      _liveWait = Timer(const Duration(milliseconds: 500), reloadCentres);
+    });
     loading = true;
     notifyListeners();
     try {
@@ -412,6 +427,10 @@ class AppController extends ChangeNotifier {
   /// Home card and Why page only. May be the labelled practice forecast.
   StationForecast? cardForecastFor(String stationId) => forecast?.forecasts[stationId];
 
+  /// Sends readings, but the AI's list leaves it out
+  bool leftOutByAi(String stationId) =>
+      forecast?.covered?.contains(stationId) == false && cardForecastFor(stationId) == null && (statusOf(stationId)?.isActionable ?? false);
+
   /// Counted past readings from history_chance.py, shipped with the app
   FloodHistoryTable? floodHistory;
 
@@ -433,6 +452,7 @@ class AppController extends ChangeNotifier {
     RiverDangerChance? modelChance(StationStatus g) {
       final fc = forecastFor(g.station.id)?.floodChance3h;
       if (fc == null || fc.headlineLevel != RiskLevel.danger) return null;
+      if (fc.already && (g.riverLevel ?? 0) < (g.station.thresholds?.danger ?? 0)) return null; // has dropped since
       if (fc.already) return RiverDangerChance(gauge: g, atDanger: true, hoursAhead: fc.horizonHours, fromModel: true);
       final p = fc.chance;
       return p == null ? null : RiverDangerChance(gauge: g, chance: p, hoursAhead: fc.horizonHours, fromModel: true);
@@ -458,6 +478,20 @@ class AppController extends ChangeNotifier {
   StationForecast? forecastFor(String stationId) {
     final f = cardForecastFor(stationId);
     return f != null && f.isPracticeData && deps.liveData ? null : f;
+  }
+
+  /// Measured rise (+) or fall (-) in metres over the last 3 hours, else the last hour. Null when unknown or under 5 cm.
+  double? riverChangeFor(StationStatus s) {
+    if (!s.isActionable || s.riverLevel == null) return null;
+    final f = forecastFor(s.station.id);
+    if (f == null) return null;
+    for (final name in const ['level_change_3h', 'level_change_1h']) {
+      final v = f.floodChance3h?.inputsNow[name] ??
+          f.floodChance?.inputsNow[name] ??
+          f.factors.where((x) => x.feature == name).firstOrNull?.value;
+      if (v != null) return v.abs() < 0.05 ? null : v;
+    }
+    return null;
   }
 
   Map<String, StationForecast> get _trustedForecasts {
@@ -743,7 +777,8 @@ class AppController extends ChangeNotifier {
     final r = savedRoutes[p.id] ?? await routeCache.load(p.id);
     if (r == null) return null;
     savedRoutes[p.id] = r;
-    return r.startsNear(userLocation) ? r : null;
+    // Staff may have moved the centre's map pin since
+    return r.startsNear(userLocation) && distanceKm(r.plan.to, p.location) < 0.02 ? r : null;
   }
 
   /// Saves a route to the nearest centre in the background in case the internet goes down
@@ -866,6 +901,8 @@ class AppController extends ChangeNotifier {
       final last = _lastRefresh;
       if (locationIssue != null || last == null || DateTime.now().difference(last) > const Duration(minutes: 2)) {
         refresh();
+      } else {
+        reloadCentres();
       }
     });
   }
@@ -874,6 +911,8 @@ class AppController extends ChangeNotifier {
   void dispose() {
     _life?.dispose();
     _timer?.cancel();
+    _live?.cancel();
+    _liveWait?.cancel();
     _shareTimer?.cancel();
     super.dispose();
   }
@@ -957,7 +996,7 @@ class AppController extends ChangeNotifier {
         from: from,
         replaceOther: replaceOther));
     await loadFamily();
-    await _headcountChanged();
+    await reloadCentres();
     return r;
   }
 
@@ -965,13 +1004,13 @@ class AppController extends ChangeNotifier {
     final from = await gpsPoint() ?? userLocation;
     await familyDo((s) => s.reassign(from));
     await loadFamily();
-    await _headcountChanged();
+    await reloadCentres();
   }
 
   Future<void> cancelFamilyCheckIn() async {
     await familyDo((s) => s.cancel());
     await loadFamily();
-    await _headcountChanged();
+    await reloadCentres();
   }
 
   void _syncSharing() {
@@ -1005,40 +1044,53 @@ class AppController extends ChangeNotifier {
   Future<void> _loadHeadcount() async {
     try {
       headcount = await reports.myHeadcount();
-      await _headcountChanged();
+      await reloadCentres();
     } catch (_) {
     }
   }
 
   Future<MyHeadcount> sendHeadcount(HeadcountDraft d) async {
     headcount = await reports.submitHeadcount(d);
-    await _headcountChanged();
+    await reloadCentres();
     return headcount!;
   }
 
   /// Staff check families in and out, the server ignores "arrived" from a phone
   Future<void> setHeadcountStatus(HeadcountStatus s) async {
     headcount = await reports.setHeadcountStatus(s);
-    await _headcountChanged();
+    await reloadCentres();
   }
 
   Future<void> removeHeadcount() async {
     await reports.removeHeadcount();
     headcount = null;
-    await _headcountChanged();
+    await reloadCentres();
   }
 
-  Future<void> _headcountChanged() async {
+  Future<void> reloadCentres() async {
     try {
       await _loadCentres();
     } catch (_) {
+      // Keeps the last list
     }
-    notifyListeners();
+    if (hasListeners) notifyListeners();
   }
+
+  /// The newest copy of [p], for pages opened before staff changed it
+  EvacuationPoint centreNow(EvacuationPoint p) => centres.where((c) => c.point.id == p.id).firstOrNull?.point ?? p;
+
+  /// This phone's family is checked in or holds places at [centreId]
+  bool hasPlaceAt(String centreId) =>
+      (headcount?.centreId == centreId && headcount!.isCurrent(DateTime.now())) || family?.checkIn?.centreId == centreId;
+
+  int _centreLoad = 0;
 
   /// Without a server, this phone's own headcount holds places here as it would live
   Future<void> _loadCentres() async {
+    final turn = ++_centreLoad;
     final list = await evacuation.nearest(userLocation, limit: 20, includeUnavailable: true);
+    // A newer load has started, so this answer may be old
+    if (turn != _centreLoad && centres.isNotEmpty) return;
     final h = headcount, now = DateTime.now();
     final mine = !reports.reachesStaff && h != null && h.status == HeadcountStatus.onTheWay && now.isBefore(h.expiresAt)
         ? h
@@ -1070,7 +1122,7 @@ class AppController extends ChangeNotifier {
   /// Found routes, so openrouteservice is not asked twice. Failures are not kept.
   final Map<String, SavedRoute> _routes = {};
   String _routeKey(EvacuationPoint p) =>
-      '${p.id}@${userLocation.lat.toStringAsFixed(3)},${userLocation.lon.toStringAsFixed(3)}';
+      '${p.id}:${p.location.lat},${p.location.lon}@${userLocation.lat.toStringAsFixed(3)},${userLocation.lon.toStringAsFixed(3)}';
 
   RoutePlan? knownRoute(EvacuationPoint p) => _routes[_routeKey(p)]?.plan;
 

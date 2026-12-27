@@ -11,6 +11,7 @@ import '../../widgets/share_sheet.dart';
 
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../centres/route_screen.dart';
 import 'family_check_in_screen.dart';
 import 'family_map_screen.dart';
 import 'join_family_screen.dart';
@@ -86,12 +87,26 @@ class FamilyScreen extends StatelessWidget {
       onRefresh: app.loadFamily,
       child: SubPage(
         title: f.name,
+        help: context.tr(
+          'Everyone on this list goes to the same relief centre. Add people without a phone too, like babies and grandparents.\n\nYou can share your location with the people you choose, for up to 24 hours. It is sent only while the app is open.',
+          'Semua dalam senarai ini ke pusat pemindahan yang sama. Tambah juga yang tiada telefon, seperti bayi dan datuk nenek.\n\nAnda boleh kongsi lokasi dengan orang yang anda pilih, sehingga 24 jam. Ia dihantar hanya semasa aplikasi dibuka.',
+          '名单上的人会去同一个疏散中心。也可添加没有手机的家人，如婴儿和祖父母。\n\n您可以与选定的人分享位置，最长24小时。仅在应用开启时发送。',
+        ),
+        actions: [
+          if (f.isAdmin && app.deps.family!.keyOk(f))
+            IconButton(
+              key: const ValueKey('quick-invite'),
+              tooltip: context.tr('Invite family', 'Jemput keluarga', '邀请家人'),
+              icon: const Icon(Icons.person_add_alt_1_outlined, size: 26),
+              onPressed: () => _invite(context, f),
+            ),
+        ],
         children: [
           if (!app.deps.family!.keyOk(f)) _KeyNotice(family: f),
+          _Shelter(family: f),
           _Members(family: f),
           _LiveLocation(family: f),
-          _Shelter(family: f),
-          NoteText(
+          MoreInfo(
             context.tr(
               'No account needed: this phone is your sign-in. If you reinstall the app or change phone, open the family invite link again. Locations are locked on the phone with the family key; the server cannot read them.',
               'Tiada akaun diperlukan: telefon ini ialah log masuk anda. Jika anda memasang semula aplikasi atau menukar telefon, buka pautan jemputan keluarga sekali lagi. Lokasi dikunci pada telefon dengan kunci keluarga; pelayan tidak dapat membacanya.',
@@ -191,6 +206,7 @@ class _PersonSheetState extends State<_PersonSheet> {
   }
 
   String? _linkError;
+  String? _problem;
 
   Future<void> _submit() async {
     final app = AppScope.read(context);
@@ -208,16 +224,27 @@ class _PersonSheetState extends State<_PersonSheet> {
     }
     final phone = _phone.text.trim().isEmpty ? null : _phone.text.trim();
     final had = {...?app.family?.members.map((m) => m.id)};
-    setState(() => _busy = true);
-    final ok = await runFamily(
-      context,
-      () => switch (widget.mode) {
+    final host = dialogHost(context);
+    setState(() => (_busy = true, _problem = null));
+    try {
+      await (switch (widget.mode) {
         _PersonMode.create => app.familyDo((s) => s.create(myName: _name.text, myAge: _age)),
         _PersonMode.join => Future<void>.value(),
         _PersonMode.add => app.familyDo(
           (s) => s.addMember(app.family!, name: _name.text, age: _age, phone: phone, mobilityAid: _wheelchair),
         ),
-      },
+      });
+    } catch (_) {
+      if (mounted) setState(() => (_busy = false, _problem = app.familyError ?? 'Something went wrong. Try again.'));
+      return;
+    }
+    if (!mounted) return;
+    // Close first, so the result never sits on top of this sheet
+    nav.pop();
+    await runFamily(
+      // ignore: use_build_context_synchronously
+      host,
+      () async {},
       done: widget.mode == _PersonMode.add
           ? context.tr('${_name.text.trim()} was added to your family.', '${_name.text.trim()} ditambah ke keluarga anda.', '已把${_name.text.trim()}加入家庭。')
           : context.tr('Your family is ready.', 'Keluarga anda sudah sedia.', '您的家庭已建立。'),
@@ -229,9 +256,6 @@ class _PersonSheetState extends State<_PersonSheet> {
               await app.familyDo((s) => s.removeMember(added.id));
             },
     );
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (ok) nav.pop();
   }
 
   @override
@@ -322,6 +346,7 @@ class _PersonSheetState extends State<_PersonSheet> {
                 onChanged: (v) => setState(() => _wheelchair = v ?? false),
                 title: Text(context.tr('Uses a wheelchair or walking aid', 'Guna kerusi roda atau alat bantu jalan', '使用轮椅或助行器')),
               ),
+            if (_problem != null) _SheetProblem(_problem!),
             const SizedBox(height: 16),
             FilledButton(
               key: const ValueKey('person-save'),
@@ -337,6 +362,21 @@ class _PersonSheetState extends State<_PersonSheet> {
       ),
     );
   }
+}
+
+/// Why a save failed, shown inside the sheet so the typed details stay
+class _SheetProblem extends StatelessWidget {
+  const _SheetProblem(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(text, key: const ValueKey('sheet-problem'), style: context.text.bodyLarge!.copyWith(color: const Color(0xFFA8221A))),
+    ),
+  );
 }
 
 class _KeyNotice extends StatelessWidget {
@@ -396,28 +436,28 @@ class _KeyNotice extends StatelessWidget {
   }
 }
 
+Future<void> _invite(BuildContext context, Family family) async {
+  final app = AppScope.read(context);
+  final link = app.deps.family!.inviteLink(family);
+  if (link == null) return;
+  final title = context.tr('Invite to ${family.name}', 'Jemput ke ${family.name}', '邀请加入${family.name}');
+  // Tap and scan need the invite page online, until then the link is pasted
+  final tap = app.deps.inviteTapToJoin;
+  final how = tap
+      ? context.tr('Tap to join:', 'Tekan untuk sertai:', '点击加入：')
+      : context.tr('Copy this link, then in FloodReady go to Centres > Family > Join with an invite link, and paste it:',
+          'Salin pautan ini, kemudian dalam FloodReady pergi ke Pusat > Keluarga > Sertai dengan pautan jemputan, dan tampal:',
+          '复制此链接，然后在FloodReady中前往 中心 > 家人 > 用邀请链接加入，粘贴：');
+  final intro = context.tr(
+      "Join our family on FloodReady, so we go to the same relief centre and can see each other's location in a flood.",
+      'Sertai keluarga kami di FloodReady, supaya kita ke pusat pemindahan yang sama dan nampak lokasi satu sama lain semasa banjir.',
+      '加入我们在FloodReady的家庭，水灾时一起去同一个疏散中心并互相看到位置。');
+  await showShareSheet(context, '$intro $how\n$link', title: title, header: tap ? _InviteQr(link: '$link') : null);
+}
+
 class _Members extends StatelessWidget {
   const _Members({required this.family});
   final Family family;
-
-  Future<void> _invite(BuildContext context) async {
-    final app = AppScope.read(context);
-    final link = app.deps.family!.inviteLink(family);
-    if (link == null) return;
-    final title = context.tr('Invite to ${family.name}', 'Jemput ke ${family.name}', '邀请加入${family.name}');
-    // Tap and scan need the invite page online, until then the link is pasted
-    final tap = app.deps.inviteTapToJoin;
-    final how = tap
-        ? context.tr('Tap to join:', 'Tekan untuk sertai:', '点击加入：')
-        : context.tr('Copy this link, then in FloodReady go to Centres > Family > Join with an invite link, and paste it:',
-            'Salin pautan ini, kemudian dalam FloodReady pergi ke Pusat > Keluarga > Sertai dengan pautan jemputan, dan tampal:',
-            '复制此链接，然后在FloodReady中前往 中心 > 家人 > 用邀请链接加入，粘贴：');
-    final intro = context.tr(
-        "Join our family on FloodReady, so we go to the same relief centre and can see each other's location in a flood.",
-        'Sertai keluarga kami di FloodReady, supaya kita ke pusat pemindahan yang sama dan nampak lokasi satu sama lain semasa banjir.',
-        '加入我们在FloodReady的家庭，水灾时一起去同一个疏散中心并互相看到位置。');
-    await showShareSheet(context, '$intro $how\n$link', title: title, header: tap ? _InviteQr(link: '$link') : null);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -425,44 +465,18 @@ class _Members extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(kMargin + 16, 24, kMargin, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(header: true, child: Text(context.tr('Members', 'Ahli', '成员'), style: context.text.titleLarge)),
-              ),
-              if (family.isAdmin && AppScope.of(context).deps.family!.keyOk(family))
-                TextButton(
-                  key: const ValueKey('quick-invite'),
-                  onPressed: () => _invite(context),
-                  child: Text(context.tr('Quick invite', 'Jemput pantas', '快速邀请')),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(kMargin + 16, 4, kMargin + 16, 8),
-          child: Text(
-            context.tr(
-              'Everyone here goes to the same relief centre. Add people without a phone too, like babies and grandparents.',
-              'Semua di sini ke pusat pemindahan yang sama. Tambah juga yang tiada telefon, seperti bayi dan datuk nenek.',
-              '名单上的人会去同一个疏散中心。也可添加没有手机的家人，如婴儿和祖父母。',
-            ),
-            style: context.text.bodyMedium,
-          ),
-        ),
+        SectionHeader(context.tr('Members', 'Ahli', '成员')),
         GroupCard(
           children: [
+            for (var i = 0; i < family.members.length; i++)
+              _MemberRow(family: family, m: family.members[i], last: !family.isAdmin && i == family.members.length - 1),
             if (family.isAdmin)
               _Row(
                 key: const ValueKey('add-member'),
+                last: true,
                 leading: Icon(Icons.add, color: context.colors.primary),
                 title: context.tr('Add family member', 'Tambah ahli keluarga', '添加家人'),
-                subtitle: full
-                    ? context.tr('Family is full (10 people)', 'Keluarga penuh (10 orang)', '已满（10人）')
-                    : context.tr('Up to 10 people', 'Sehingga 10 orang', '最多10人'),
-                trailing: const Chevron(),
+                subtitle: full ? context.tr('Family is full (10 people)', 'Keluarga penuh (10 orang)', '已满（10人）') : null,
                 onTap: full
                     ? null
                     : () => showModalBottomSheet<void>(
@@ -472,8 +486,6 @@ class _Members extends StatelessWidget {
                         builder: (_) => const _PersonSheet.add(),
                       ),
               ),
-            for (var i = 0; i < family.members.length; i++)
-              _MemberRow(family: family, m: family.members[i], last: i == family.members.length - 1),
           ],
         ),
       ],
@@ -495,7 +507,7 @@ class _InviteQr extends StatelessWidget {
           child: Container(
             key: const ValueKey('invite-qr'),
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(kCardRadius)),
             // Level M still reads with some glare or a crease
             child: QrImageView(data: link, size: 220, errorCorrectionLevel: QrErrorCorrectLevel.M),
           ),
@@ -531,7 +543,6 @@ class _Row extends StatelessWidget {
     super.key,
     required this.leading,
     required this.title,
-    this.badge,
     this.subtitle,
     this.trailing,
     this.onTap,
@@ -539,7 +550,6 @@ class _Row extends StatelessWidget {
   });
   final Widget leading;
   final String title;
-  final Widget? badge;
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -562,14 +572,7 @@ class _Row extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  spacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(title, style: context.text.titleMedium),
-                    ?badge,
-                  ],
-                ),
+                Text(title, style: context.text.titleMedium),
                 if (subtitle != null) Text(subtitle!, style: context.text.bodyMedium),
               ],
             ),
@@ -602,37 +605,15 @@ class _MemberRow extends StatelessWidget {
                 : context.tr('They are counted again.', 'Mereka dikira semula.', '他们会再次被计算。'),
             undo: () => app.familyDo((s) => s.updateMember(m.id, outstation: a != _MemberAction.away)));
       case _MemberAction.remove:
-        if (await confirm(
-          context,
-          context.tr('Remove ${m.name}?', 'Buang ${m.name}?', '移除${m.name}？'),
-          context.tr(
-            'They leave the family list and stop seeing locations after the next new invite.',
-            'Mereka keluar dari senarai keluarga dan tidak lagi nampak lokasi selepas jemputan baharu.',
-            '他们会从名单移除，下一次新邀请后将无法看到位置。',
-          ),
-          context.tr('Remove', 'Buang', '移除'),
-        )) {
-          if (!context.mounted) return;
-          await holdFamily(context, () => app.familyDo((s) => s.removeMember(m.id)),
+        await holdFamily(context, () => app.familyDo((s) => s.removeMember(m.id)),
               done: context.tr('${m.name} will be removed.', '${m.name} akan dibuang.', '将移除${m.name}。'),
-              detail: context.tr('Tap Undo to keep them.', 'Ketik Batal semula untuk menyimpan mereka.', '点撤销可保留。'));
-        }
+              detail: context.tr('They stop seeing locations after the next new invite. Tap Undo to keep them.',
+                'Mereka tidak lagi nampak lokasi selepas jemputan baharu. Ketik Batal semula untuk menyimpan mereka.', '下一次新邀请后，他们将无法看到位置。点撤销可保留。'));
       case _MemberAction.leave:
-        if (await confirm(
-          context,
-          context.tr('Leave this family?', 'Keluar dari keluarga ini?', '退出此家庭？'),
-          context.tr(
-            'Your location stops being shared. To come back you need a new invite link.',
-            'Lokasi anda berhenti dikongsi. Untuk kembali anda perlukan pautan jemputan baharu.',
-            '将停止分享您的位置。要重新加入需要新的邀请链接。',
-          ),
-          context.tr('Leave', 'Keluar', '退出'),
-        )) {
-          if (!context.mounted) return;
-          await holdFamily(context, app.leaveFamily,
+        await holdFamily(context, app.leaveFamily,
               done: context.tr('You will leave the family.', 'Anda akan keluar dari keluarga.', '您将退出家庭。'),
-              detail: context.tr('Tap Undo to stay.', 'Ketik Batal semula untuk kekal.', '点撤销可留下。'));
-        }
+              detail: context.tr('Your location stops being shared. To come back you need a new invite link. Tap Undo to stay.',
+                'Lokasi anda berhenti dikongsi. Untuk kembali anda perlukan pautan jemputan baharu. Ketik Batal semula untuk kekal.', '将停止分享您的位置。要重新加入需要新的邀请链接。点撤销可留下。'));
     }
   }
 
@@ -646,7 +627,7 @@ class _MemberRow extends StatelessWidget {
       if (m.isMe) _MemberAction.leave,
     ];
     final details = [
-      m.isAdmin ? context.tr('Admin', 'Admin', '管理员') : context.tr('Member', 'Ahli', '成员'),
+      if (m.isAdmin) context.tr('Admin', 'Admin', '管理员'),
       ageName(context, m.age),
       if (!m.linked) context.tr('No phone app', 'Tiada aplikasi', '没有应用'),
       if (m.mobilityAid) context.tr('Wheelchair', 'Kerusi roda', '轮椅'),
@@ -660,15 +641,9 @@ class _MemberRow extends StatelessWidget {
         m.name.characters.first.toUpperCase(),
         style: TextStyle(fontWeight: FontWeight.w700, color: context.colors.primary, fontSize: 18),
       ),
-      title: m.name,
-      badge: m.isMe
-          ? Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: const Color(0xFFEEF0F2), borderRadius: BorderRadius.circular(10)),
-              child: Text(context.tr('You', 'Anda', '您'), style: context.text.labelMedium),
-            )
-          : null,
-      subtitle: details.join(' · '),
+      title: m.isMe ? context.tr('${m.name} (you)', '${m.name} (anda)', '${m.name}（您）') : m.name,
+      // Only the first word starts with a capital
+      subtitle: [details.first, for (final d in details.skip(1)) d.toLowerCase()].join(', '),
       trailing: actions.isEmpty
           ? null
           : PopupMenuButton<_MemberAction>(
@@ -698,96 +673,73 @@ class _LiveLocation extends StatelessWidget {
   const _LiveLocation({required this.family});
   final Family family;
 
+  Future<void> _toggle(BuildContext context) async {
+    final app = AppScope.read(context);
+    final me = family.me;
+    if (!me.sharing) {
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => _ShareSheet(family: family),
+      );
+    }
+    // Undo turns it back on for the time that was left, to the same people
+    final until = me.sharingUntil;
+    final hours = until == null ? 8 : (until.difference(DateTime.now()).inMinutes / 60).ceil().clamp(1, 24);
+    final viewers = [for (final x in family.members) if (x.canSeeMe) x.id];
+    await runFamily(
+      context,
+      () => app.familyDo((s) => s.setSharing(on: false)),
+      done: context.tr('Location sharing is off.', 'Perkongsian lokasi dimatikan.', '已停止分享位置。'),
+      detail: context.tr('Your family cannot see where you are now.', 'Keluarga anda tidak dapat melihat lokasi anda sekarang.', '家人现在看不到您的位置。'),
+      undo: viewers.isEmpty ? null : () => app.familyDo((s) => s.setSharing(on: true, hours: hours, viewerIds: viewers)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
     final me = family.me;
     final until = me.sharingUntil;
-    final seeing = [
-      for (final m in family.members)
-        if (m.sharing && !m.isMe) m,
-    ];
+    final toggle = me.outstation ? null : () => _toggle(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(kMargin + 16, 24, kMargin, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(context.tr('Live location', 'Lokasi langsung', '实时位置'), style: context.text.titleLarge),
-                ),
-              ),
-              FilledButton.tonalIcon(
-                key: const ValueKey('view-map'),
-                onPressed: seeing.isEmpty && !me.sharing
-                    ? null
-                    : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FamilyMapScreen())),
-                icon: const Icon(Icons.map_outlined),
-                label: Text(context.tr('View map', 'Lihat peta', '查看地图')),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(kMargin + 16, 4, kMargin + 16, 8),
-          child: Text(
-            context.tr(
-              'Share your live location with chosen family members, for up to 24 hours. It is sent only while the app is open.',
-              'Kongsi lokasi langsung anda dengan ahli keluarga yang dipilih, sehingga 24 jam. Ia dihantar hanya semasa aplikasi dibuka.',
-              '与选定的家人分享实时位置，最长24小时。仅在应用开启时发送。',
-            ),
-            style: context.text.bodyMedium,
-          ),
-        ),
+        SectionHeader(context.tr('Live location', 'Lokasi langsung', '实时位置')),
         GroupCard(
           children: [
             Semantics(
               toggled: me.sharing,
               child: _Row(
                 key: const ValueKey('share-location'),
-                last: true,
                 leading: Icon(Icons.near_me_outlined, color: context.colors.primary),
-                title: context.tr('Share location', 'Kongsi lokasi', '分享位置'),
+                title: context.tr('Share my location', 'Kongsi lokasi saya', '分享我的位置'),
                 subtitle: me.outstation
-                    ? context.tr('Paused: you are marked away from home', 'Dijeda: anda ditanda tiada di rumah', '已暂停：您被标记为不在家')
+                    ? context.tr('Paused because you are marked away from home', 'Dijeda kerana anda ditanda tiada di rumah', '已暂停，因为您被标记为不在家')
                     : me.sharing && until != null
                     ? context.tr(
-                        'While using app · until ${clock24(until)} · ${_viewers(context)}',
-                        'Semasa guna aplikasi · hingga ${clock24(until)} · ${_viewers(context)}',
-                        '使用应用时 · 至 ${clock24(until)} · ${_viewers(context)}',
+                        'Until ${clock24(until)}, ${_viewers(context)}. Sent only while the app is open.',
+                        'Hingga ${clock24(until)}, ${_viewers(context)}. Dihantar hanya semasa aplikasi dibuka.',
+                        '至 ${clock24(until)}，${_viewers(context)}。仅在应用开启时发送。',
                       )
-                    : context.tr('Off', 'Mati', '关闭'),
-                trailing: Switch(
-                  key: const ValueKey('share-switch'),
-                  value: me.sharing,
-                  onChanged: me.outstation
-                      ? null
-                      : (on) async {
-                          if (on) {
-                            await showModalBottomSheet<void>(
-                              context: context,
-                              showDragHandle: true,
-                              builder: (_) => _ShareSheet(family: family),
-                            );
-                          } else {
-                            // Undo turns it back on for the time that was left, to the same people
-                            final until = me.sharingUntil;
-                            final hours = until == null ? 8 : (until.difference(DateTime.now()).inMinutes / 60).ceil().clamp(1, 24);
-                            final viewers = [for (final x in family.members) if (x.canSeeMe) x.id];
-                            await runFamily(
-                              context,
-                              () => app.familyDo((s) => s.setSharing(on: false)),
-                              done: context.tr('Location sharing is off.', 'Perkongsian lokasi dimatikan.', '已停止分享位置。'),
-                              detail: context.tr('Your family cannot see where you are now.', 'Keluarga anda tidak dapat melihat lokasi anda sekarang.', '家人现在看不到您的位置。'),
-                              undo: viewers.isEmpty ? null : () => app.familyDo((s) => s.setSharing(on: true, hours: hours, viewerIds: viewers)),
-                            );
-                          }
-                        },
+                    : null,
+                trailing: ExcludeSemantics(
+                  child: Switch(
+                    key: const ValueKey('share-switch'),
+                    value: me.sharing,
+                    onChanged: toggle == null ? null : (_) => toggle(),
+                  ),
                 ),
+                onTap: toggle,
               ),
+            ),
+            _Row(
+              key: const ValueKey('view-map'),
+              last: true,
+              leading: Icon(Icons.map_outlined, color: context.colors.primary),
+              title: context.tr('View family map', 'Lihat peta keluarga', '查看家人地图'),
+              trailing: const Chevron(),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FamilyMapScreen())),
             ),
           ],
         ),
@@ -816,10 +768,35 @@ class _ShareSheet extends StatefulWidget {
 class _ShareSheetState extends State<_ShareSheet> {
   late final Set<String> _who = {for (final m in widget.family.othersWithApp) m.id};
   int _hours = 8;
+  bool _busy = false;
+  String? _problem;
+
+  Future<void> _start() async {
+    final app = AppScope.read(context);
+    final nav = Navigator.of(context);
+    final host = dialogHost(context);
+    setState(() => (_busy = true, _problem = null));
+    try {
+      await app.familyDo((s) => s.setSharing(on: true, hours: _hours, viewerIds: _who.toList()));
+    } catch (_) {
+      if (mounted) setState(() => (_busy = false, _problem = app.familyError ?? 'Something went wrong. Try again.'));
+      return;
+    }
+    if (!mounted) return;
+    nav.pop();
+    await runFamily(
+      // ignore: use_build_context_synchronously
+      host,
+      () async {},
+      done: context.tr('Location sharing is on.', 'Perkongsian lokasi dihidupkan.', '已开始分享位置。'),
+      detail: context.tr('${_who.length} ${_who.length == 1 ? 'person' : 'people'} can see you for $_hours ${_hours == 1 ? 'hour' : 'hours'}.',
+          '${_who.length} orang boleh melihat anda selama $_hours jam.', '${_who.length} 人可在 $_hours 小时内看到您。'),
+      undo: () => app.familyDo((s) => s.setSharing(on: false)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
     final others = widget.family.othersWithApp;
     return Padding(
       padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, 16),
@@ -860,23 +837,11 @@ class _ShareSheetState extends State<_ShareSheet> {
               label: (h) => context.tr('$h ${h == 1 ? 'hour' : 'hours'}', '$h jam', '$h 小时'),
               onTap: (h) => setState(() => _hours = h),
             ),
+            if (_problem != null) _SheetProblem(_problem!),
             const SizedBox(height: 16),
             FilledButton(
               key: const ValueKey('share-start'),
-              onPressed: _who.isEmpty
-                  ? null
-                  : () async {
-                      final nav = Navigator.of(context);
-                      final ok = await runFamily(
-                        context,
-                        () => app.familyDo((s) => s.setSharing(on: true, hours: _hours, viewerIds: _who.toList())),
-                        done: context.tr('Location sharing is on.', 'Perkongsian lokasi dihidupkan.', '已开始分享位置。'),
-                        detail: context.tr('${_who.length} ${_who.length == 1 ? 'person' : 'people'} can see you for $_hours ${_hours == 1 ? 'hour' : 'hours'}.',
-                            '${_who.length} orang boleh melihat anda selama $_hours jam.', '${_who.length} 人可在 $_hours 小时内看到您。'),
-                        undo: () => app.familyDo((s) => s.setSharing(on: false)),
-                      );
-                      if (ok) nav.pop();
-                    },
+              onPressed: _who.isEmpty || _busy ? null : _start,
               child: Text(context.tr('Start sharing', 'Mula berkongsi', '开始分享')),
             ),
           ],
@@ -886,24 +851,52 @@ class _ShareSheetState extends State<_ShareSheet> {
   }
 }
 
+enum _CentreAction { change, another, cancel }
+
 class _Shelter extends StatelessWidget {
   const _Shelter({required this.family});
   final Family family;
+
+  Future<void> _act(BuildContext context, _CentreAction a) async {
+    final app = AppScope.read(context);
+    switch (a) {
+      case _CentreAction.change:
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FamilyCheckInScreen()));
+      case _CentreAction.another:
+        final before = family.checkIn;
+        final done = context.tr('Checked again from where you are now.', 'Disemak semula dari lokasi anda sekarang.', '已按您目前的位置重新安排。');
+        if (!await runFamily(context, app.reassignFamily) || !context.mounted) return;
+        final now = app.family?.checkIn?.centreName;
+        // Undo asks for the old centre again; it fails kindly if its places are gone
+        await runFamily(context, () async {},
+            done: done,
+            detail: now == null ? null : context.tr('Go to $now.', 'Pergi ke $now.', '请前往$now。'),
+            undo: before?.centreId == null
+                ? null
+                : () => app
+                    .registerFamily(
+                        memberIds: before!.memberIds.toList(),
+                        extraPeople: before.extraPeople,
+                        pets: before.pets,
+                        centreId: before.centreId,
+                        replaceOther: true)
+                    .then((_) {}));
+      case _CentreAction.cancel:
+        await holdFamily(context, app.cancelFamilyCheckIn,
+            done: context.tr('Your places will be given back.', 'Tempat anda akan dilepaskan.', '您的位置将被释放。'),
+            detail: context.tr('Tap Undo to keep them.', 'Ketik Batal semula untuk menyimpannya.', '点撤销可保留。'));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final ci = family.checkIn;
+    final centre = ci == null ? null : app.centres.where((x) => x.point.id == ci.centreId).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(kMargin + 16, 24, kMargin, 8),
-          child: Semantics(
-            header: true,
-            child: Text(context.tr('Relief centre', 'Pusat pemindahan', '疏散中心'), style: context.text.titleLarge),
-          ),
-        ),
+        SectionHeader(context.tr('Relief centre', 'Pusat pemindahan', '疏散中心')),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: kMargin),
           child: AppCard(
@@ -914,13 +907,13 @@ class _Shelter extends StatelessWidget {
                 if (ci == null) ...[
                   Text(
                     context.tr(
-                      'Not registered. The app finds one centre with room for everyone coming, so nobody is sent to a different hall.',
-                      'Belum didaftar. Aplikasi mencari satu pusat yang muat semua yang datang, supaya tiada yang dihantar ke dewan lain.',
-                      '尚未登记。应用会找一个能容纳所有前往家人的中心，不会把任何人分到别的礼堂。',
+                      'The app finds one centre with room for everyone, so your family stays together.',
+                      'Aplikasi mencari satu pusat yang muat semua, supaya keluarga anda kekal bersama.',
+                      '应用会找一个能容纳所有人的中心，让全家在一起。',
                     ),
                     style: context.text.bodyLarge,
                   ),
-                  const SizedBox(height: kGap),
+                  const SizedBox(height: 16),
                   FilledButton.icon(
                     key: const ValueKey('family-find-centre'),
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FamilyCheckInScreen())),
@@ -928,88 +921,70 @@ class _Shelter extends StatelessWidget {
                     label: Text(context.tr('Find a centre for our family', 'Cari pusat untuk keluarga kami', '为全家找中心')),
                   ),
                 ] else ...[
-                  Text(
-                    ci.centreName ?? context.tr('No centre with room yet', 'Belum ada pusat yang muat', '暂无有空位的中心'),
-                    key: const ValueKey('family-centre-name'),
-                    style: context.text.titleLarge,
-                  ),
-                  Text(
-                    [
-                      ci.arrived
-                          ? context.tr('Checked in by staff', 'Didaftar masuk oleh petugas', '已由工作人员登记入住')
-                          : context.tr('On the way', 'Dalam perjalanan', '在路上'),
-                      context.tr('${ci.total} people', '${ci.total} orang', '${ci.total} 人'),
-                      if (ci.registeredBy != null && !ci.registeredByMe)
-                        context.tr('by ${ci.registeredBy}', 'oleh ${ci.registeredBy}', '由${ci.registeredBy}登记'),
-                    ].join(' · '),
-                    style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              ci.centreName ?? context.tr('No centre with room yet', 'Belum ada pusat yang muat', '暂无有空位的中心'),
+                              key: const ValueKey('family-centre-name'),
+                              style: context.text.titleLarge,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              [
+                                ci.arrived
+                                    ? context.tr('Checked in by staff', 'Didaftar masuk oleh petugas', '已由工作人员登记入住')
+                                    : context.tr('On the way', 'Dalam perjalanan', '在路上'),
+                                context.tr('${ci.total} ${ci.total == 1 ? 'person' : 'people'}', '${ci.total} orang', '${ci.total} 人'),
+                                if (ci.registeredBy != null && !ci.registeredByMe)
+                                  context.tr('by ${ci.registeredBy}', 'oleh ${ci.registeredBy}', '由${ci.registeredBy}登记'),
+                              ].join(', '),
+                              style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!ci.arrived)
+                        PopupMenuButton<_CentreAction>(
+                          key: const ValueKey('family-menu'),
+                          tooltip: context.tr('Change or cancel', 'Tukar atau batal', '更改或取消'),
+                          icon: const Icon(Icons.more_vert),
+                          onSelected: (a) => _act(context, a),
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              key: const ValueKey('family-change'),
+                              value: _CentreAction.change,
+                              child: Text(context.tr('Change who is coming or the centre', 'Tukar siapa datang atau pusat', '更改前往人员或中心')),
+                            ),
+                            PopupMenuItem(
+                              key: const ValueKey('family-reassign'),
+                              value: _CentreAction.another,
+                              child: Text(context.tr('Find another centre from here', 'Cari pusat lain dari sini', '从这里找其他中心')),
+                            ),
+                            PopupMenuItem(
+                              key: const ValueKey('family-cancel'),
+                              value: _CentreAction.cancel,
+                              child: Text(context.tr("We're not coming", 'Kami tidak datang', '我们不去了')),
+                            ),
+                          ],
+                        ),
+                    ],
                   ),
                   if (ci.note != null && ci.note!.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(ci.note!, key: const ValueKey('family-note'), style: context.text.bodyMedium),
                   ],
-                  if (!ci.arrived) ...[
-                    const SizedBox(height: kGap),
-                    if (ci.centreId != null)
-                      FilledButton.icon(
-                        onPressed: () {
-                          final c = app.centres.where((x) => x.point.id == ci.centreId).firstOrNull;
-                          if (c != null) app.deps.opener.open(app.directionsTo(c.point));
-                        },
-                        icon: const Icon(Icons.directions),
-                        label: Text(context.tr('Directions', 'Arah', '路线')),
-                      ),
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      key: const ValueKey('family-change'),
-                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FamilyCheckInScreen())),
-                      child: Text(context.tr('Change who is coming or the centre', 'Tukar siapa datang atau pusat', '更改前往人员或中心')),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      key: const ValueKey('family-reassign'),
-                      onPressed: () async {
-                        final before = family.checkIn;
-                        final done = context.tr('Checked again from where you are now.', 'Disemak semula dari lokasi anda sekarang.', '已按您目前的位置重新安排。');
-                        if (!await runFamily(context, app.reassignFamily) || !context.mounted) return;
-                        final now = app.family?.checkIn?.centreName;
-                        // Undo asks for the old centre again; it fails kindly if its places are gone
-                        await runFamily(context, () async {},
-                            done: done,
-                            detail: now == null ? null : context.tr('Go to $now.', 'Pergi ke $now.', '请前往$now。'),
-                            undo: before?.centreId == null
-                                ? null
-                                : () => app
-                                    .registerFamily(
-                                        memberIds: before!.memberIds.toList(),
-                                        extraPeople: before.extraPeople,
-                                        pets: before.pets,
-                                        centreId: before.centreId,
-                                        replaceOther: true)
-                                    .then((_) {}));
-                      },
-                      child: Text(context.tr('Find another centre from here', 'Cari pusat lain dari sini', '从这里找其他中心')),
-                    ),
-                    TextButton(
-                      key: const ValueKey('family-cancel'),
-                      onPressed: () async {
-                        if (await confirm(
-                          context,
-                          context.tr('Not coming?', 'Tidak datang?', '不前往？'),
-                          context.tr(
-                            'The places held for your family are given back.',
-                            'Tempat yang ditahan untuk keluarga anda akan dilepaskan.',
-                            '为您家保留的位置将被释放。',
-                          ),
-                          context.tr("We're not coming", 'Kami tidak datang', '我们不去了'),
-                        )) {
-                          if (!context.mounted) return;
-                          await holdFamily(context, app.cancelFamilyCheckIn,
-                              done: context.tr('Your places will be given back.', 'Tempat anda akan dilepaskan.', '您的位置将被释放。'),
-                              detail: context.tr('Tap Undo to keep them.', 'Ketik Batal semula untuk menyimpannya.', '点撤销可保留。'));
-                        }
-                      },
-                      child: Text(context.tr("We're not coming", 'Kami tidak datang', '我们不去了')),
+                  if (!ci.arrived && centre != null) ...[
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      key: const ValueKey('family-directions'),
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RouteScreen(centre: centre.point))),
+                      icon: const Icon(Icons.directions),
+                      label: Text(context.tr('Show route', 'Tunjuk laluan', '显示路线')),
                     ),
                   ],
                 ],

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_controller.dart';
+import '../theme/app_theme.dart';
 
 const Color _good = Color(0xFF1E7B34);
 const Color _bad = Color(0xFFA8221A);
@@ -145,7 +146,7 @@ class _ResultState extends State<_Result> {
       },
       child: Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kCardRadius)),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 4, 20),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -269,7 +270,7 @@ Future<void> showHelp(BuildContext context, String text, {String? title}) {
       final t = Theme.of(d).textTheme;
       return Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kCardRadius)),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 4, 20),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -49,7 +49,7 @@ class SavedAreasScreen extends StatelessWidget {
                   builder: (context, child) => Material(
                     elevation: 6 * animation.value,
                     color: context.colors.surface,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(kCardRadius),
                     child: child,
                   ),
                   child: child,
@@ -147,9 +147,10 @@ class _AreaRow extends StatelessWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(status.station.name, style: context.text.titleMedium),
                       Text('${status.station.district}, ${status.station.state}', style: context.text.bodyMedium),
+                      const SizedBox(height: 4),
+                      RiskBadge(g.isActionable ? g.level : null, label: g.isActionable ? null : dataIssueLabel(context, g)),
                     ]),
                   ),
-                  RiskBadge(g.isActionable ? g.level : null, label: g.isActionable ? null : dataIssueLabel(context, g)),
                 ]),
               ),
             ),
@@ -260,7 +261,7 @@ class _AddAreaScreenState extends State<AddAreaScreen> {
               hintText: context.tr('Or search by name', 'Atau cari mengikut nama', '或按名称搜索'),
               filled: true,
               fillColor: Colors.white,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(kCardRadius)),
             ),
           ),
         ),
@@ -334,7 +335,7 @@ class _Dropdown extends StatelessWidget {
         filled: true,
         fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(kCardRadius)),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String?>(

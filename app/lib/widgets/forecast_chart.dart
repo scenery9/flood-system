@@ -4,6 +4,7 @@ import 'package:flood_core/flood_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import 'common.dart';
 
 class ForecastChart extends StatelessWidget {
   const ForecastChart({super.key, required this.current, required this.forecast, required this.thresholds, required this.semanticLabel, required this.levelNames, this.nowLabel = 'Now'});
@@ -24,16 +25,18 @@ class ForecastChart extends StatelessWidget {
       child: SizedBox(
         height: 180,
         width: double.infinity,
-        child: CustomPaint(
-          painter: _ChartPainter(
-            current: current,
-            f: forecast,
-            t: thresholds,
-            line: c.primary,
-            grid: c.divider,
-            label: c.textMuted,
-            levelNames: levelNames,
-            nowLabel: nowLabel,
+        child: FadeInOnce(
+          child: CustomPaint(
+            painter: _ChartPainter(
+              current: current,
+              f: forecast,
+              t: thresholds,
+              line: c.primary,
+              grid: c.divider,
+              label: c.textMuted,
+              levelNames: levelNames,
+              nowLabel: nowLabel,
+            ),
           ),
         ),
       ),

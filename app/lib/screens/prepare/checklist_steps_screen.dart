@@ -67,9 +67,6 @@ class _ChecklistStepsScreenState extends State<ChecklistStepsScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(kMargin, 8, kMargin, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(context.tr('${context.levelName(widget.level)} · $doneCount of $n done', '${context.levelName(widget.level)} · $doneCount daripada $n selesai', '${context.levelName(widget.level)} · 已完成 $doneCount / $n'),
-                  style: context.text.labelMedium!.copyWith(fontFeatures: AppText.tabular)),
-              const SizedBox(height: 8),
               ProgressSegments(done: doneCount, total: n),
             ]),
           ),
@@ -132,7 +129,7 @@ class _StepPage extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(kMargin, 16, kMargin, 24),
       children: [
         AppCard(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('$number / $total', style: context.text.labelMedium!.copyWith(fontFeatures: AppText.tabular)),
             const SizedBox(height: 8),
@@ -214,7 +211,7 @@ class _FinishPage extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(kMargin, 16, kMargin, 24),
       children: [
         AppCard(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(left.isEmpty ? Icons.verified : Icons.pending_actions, size: 40, color: context.colors.primary),
             const SizedBox(height: 12),

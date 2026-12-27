@@ -27,7 +27,7 @@ void main() {
       await reveal(tester, find.byKey(const ValueKey('alert-JHR-BULOH')));
       expect(find.byWidgetPredicate((w) => w is RiskDot && w.label == 'Warning expected'), findsOneWidget);
       await tapIt(tester, find.byKey(const ValueKey('alert-JHR-SEGKECIL')));
-      expect(find.text('River level'), findsOneWidget);
+      expect(find.byKey(const ValueKey('share-status')), findsOneWidget);
     });
 
     testWidgets('"Notify me from Danger": only Danger is listed', (tester) async {
@@ -74,8 +74,8 @@ void main() {
     testWidgets('Centres list shows the drive time once the road route is known', (tester) async {
       await TestApp().start(tester);
       await openTab(tester, 'Centres');
-      await reveal(tester, find.text('6.2 km · 12 min drive').first); // in the short list
-      expect(find.text('6.2 km · 12 min drive'), findsWidgets);
+      await reveal(tester, find.textContaining('6.2 km, 12 min drive').first); // in the short list
+      expect(find.textContaining('6.2 km, 12 min drive'), findsWidgets);
     });
 
     testWidgets('"Open with space only" on See all hides full and closed centres', (tester) async {
@@ -90,13 +90,10 @@ void main() {
   });
 
   group('TP105 Home shortcuts', () {
-    testWidgets('Preparation button; grid of 6 opens screens; See all opens More', (tester) async {
+    testWidgets('grid of 6 opens screens; See all opens More', (tester) async {
       final app = TestApp();
       await app.start(tester);
-      await tapIt(tester, find.byKey(const ValueKey('go-prepare')));
-      expect(app.controller.tab, AppTab.prepare);
-      await openTab(tester, 'Home');
-      for (final id in const ['centres', 'alerts', 'floods', 'household', 'emergency', 'weather']) {
+      for (final id in const ['alerts', 'floods', 'household', 'emergency', 'weather']) {
         await reveal(tester, find.byKey(ValueKey('feature-$id')));
       }
       await tapIt(tester, find.byKey(const ValueKey('feature-emergency')));
@@ -217,12 +214,11 @@ void main() {
       final h = app.controller.headcount!;
       expect([h.total, h.elderly, h.adults, h.padUsers], [4, 1, 3, 4]);
       expect(h.needs, {SpecialNeed.paracetamol}, reason: 'no wheelchair users or pets in the test household');
-      expect(tester.widget<Text>(find.byKey(const ValueKey('headcount-centre'))).data, 'SK Buloh Kasap');
       await waitForSnackBar(tester);
 
       // Places are held; only centre staff can check the family in.
       expect(find.byKey(const ValueKey('headcount-status-arrived')), findsNothing);
-      expect(tester.widget<Text>(find.byKey(const ValueKey('headcount-status'))).data, 'On the way');
+      expect(tester.widget<Text>(find.byKey(const ValueKey('headcount-status'))).data, 'SK Buloh Kasap expects you');
       final hall = app.controller.centres.firstWhere((n) => n.point.name == 'SK Buloh Kasap').point;
       expect([hall.occupancy, hall.expected, hall.taken], [120, 4, 124], reason: '120/400 becomes 124/400');
       await tapIt(tester, find.byKey(const ValueKey('headcount-not-coming')));
@@ -232,7 +228,7 @@ void main() {
           reason: 'not coming: places given back');
 
       await tapIt(tester, find.byKey(const ValueKey('headcount-remove')));
-      await tapIt(tester, find.byKey(const ValueKey('headcount-remove-yes')));
+      await closeResult(tester);
       expect(app.controller.headcount, isNull);
       await reveal(tester, find.byKey(const ValueKey('headcount-send')));
       expect(find.byKey(const ValueKey('headcount-send')), findsOneWidget);
@@ -280,7 +276,7 @@ void main() {
       expect([p.people, p.babies, p.adults, p.pets, p.padUsers], [2, 1, 1, 1, 1]);
     });
 
-    testWidgets('Danger: one safety card (cautions in its text), not ticks; Call 999 opens the phone app in one tap', (tester) async {
+    testWidgets('Danger: one safety card (cautions in its text), not ticks; SOS is the only call button', (tester) async {
       final app = TestApp();
       await app.start(tester);
       await openTab(tester, 'Prepare');
@@ -290,14 +286,14 @@ void main() {
       expect(find.byKey(const ValueKey('advice-danger.high')), findsNothing);
       expect(find.descendant(of: find.byKey(const ValueKey('advice-danger.call')), matching: find.textContaining('Do not walk or drive through flood water')),
           findsOneWidget);
-      await tapIt(tester, find.byKey(const ValueKey('advice-call-999')));
-      expect(app.opener.opened.first.toString(), 'tel:999');
+      expect(find.byKey(const ValueKey('sos')), findsOneWidget);
     });
 
     testWidgets('Normal: the go-bag item uses the same "What to bring" list', (tester) async {
       await TestApp().start(tester);
       await openTab(tester, 'Prepare');
       await tapIt(tester, find.text('Normal').last);
+      await tapIt(tester, find.byKey(const ValueKey('start-steps')));
       await reveal(tester, find.byKey(const ValueKey('bring-normal.gobag')));
       expect(find.text('What to bring'), findsOneWidget);
     });
@@ -306,6 +302,10 @@ void main() {
       await TestApp().start(tester);
       await openTab(tester, 'Prepare');
       await tapIt(tester, find.text('Warning').last);
+      await tapIt(tester, find.byKey(const ValueKey('start-steps')));
+      while (find.byKey(const ValueKey('bring-warning.bag')).evaluate().isEmpty) {
+        await tapIt(tester, find.byKey(const ValueKey('step-next')));
+      }
       await reveal(tester, find.byKey(const ValueKey('bring-warning.bag')));
       expect(find.text('What to bring'), findsOneWidget);
       expect(find.text('Daily medicine for 7 days and a copy of the prescription, if anyone takes it'), findsOneWidget);

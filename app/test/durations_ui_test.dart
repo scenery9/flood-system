@@ -41,12 +41,12 @@ void main() {
   testWidgets('Home shows how long the river is at Danger and how long it has rained', (tester) async {
     await TestApp(followed: const ['SPELL'], repository: SpellRepository()).start(tester);
     expect(inCard('Danger for 5 hours'), findsOneWidget);
-    expect(inCard('Raining for 3 hours, about 42 mm'), findsOneWidget);
+    expect(inCard('Rain for 3 hours, ~42 mm'), findsOneWidget);
   });
 
   testWidgets('when dry, Home says how long since the last rain', (tester) async {
     await TestApp(followed: const ['SPELL'], repository: SpellRepository(raining: false)).start(tester);
     expect(inCard('No rain for 6 hours'), findsOneWidget);
-    expect(inCard('Raining for'), findsNothing);
+    expect(inCard('Rain for'), findsNothing);
   });
 }

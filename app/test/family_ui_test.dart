@@ -101,10 +101,10 @@ void main() {
       await app.start(tester);
       await openTab(tester, 'Centres');
       await reveal(tester, find.byKey(const ValueKey('centre-shortlist')));
-      expect(find.text('For 4 people'), findsOneWidget);
+      expect(find.text('Room for 4 people'), findsOneWidget);
     // Awat is full, and Buloh is nearer and safer than Seri Segamat whose river is up
-      expect(inRow('PPS-BULOH', find.text('Nearest and safest')), findsOneWidget);
-      expect(find.text('Less crowded, safer'), findsNothing);
+      expect(inRow('PPS-BULOH', find.textContaining('Nearest and safest')), findsOneWidget);
+      expect(find.textContaining('Less crowded, safer'), findsNothing);
       expect(row('PPS-SEGAMAT'), findsOneWidget);
       expect(row('PPS-AWAT'), findsOneWidget); // filler: full, listed after the two that fit
       expect(row('PPS-JEMENTAH'), findsNothing); // only 3 on the short list
@@ -123,8 +123,8 @@ void main() {
       await app.start(tester);
       await openTab(tester, 'Centres');
       await reveal(tester, find.byKey(const ValueKey('centre-shortlist')));
-      expect(inRow('PPS-BULOH', find.text('Nearest')), findsOneWidget);
-      expect(inRow('PPS-JEMENTAH', find.text('Less crowded, safer')), findsOneWidget);
+      expect(inRow('PPS-BULOH', find.textContaining('Nearest')), findsOneWidget);
+      expect(inRow('PPS-JEMENTAH', find.textContaining('Less crowded, safer')), findsOneWidget);
       await tapIt(tester, row('PPS-JEMENTAH'));
       expect(inRow('PPS-JEMENTAH', find.byIcon(Icons.radio_button_checked)), findsOneWidget);
     });
@@ -142,9 +142,9 @@ void main() {
       // Two people still fit.
       await tapIt(tester, find.byKey(const ValueKey('party-minus')));
       await tapIt(tester, find.byKey(const ValueKey('party-minus')));
-      expect(find.text('For 2 people'), findsOneWidget);
+      expect(find.text('Room for 2 people'), findsOneWidget);
       expect(find.byKey(const ValueKey('fit-none')), findsNothing);
-      expect(inRow('PPS-BULOH', find.text('Nearest and safest')), findsOneWidget);
+      expect(inRow('PPS-BULOH', find.textContaining('Nearest and safest')), findsOneWidget);
     });
 
     testWidgets('See all lists every centre within 150 km; picking one highlights it on the map with places and km', (tester) async {
@@ -182,17 +182,18 @@ void main() {
   });
 
   group('FU3 Family list like a ride app family page', () {
-    testWidgets('members with roles, You badge, no-phone and away; admin can invite and add', (tester) async {
+    testWidgets('members with roles, "you" beside the name, no-phone and away; admin can invite and add', (tester) async {
       final server = FakeFamilyServer();
       final app = TestApp(family: server.service(key: FamilyKey(List.filled(32, 7), 1)));
       await app.start(tester);
       await openFamily(tester);
       expect(find.text('Tan family'), findsOneWidget);
-      expect(find.text('You'), findsOneWidget);
+      expect(find.text('Sam (you)'), findsOneWidget);
       expect(find.byKey(const ValueKey('quick-invite')), findsOneWidget);
-      expect(find.textContaining('Admin · Adult'), findsOneWidget);
-      expect(find.textContaining('No phone app · Wheelchair'), findsOneWidget);
-      expect(find.textContaining('Away from home'), findsOneWidget);
+      expect(find.textContaining('Admin, adult'), findsOneWidget);
+      expect(find.textContaining('no phone app, wheelchair'), findsOneWidget);
+      expect(find.textContaining('away from home'), findsOneWidget);
+      expect(find.textContaining('Member,'), findsNothing, reason: 'only the admin is labelled');
       // The Centres tab plans for the 3 at home (Ali is away).
       expect(app.controller.partySize, 3);
 
@@ -213,7 +214,7 @@ void main() {
     final app = TestApp(family: server.service(key: FamilyKey(List.filled(32, 7), 1)));
     await app.start(tester);
     await openFamily(tester);
-    await tapIt(tester, find.byKey(const ValueKey('share-switch')));
+    await tapIt(tester, find.byKey(const ValueKey('share-location'))); // the whole row works
     // Only Mei has the app, so only she can be picked.
     expect(find.byKey(const ValueKey('viewer-m2')), findsOneWidget);
     expect(find.byKey(const ValueKey('viewer-m3')), findsNothing);
@@ -241,6 +242,22 @@ void main() {
     expect(server.last('set_location_sharing'), {'enabled': false});
   });
 
+  testWidgets('FU4b a failed save stays in the sheet with what was typed; the result opens only after it closes', (tester) async {
+    final server = FakeFamilyServer();
+    final app = TestApp(family: server.service(key: FamilyKey(List.filled(32, 7), 1)));
+    await app.start(tester);
+    await openFamily(tester);
+    await tapIt(tester, find.byKey(const ValueKey('add-member')));
+    await tapIt(tester, find.byKey(const ValueKey('person-save'))); // no name typed
+    expect(find.byKey(const ValueKey('sheet-problem')), findsOneWidget);
+    expect(find.byKey(const ValueKey('result-title')), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('field-name')), 'Baby Lin');
+    await tapIt(tester, find.byKey(const ValueKey('person-save')));
+    expect(find.byKey(const ValueKey('field-name')), findsNothing);
+    expect(find.byKey(const ValueKey('result-title')), findsOneWidget);
+    await closeResult(tester);
+  });
+
   testWidgets('FU5 one registration for everyone at home, one centre, with the reason', (tester) async {
     final server = FakeFamilyServer();
     final app = TestApp(family: server.service(key: FamilyKey(List.filled(32, 7), 1)));
@@ -263,15 +280,15 @@ void main() {
     expect(find.textContaining('Dewan Kg. Awat: full'), findsOneWidget);
 
     // Undo on the pop-up: nothing is sent
+    await tapIt(tester, find.byKey(const ValueKey('family-menu')));
     await tapIt(tester, find.byKey(const ValueKey('family-cancel')));
-    await tapIt(tester, find.byKey(const ValueKey('confirm-yes')));
     await tapIt(tester, find.byKey(const ValueKey('result-undo')));
     expect(find.text('Cancelled. Nothing was changed.'), findsOneWidget);
     await closeResult(tester);
     expect(server.names, isNot(contains('set_family_headcount_status')));
     // OK on the pop-up sends it
+    await tapIt(tester, find.byKey(const ValueKey('family-menu')));
     await tapIt(tester, find.byKey(const ValueKey('family-cancel')));
-    await tapIt(tester, find.byKey(const ValueKey('confirm-yes')));
     await closeResult(tester);
     expect(server.names.last, 'my_family');
     expect(server.names, contains('set_family_headcount_status'));

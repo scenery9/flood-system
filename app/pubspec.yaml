@@ -64,6 +64,8 @@ dependencies:
   app_links: ^7.2.2
   # The family invite as a QR code, to scan with the phone camera.
   qr_flutter: ^4.1.0
+  # Staff changes to relief centres reach open apps at once (Supabase's own package).
+  realtime_client: ^2.13.2
 
 dev_dependencies:
   flutter_test:

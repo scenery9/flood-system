@@ -153,11 +153,11 @@ void main() {
   });
 
   group('TP37 When a forecast must not be shown', () {
-    test('file older than 2 hours is refused; exactly 2 hours is accepted', () async {
-      final old = await load(file([entry('A', 11.5, 12.3)], minAgo: 121));
+    test('file older than 3 hours is refused; exactly 3 hours is accepted', () async {
+      final old = await load(file([entry('A', 11.5, 12.3)], minAgo: 181));
       expect(old.forecasts, isEmpty);
       expect(old.unavailableReason, 'Forecast is out of date');
-      expect((await load(file([entry('A', 11.5, 12.3)], minAgo: 120))).forecasts, hasLength(1));
+      expect((await load(file([entry('A', 11.5, 12.3)], minAgo: 180))).forecasts, hasLength(1));
     });
     test('file dated in the future is refused', () async {
       expect((await load(file([entry('A', 11.5, 12.3)], minAgo: -11))).unavailableReason, 'Forecast has a wrong time');
@@ -170,7 +170,7 @@ void main() {
       expect((await load('garbage')).unavailableReason, 'Forecast file could not be read');
     });
     test('a station whose forecast is based on old readings is skipped', () async {
-      final r = await load(file([entry('A', 11.5, 12.3, minAgo: 130)]));
+      final r = await load(file([entry('A', 11.5, 12.3, minAgo: 190)]));
       expect(r.forecasts, isEmpty);
       expect(r.unavailableReason, 'No forecast for these stations');
     });
@@ -383,7 +383,7 @@ void main() {
     test('missing, damaged, old or future files fall back to practice', () async {
       expect(await via(FakeSource('')..fail = true), practice.body);
       expect(await via(FakeSource('not json')), practice.body);
-      expect(await via(FakeSource(file([], minAgo: 121))), practice.body);
+      expect(await via(FakeSource(file([], minAgo: 181))), practice.body);
       expect(await via(FakeSource(file([], minAgo: -11))), practice.body);
       expect(await via(remote(404, 'not found')), practice.body);
     });

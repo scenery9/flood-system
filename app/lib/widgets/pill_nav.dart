@@ -42,8 +42,8 @@ class PillNav extends StatelessWidget {
           return Stack(
             children: [
               AnimatedPositioned(
-                duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 380),
-                curve: Curves.easeOutBack,
+                duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
                 left: index * w,
                 top: 0,
                 bottom: 0,

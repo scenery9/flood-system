@@ -14,6 +14,7 @@ class EvacuationPoint {
     this.locationChecked = true,
     this.capacityEstimated = false,
     this.expected = 0,
+    this.fromFile = false,
   });
   final String id;
   final String name;
@@ -41,12 +42,15 @@ class EvacuationPoint {
 
   final bool capacityEstimated;
 
+  /// Loaded from places/centres.csv, so its name and map pin are changed there
+  final bool fromFile;
+
   bool get isFull => taken >= capacity;
   bool get isAvailable => isOpen && !isFull;
 
-  EvacuationPoint copyWith({int? occupancy, bool? isOpen, int? expected}) => EvacuationPoint(
-      id: id, name: name, location: location, capacity: capacity,
+  EvacuationPoint copyWith({int? occupancy, bool? isOpen, int? expected, int? capacity, bool? capacityEstimated, GeoPoint? location, bool? locationChecked}) => EvacuationPoint(
+      id: id, name: name, location: location ?? this.location, fromFile: fromFile, capacity: capacity ?? this.capacity,
       resourcePointId: resourcePointId, district: district, phone: phone,
-      locationChecked: locationChecked, capacityEstimated: capacityEstimated,
+      locationChecked: locationChecked ?? this.locationChecked, capacityEstimated: capacityEstimated ?? this.capacityEstimated,
       occupancy: occupancy ?? this.occupancy, isOpen: isOpen ?? this.isOpen, expected: expected ?? this.expected);
 }

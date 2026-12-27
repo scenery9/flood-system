@@ -60,17 +60,20 @@ void main() {
     test('Supabase sign-in sends the login email and reads the user id', () async {
       final http = FakeHttp();
       const config = SupabaseConfig(url: 'https://demo.supabase.co', publishableKey: 'sb_publishable_test');
-      final signIn = supabaseStaffSignIn(config, http.send);
-      http.reply('/auth/v1/token', 200, jsonEncode({'user': {'id': 'auth-1'}}));
+      StaffSignIn via(FakeHttp h) =>
+          supabaseStaffSignIn(SupabaseAuth(config: config, send: h.send, store: InMemorySettingsStore(), anonymous: false));
+      final signIn = via(http);
+      http.reply('/auth/v1/token', 200,
+          jsonEncode({'access_token': 'a', 'refresh_token': 'r', 'expires_in': 3600, 'user': {'id': 'auth-1'}}));
       expect(await signIn('admin1', 'Admin1@123'), 'auth-1');
       final call = http.calls.single;
       expect(call.uri.queryParameters['grant_type'], 'password');
       expect(call.json, {'email': 'admin1@staff.floodready.invalid', 'password': 'Admin1@123'});
 
       final bad = FakeHttp()..reply('/auth/v1/token', 400, '{"error":"invalid_grant"}');
-      await expectLater(supabaseStaffSignIn(config, bad.send)('admin1', 'x'), throwsA(isA<PermissionDeniedException>()));
+      await expectLater(via(bad)('admin1', 'x'), throwsA(isA<PermissionDeniedException>()));
       final down = FakeHttp()..offline = true;
-      await expectLater(supabaseStaffSignIn(config, down.send)('admin1', 'x'), throwsA(isA<SupabaseException>()));
+      await expectLater(via(down)('admin1', 'x'), throwsA(isA<SupabaseException>()));
     });
   });
 

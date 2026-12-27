@@ -140,7 +140,7 @@ class _FamilyCheckInScreenState extends State<FamilyCheckInScreen> {
               ageName(context, m.age),
               if (m.mobilityAid) context.tr('Wheelchair', 'Kerusi roda', '轮椅'),
               if (m.outstation) context.tr('Away from home', 'Tiada di rumah', '不在家'),
-            ].join(' · ')),
+            ].join(', ')),
           ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -159,22 +159,22 @@ class _FamilyCheckInScreenState extends State<FamilyCheckInScreen> {
             context.tr('Less crowded, safer', 'Kurang sesak, lebih selamat', '较不拥挤，更安全'),
             [
               if (safer != null) context.tr('Likely ${safer.point.name}', 'Mungkin ${safer.point.name}', '可能是 ${safer.point.name}'),
-              context.tr('Weighs distance, how full it is and the river near it; also needs a ramp if someone uses a wheelchair',
-                  'Mengambil kira jarak, kepadatan dan sungai berhampiran; perlu tanjakan jika ada pengguna kerusi roda',
-                  '考虑距离、拥挤程度和附近河流；有人用轮椅时需要坡道'),
+              context.tr('Chosen by distance, free places and rivers nearby',
+                  'Dipilih mengikut jarak, tempat kosong dan sungai berhampiran',
+                  '按距离、空位和附近河流选择'),
             ].join('. ')),
         for (final c in choices)
           centreOption(
               c.point.id,
               identical(c, rec.best) ? context.tr('Nearest: ${c.point.name}', 'Terdekat: ${c.point.name}', '最近：${c.point.name}') : c.point.name,
-              context.tr('${c.distanceKm.toStringAsFixed(1)} km · ${c.point.spacesLeft} places left',
-                  '${c.distanceKm.toStringAsFixed(1)} km · ${c.point.spacesLeft} tempat lagi',
-                  '${c.distanceKm.toStringAsFixed(1)} 公里 · 剩 ${c.point.spacesLeft} 个位置')),
+              context.tr('${c.distanceKm.toStringAsFixed(1)} km, room for ${c.point.spacesLeft} people',
+                  '${c.distanceKm.toStringAsFixed(1)} km, muat ${c.point.spacesLeft} orang lagi',
+                  '${c.distanceKm.toStringAsFixed(1)} 公里，剩 ${c.point.spacesLeft} 个位置')),
       ]),
       MoreInfo(context.tr(
-          'Everyone ticked goes to the same centre. A centre is only used if it has room for all of you; places are held for 6 hours, until staff check you in.',
-          'Semua yang ditanda ke pusat yang sama. Pusat hanya digunakan jika muat kesemua anda; tempat ditahan selama 6 jam sehingga petugas mendaftar masuk anda.',
-          '所有勾选的人去同一个中心。只有能容纳全部人的中心才会被选；位置保留6小时，直到工作人员为您登记入住。')),
+          'Everyone ticked goes to the same centre. A centre is only used if it has room for all of you; places are held for 6 hours, until staff check you in. If someone uses a wheelchair, the safer choice also needs a ramp.',
+          'Semua yang ditanda ke pusat yang sama. Pusat hanya digunakan jika muat kesemua anda; tempat ditahan selama 6 jam sehingga petugas mendaftar masuk anda. Jika ada pengguna kerusi roda, pilihan lebih selamat juga perlu tanjakan.',
+          '所有勾选的人去同一个中心。只有能容纳全部人的中心才会被选；位置保留6小时，直到工作人员为您登记入住。如有人用轮椅，更安全的选择也需要坡道。')),
       Padding(
         padding: const EdgeInsets.fromLTRB(kMargin, 16, kMargin, 0),
         child: FilledButton(

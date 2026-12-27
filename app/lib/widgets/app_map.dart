@@ -39,11 +39,19 @@ class AppMap extends StatelessWidget {
     this.controller,
     this.showYou = true,
     this.locationButton = false,
+    this.zoom = 13,
+    this.onMoved,
   });
   final GeoPoint you;
 
   /// Off when [you] is only where the map starts, not the phone's position
   final bool showYou;
+
+  /// Starting zoom when there is only one point to show
+  final double zoom;
+
+  /// The place in the middle of the map, each time the map moves
+  final ValueChanged<GeoPoint>? onMoved;
 
   /// Shows the location icon in the bottom-right corner
   final bool locationButton;
@@ -74,7 +82,8 @@ class AppMap extends StatelessWidget {
             mapController: controller,
             options: MapOptions(
               initialCenter: _ll(you),
-              initialZoom: 13,
+              initialZoom: zoom,
+              onPositionChanged: onMoved == null ? null : (cam, _) => onMoved!(GeoPoint(cam.center.latitude, cam.center.longitude)),
               initialCameraFit: points.length > 1
                   ? CameraFit.coordinates(coordinates: points, padding: EdgeInsets.fromLTRB(40, 48, pins.any((p) => p.callout != null) ? 120 : 40, 40), maxZoom: 16)
                   : null,
@@ -237,7 +246,7 @@ class _Pin extends StatelessWidget {
                 height: d,
                 decoration: BoxDecoration(
                   color: pin.color,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(kCardRadius),
                   border: Border.all(color: pin.selected ? const Color(0xFF111418) : Colors.white, width: 3),
                   boxShadow: const [BoxShadow(color: Color(0x40111418), blurRadius: 6, offset: Offset(0, 2))],
                 ),

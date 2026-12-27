@@ -158,7 +158,7 @@ AreaFloodChance? areaFloodChance(
   }
 
   var found = modelChance == null ? <String, RiverDangerChance>{} : collect(modelChance);
-  if (found.isNotEmpty) found = collect((s) => modelChance!(s) ?? atDangerNow(s));
+  if (found.isNotEmpty) found = collect((s) => atDangerNow(s) ?? modelChance!(s));
   if (found.isEmpty && table != null) {
     found = collect((s) => table.dangerChance(s, change3hM: change3hM?.call(s.station.id)));
   }

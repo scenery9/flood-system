@@ -42,17 +42,19 @@ class HistoryChart extends StatelessWidget {
         child: SizedBox(
           height: 200,
           width: double.infinity,
-          child: CustomPaint(
-            painter: _HistoryPainter(
-              points: points,
-              view: view,
-              valueText: valueText,
-              line: c.primary,
-              grid: c.divider,
-              text: c.textMuted,
-              surface: c.surface,
-              // Chart labels grow with text size, but only so far, so they still fit
-              scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+          child: FadeInOnce(
+            child: CustomPaint(
+              painter: _HistoryPainter(
+                points: points,
+                view: view,
+                valueText: valueText,
+                line: c.primary,
+                grid: c.divider,
+                text: c.textMuted,
+                surface: c.surface,
+                // Chart labels grow with text size, but only so far, so they still fit
+                scaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+              ),
             ),
           ),
         ),

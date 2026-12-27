@@ -7,6 +7,9 @@ import '../theme/app_theme.dart';
 import 'result_dialog.dart';
 
 const double kGap = 12;
+
+/// Space between separate groups; rows inside a group use 8
+const double kGroupGap = 24;
 const double kMargin = 16;
 
 /// Hidden control marks, text-direction tricks and < >. The database refuses the same set.
@@ -115,6 +118,89 @@ class AppearSwitcher extends StatelessWidget {
       );
 }
 
+/// Shrinks its child slightly while pressed. Pass the callback to InkWell.onHighlightChanged.
+class PressScale extends StatefulWidget {
+  const PressScale({super.key, required this.builder, this.scale = 0.995});
+  final Widget Function(ValueChanged<bool> onPress) builder;
+  final double scale;
+
+  @override
+  State<PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<PressScale> {
+  bool _down = false;
+
+  void _press(bool v) {
+    if (mounted) setState(() => _down = v);
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+        scale: _down ? widget.scale : 1,
+        duration: motion(context, const Duration(milliseconds: 120)),
+        curve: kEase,
+        child: widget.builder(_press),
+      );
+}
+
+/// Fades in once. The child is painted a single time, then only its opacity changes.
+class FadeInOnce extends StatelessWidget {
+  const FadeInOnce({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: motion(context, kOpenTime),
+        curve: kEase,
+        builder: (_, v, c) => Opacity(opacity: v, child: c),
+        child: RepaintBoundary(child: child),
+      );
+}
+
+/// Fades from the loading shapes to the content in the same place
+class LoadingFade extends StatelessWidget {
+  const LoadingFade({super.key, required this.loading, required this.child});
+  final bool loading;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: motion(context, const Duration(milliseconds: 200)),
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          fit: StackFit.passthrough,
+          children: [...previous.map((p) => ExcludeSemantics(child: IgnorePointer(child: p))), ?current],
+        ),
+        child: KeyedSubtree(key: ValueKey(loading), child: child),
+      );
+}
+
+/// "↑ rising" beside a river level, from measured readings only
+class RiverTrend extends StatelessWidget {
+  const RiverTrend(this.change, {super.key, this.small = false});
+
+  /// Small and grey for Home
+  final bool small;
+  final double change;
+
+  static String word(BuildContext context, double change) =>
+      change > 0 ? context.tr('rising', 'meningkat', '上涨中') : context.tr('falling', 'menurun', '下降中');
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(change > 0 ? Icons.arrow_upward : Icons.arrow_downward, size: small ? 14 : 18, color: small ? context.colors.textMuted : context.colors.text),
+        const SizedBox(width: 2),
+        Flexible(
+          child: Text(word(context, change),
+              style: small
+                  ? TextStyle(fontSize: 12, height: 1.3, color: context.colors.textMuted)
+                  : context.text.bodyMedium!.copyWith(color: context.colors.text, fontWeight: FontWeight.w600)),
+        ),
+      ]);
+}
+
 /// Gets a border in high contrast. [onTap] makes the whole card a button.
 class AppCard extends StatelessWidget {
   const AppCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap});
@@ -126,16 +212,19 @@ class AppCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     if (onTap != null) {
-      return Material(
-        color: c.surface,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(kCardRadius),
-          side: c.cardBorder == null ? BorderSide.none : BorderSide(color: c.cardBorder!, width: 1.5),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: Container(width: double.infinity, padding: padding, child: child),
+      return PressScale(
+        builder: (onPress) => Material(
+          color: c.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(kCardRadius),
+            side: c.cardBorder == null ? BorderSide.none : BorderSide(color: c.cardBorder!, width: 1.5),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            onHighlightChanged: onPress,
+            child: Container(width: double.infinity, padding: padding, child: child),
+          ),
         ),
       );
     }
@@ -288,7 +377,7 @@ class RiskBadge extends StatelessWidget {
     final s = RiskStyle.of(level);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(color: s.tint, borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(color: s.tint, borderRadius: BorderRadius.circular(kCardRadius)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -359,7 +448,7 @@ class TagBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(kCardRadius)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 18, color: color),
           const SizedBox(width: 6),
@@ -386,7 +475,7 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(10)),
+        decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(kCardRadius)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[Icon(icon, size: fontSize + 2, color: iconColor ?? color), const SizedBox(width: 4)],
           Flexible(
@@ -453,7 +542,7 @@ class PillSegments<T> extends StatelessWidget {
       container: true,
       child: Container(
         padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: c.background == Colors.white ? c.primaryTint : const Color(0xFFDCE4EC), borderRadius: BorderRadius.circular(26)),
+        decoration: BoxDecoration(color: c.background == Colors.white ? c.primaryTint : const Color(0xFFDCE4EC), borderRadius: BorderRadius.circular(kCardRadius)),
         child: Row(
           children: [
             for (final v in values)
@@ -466,13 +555,13 @@ class PillSegments<T> extends StatelessWidget {
                     behavior: HitTestBehavior.opaque,
                     onTap: () => onChanged(v),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
+                      duration: motion(context, const Duration(milliseconds: 200)),
                       constraints: const BoxConstraints(minHeight: 44),
                       alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                       decoration: BoxDecoration(
                         color: v == selected ? Colors.white : Colors.transparent,
-                        borderRadius: BorderRadius.circular(22),
+                        borderRadius: BorderRadius.circular(12),
                         boxShadow: v == selected
                             ? const [BoxShadow(color: Color(0x24111418), blurRadius: 3, offset: Offset(0, 1))]
                             : null,
@@ -511,7 +600,10 @@ class NoteText extends StatelessWidget {
 }
 
 class SubPage extends StatelessWidget {
-  const SubPage({super.key, required this.title, required this.children, this.help});
+  const SubPage({super.key, required this.title, required this.children, this.help, this.actions = const []});
+
+  /// Icon buttons at the top right, before the help icon
+  final List<Widget> actions;
   final String title;
   final List<Widget> children;
 
@@ -520,7 +612,7 @@ class SubPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(title), actions: [if (help != null) HelpButton(help!), const SizedBox(width: 4)]),
+        appBar: AppBar(title: Text(title), actions: [...actions, if (help != null) HelpButton(help!), const SizedBox(width: 4)]),
         body: SafeArea(
           top: false,
           child: ListView(
@@ -563,12 +655,14 @@ String? levelSpellText(BuildContext context, StationStatus s, DateTime now) {
 }
 
 /// "Raining for 3 hours, about 42 mm" or "No rain for 6 hours", null when not known
-String? rainSpellText(BuildContext context, StationStatus gauge, DateTime now) {
+String? rainSpellText(BuildContext context, StationStatus gauge, DateTime now, {bool short = false}) {
   if (gauge.rainSpell case final sp?) {
     final d = spellLength(context, now.difference(sp.since), atLeast: sp.atLeast);
     final mm = sp.mm == null || sp.mm! < 1 ? null : sp.mm!.round();
     return mm == null
         ? context.tr('Raining for $d', 'Hujan selama $d', '已下雨$d')
+        : short
+        ? context.tr('Rain for $d, ~$mm mm', 'Hujan $d, ~$mm mm', '已下雨$d，约 $mm 毫米')
         : context.tr('Raining for $d, about $mm mm', 'Hujan selama $d, kira-kira $mm mm', '已下雨$d，约 $mm 毫米');
   }
   if (gauge.lastRainAt case final t?) {
@@ -630,7 +724,10 @@ class UpdatedLine extends StatelessWidget {
 
 /// Reading time on the left, data source on the right. Always the last line of a card.
 class SourceLine extends StatelessWidget {
-  const SourceLine(this.status, {super.key, this.maxLines = 2});
+  const SourceLine(this.status, {super.key, this.maxLines = 2, this.oneLine = false});
+
+  /// Shrinks to one line of fixed height instead of wrapping
+  final bool oneLine;
   final StationStatus status;
   final int maxLines;
 
@@ -640,7 +737,14 @@ class SourceLine extends StatelessWidget {
         ? context.tr('JPS data', 'Data JPS', 'JPS数据')
         : context.tr('Sample data', 'Data contoh', '示例数据');
     return Row(children: [
-      Expanded(child: UpdatedLine(status, maxLines: maxLines)),
+      Expanded(
+        child: oneLine
+            ? SizedBox(
+                height: MediaQuery.textScalerOf(context).scale(12) * 1.5,
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: UpdatedLine(status)),
+              )
+            : UpdatedLine(status, maxLines: maxLines),
+      ),
       const SizedBox(width: 8),
       Text(source, key: const ValueKey('data-source'), style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
     ]);
@@ -724,7 +828,7 @@ class AmberBanner extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color(0xFFFFFBEB),
           border: Border.all(color: const Color(0xFFFDE68A)),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(kCardRadius),
         ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const ExcludeSemantics(child: Icon(Icons.warning_amber_rounded, size: 18, color: kStaleText)),

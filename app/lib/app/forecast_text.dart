@@ -6,7 +6,9 @@ import 'app_controller.dart';
 
 /// Malay and Chinese are built from the same numbers as flood_core's English.
 
-String forecastSummary(BuildContext c, StationForecast f) {
+/// [short] leaves out the hours, for cards whose heading already says them
+String forecastSummary(BuildContext c, StationForecast f, {bool short = false}) {
+  if (short) return _shortSummary(c, f);
   final h = f.horizonHours;
   final p = f.predictedRisk;
   final now = f.currentRisk;
@@ -32,6 +34,54 @@ String forecastSummary(BuildContext c, StationForecast f) {
   }
   return c.tr('Expected to stay at $name level for the next $h hours', 'Dijangka kekal pada tahap $name untuk $h jam akan datang',
       '预计未来 $h 小时保持在“$name”级别');
+}
+
+/// Why a station has no forecast. [canPull] is true where pulling down reloads the page.
+String noForecastText(BuildContext c, AppController app, String stationId, {bool canPull = false}) {
+  final r = app.forecast;
+  final loaded = r != null && (r.unavailableReason == null || r.unavailableReason == 'No forecast for these stations');
+  if (!loaded || app.cardForecastFor(stationId) != null) {
+    return forecastFailedText(c, r?.replacedBecause ?? r?.unavailableReason, canPull: canPull);
+  }
+  return c.tr('JPS has yet to update its latest readings.', 'JPS belum mengemas kini bacaan terkininya.', 'JPS 尚未更新最新读数。');
+}
+
+String? leftOutReason(BuildContext c, String? code) => switch (code) {
+      'stuck_sensor' => c.tr('The river sensor looks stuck.', 'Sensor sungai kelihatan tersekat.', '河流传感器读数似乎卡住了。'),
+      'wrong_flood_levels' => c.tr('The JPS flood levels here look wrong.', 'Paras banjir JPS di sini kelihatan salah.', '此处的 JPS 洪水水位标准似乎有误。'),
+      'few_readings' => c.tr('There are too few past readings so far.', 'Bacaan lepas masih terlalu sedikit.', '目前历史读数太少。'),
+      _ => null,
+    };
+
+/// The action fits the cause, because reloading cannot fix a late file or a wrong clock
+String forecastFailedText(BuildContext c, String? reason, {bool canPull = false}) {
+  final what = c.tr('We could not get the AI forecast.', 'Ramalan AI tidak dapat diperoleh.', '无法取得AI预测。');
+  final action = switch (reason) {
+    kForecastOld || kForecastUnreadable => c.tr('Please wait a while for the next one.', 'Sila tunggu sebentar untuk ramalan seterusnya.', '请稍候，等待下一次预测。'),
+    kForecastWrongTime => c.tr("Please check your phone's date and time.", 'Sila semak tarikh dan masa telefon anda.', '请检查手机的日期和时间。'),
+    _ when canPull => c.tr('Please check your internet, then pull down to reload.', 'Sila semak internet anda, kemudian tarik ke bawah untuk muat semula.', '请检查网络，然后下拉重新加载。'),
+    _ => c.tr('Please check your internet, then reload on the Home page.', 'Sila semak internet anda, kemudian muat semula di halaman Utama.', '请检查网络，然后在主页重新加载。'),
+  };
+  return '$what $action';
+}
+
+String forecastForTime(BuildContext c, StationForecast f) =>
+    c.tr('Forecast for about ${forecastTime(c, f)}', 'Ramalan untuk kira-kira ${forecastTime(c, f)}', '预测时间约 ${forecastTime(c, f)}');
+
+String _shortSummary(BuildContext c, StationForecast f) {
+  final p = f.predictedRisk, now = f.currentRisk;
+  if (p == null || now == null) {
+    final d = f.changeM.abs().toStringAsFixed(2);
+    return switch (f.trend) {
+      Trend.rising => c.tr('River likely to rise $d m', 'Sungai dijangka naik $d m', '河流预计上升 $d 米'),
+      Trend.falling => c.tr('River likely to fall $d m', 'Sungai dijangka turun $d m', '河流预计下降 $d 米'),
+      Trend.steady => c.tr('River likely to stay about the same', 'Sungai dijangka hampir sama', '河流预计大致不变'),
+    };
+  }
+  final name = c.levelName(p);
+  if (p.index > now.index) return c.tr('Likely to rise to $name', 'Dijangka naik ke $name', '预计升至“$name”');
+  if (p.index < now.index) return c.tr('Likely to fall to $name', 'Dijangka turun ke $name', '预计降至“$name”');
+  return c.tr('Likely to stay at $name', 'Dijangka kekal pada $name', '预计保持“$name”');
 }
 
 String _window(BuildContext c, String feature) {

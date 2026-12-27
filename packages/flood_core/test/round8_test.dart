@@ -19,7 +19,7 @@ void main() {
     test('centres load with checked position and estimated capacity', () async {
       final http = FakeHttp()
         ..reply('/rest/v1/evacuation_points', 200, jsonEncode([centre('A'), centre('B', checked: false, estimated: false)]));
-      final table = LiveCentreTable(http.api(signedIn: false), store: InMemorySettingsStore(), clock: fixedClock);
+      final table = LiveCentreTable(http.api(signedIn: false), store: InMemorySettingsStore());
       final rows = {for (final p in await table.all()) p.id: p};
       expect([rows['A']!.location.lat, rows['A']!.location.lon], [3.135347, 101.380869]);
       expect(rows['A']!.capacityEstimated, isTrue);
@@ -35,7 +35,7 @@ void main() {
       final http = FakeHttp()
         ..reply('/rest/v1/evacuation_points', 200, jsonEncode([centre('A', capacity: 200, occupancy: 0)]))
         ..reply('/rest/v1/centre_expected', 200, jsonEncode([{'centre_id': 'A', 'people': 3}]));
-      final a = (await LiveCentreTable(http.api(signedIn: false), store: InMemorySettingsStore(), clock: fixedClock).all()).single;
+      final a = (await LiveCentreTable(http.api(signedIn: false), store: InMemorySettingsStore()).all()).single;
       expect([a.occupancy, a.expected, a.taken, a.capacity], [0, 3, 3, 200]);
       expect(a.spacesLeft, 197);
     });
@@ -56,12 +56,10 @@ void main() {
     test('without internet the last list kept on the phone is used', () async {
       final store = InMemorySettingsStore();
       final http = FakeHttp()..reply('/rest/v1/evacuation_points', 200, jsonEncode([centre('A')]));
-      var now = kNow;
-      final table = LiveCentreTable(http.api(signedIn: false), store: store, clock: () => now);
+      final table = LiveCentreTable(http.api(signedIn: false), store: store);
       await table.all();
       expect(table.fromPhone, isFalse);
       http.offline = true;
-      now = now.add(const Duration(minutes: 5));
       final rows = await table.all();
       expect(rows.single.id, 'A');
       expect(table.fromPhone, isTrue);
@@ -71,17 +69,13 @@ void main() {
       final table = LiveCentreTable(http.api(signedIn: false), store: InMemorySettingsStore({'rows': 'not json'}));
       await expectLater(table.all(), throwsA(isA<SupabaseException>()));
     });
-    test('the list is reused for a minute', () async {
-      final http = FakeHttp()..reply('/rest/v1/evacuation_points', 200, jsonEncode([centre('A')]));
-      var now = kNow;
-      final table = LiveCentreTable(http.api(signedIn: false), store: InMemorySettingsStore(), clock: () => now);
-      await table.all();
-      await table.byId('A');
-      int loads() => http.calls.where((c) => c.uri.path == '/rest/v1/evacuation_points').length;
-      expect(loads(), 1);
-      now = now.add(const Duration(seconds: 61));
-      await table.all();
-      expect(loads(), 2);
+    test('the list is always asked fresh, so a staff change is never hidden by an old copy', () async {
+      final http = FakeHttp()
+        ..reply('/rest/v1/evacuation_points', 200, jsonEncode([centre('A', capacity: 200)]))
+        ..reply('/rest/v1/evacuation_points', 200, jsonEncode([centre('A', capacity: 180)]));
+      final table = LiveCentreTable(http.api(signedIn: false), store: InMemorySettingsStore());
+      expect((await table.all()).single.capacity, 200);
+      expect((await table.byId('A'))!.capacity, 180);
     });
     test('the public app cannot change centres', () async {
       final table = LiveCentreTable(FakeHttp().api(signedIn: false), store: InMemorySettingsStore());
@@ -94,7 +88,7 @@ void main() {
         ..reply('/rest/v1/evacuation_points', 200,
             jsonEncode([centre('FAR', lat: 3.5, lon: 101.1), centre('NEAR', lat: 3.01, lon: 101.41)]));
       final service = EvacuationService(
-          points: LiveCentreTable(http.api(signedIn: false), store: InMemorySettingsStore(), clock: fixedClock),
+          points: LiveCentreTable(http.api(signedIn: false), store: InMemorySettingsStore()),
           newId: sequentialIds());
       final list = await service.nearest(GeoPoint(3.0, 101.4), limit: 5, includeUnavailable: true);
       expect([for (final n in list) n.point.id], ['NEAR', 'FAR']);

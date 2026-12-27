@@ -119,6 +119,8 @@ class ForecastFile {
     required this.modelName,
     required this.isPracticeData,
     required this.stations,
+    this.covered,
+    this.leftOut = const {},
     this.weatherForecastUsed = false,
     this.chanceCheck,
     this.chanceCheck3h,
@@ -126,6 +128,12 @@ class ForecastFile {
   final DateTime generatedAt;
   final int horizonHours;
   final String modelName;
+
+  /// Every station the AI is asked about, with or without a forecast now
+  final Set<String>? covered;
+
+  /// Reason code per station left out of the AI's list
+  final Map<String, String> leftOut;
 
   /// True while the model is trained on generated practice data, not real readings.
   final bool isPracticeData;

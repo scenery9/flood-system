@@ -138,7 +138,7 @@ class NearbyMap extends StatelessWidget {
                       height: d,
                       decoration: BoxDecoration(
                         color: p.color,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(kCardRadius),
                         border: Border.all(color: p.selected ? const Color(0xFF111418) : Colors.white, width: 3),
                         boxShadow: const [BoxShadow(color: Color(0x40111418), blurRadius: 6, offset: Offset(0, 2))],
                       ),

@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers.dart';
 
 void main() {
+  // The large number on the centre page
+  Finder count(int n) => find.text('$n of 400 places', findRichText: true);
+
   Future<void> toTop(WidgetTester tester) async {
     await tester.drag(find.byType(ListView).last, const Offset(0, 3000));
     await tester.pumpAndSettle();
@@ -33,18 +36,17 @@ void main() {
     await openDashboard(tester);
     expect(find.text('Relief centre admin'), findsOneWidget);
     expect(find.text('3 / 4'), findsOneWidget, reason: 'same 4 centres as the Centres tab, 3 open');
-    expect(find.text('330 / 850'), findsOneWidget);
-    // Needs attention is grouped.
-    expect(find.text('Hall capacity'), findsOneWidget);
+    expect(find.textContaining('of 850 places', findRichText: true), findsOneWidget);
+    expect(find.text('Act now'), findsOneWidget);
     expect(find.text('Dewan Kg. Awat is full'), findsOneWidget);
-    await reveal(tester, find.text('Families with special needs coming'));
-    expect(find.text('Families with special needs coming'), findsOneWidget);
+    await reveal(tester, find.text('Coming up'));
+    expect(find.text('Coming up'), findsOneWidget);
     // Tiles open the details behind them.
     await tapIt(tester, find.byKey(const ValueKey('stat-full')));
     expect(find.text('1 of 4 relief centres'), findsOneWidget);
     await tapIt(tester, find.text('Overview').last);
     await tapIt(tester, find.byKey(const ValueKey('stat-people')));
-    expect(find.text('By centre (open centres, most people first)'), findsOneWidget);
+    expect(find.text('Open centres, most people first'), findsOneWidget);
     await waitForSnackBar(tester);
   });
 
@@ -52,11 +54,12 @@ void main() {
     final app = await openDashboard(tester);
     await tapIt(tester, find.text('Centres').last);
     await tapIt(tester, find.text('SK Buloh Kasap'));
-    // 120 checked in + 3 on the way (a practice family) = 123 places taken.
-    expect(find.text('123 of 400 places taken'), findsOneWidget);
-    expect(find.text('120 checked in · 3 on the way'), findsOneWidget);
+    // 120 checked in, and a practice family of 3 on the way
+    expect(count(120), findsOneWidget);
+    expect(find.text('3 more on the way'), findsOneWidget);
     await tapIt(tester, find.text('Arrived').first);
-    expect(find.text('124 of 400 places taken'), findsOneWidget);
+    expect(count(121), findsOneWidget);
+    await tapIt(tester, find.byKey(const ValueKey('send-family')));
     await tapIt(tester, find.text('Find centres with space'));
     expect(find.text('SMK Seri Segamat'), findsOneWidget);
     expect(find.text('Dewan Kg. Awat'), findsNothing, reason: 'full');
@@ -79,20 +82,20 @@ void main() {
   testWidgets('SD2b families on the way: check in (all or some), not coming, check out', (tester) async {
     final app = await openDashboard(tester);
     // Overview links straight to the centre's arrivals.
-    await reveal(tester, find.text('Families to check in'));
-    expect(find.text('1 on the way · 1 late (places given back)'), findsOneWidget);
-    await tapIt(tester, find.text('1 on the way · 1 late (places given back)'));
+    await reveal(tester, find.text('Families to check in at SK Buloh Kasap'));
+    expect(find.text('1 on the way, 1 late, places given back'), findsOneWidget);
+    await tapIt(tester, find.text('1 on the way, 1 late, places given back'));
     expect(find.text('Families coming and checked in'), findsOneWidget);
-    expect(find.textContaining('On the way: places held'), findsOneWidget);
-    expect(find.text('Late: hold ended, places given back'), findsOneWidget);
+    expect(find.textContaining('3 people, places held'), findsOneWidget);
+    expect(find.text('2 people, late, places given back'), findsOneWidget);
 
     // All 3 arrive: held places become checked-in people, total unchanged.
     await tapIt(tester, find.byKey(const ValueKey('arrival-in-practice-coming')));
     expect(find.text('Practice family (on the way) checked in: 3 people'), findsOneWidget);
     await closeResult(tester);
-    expect(find.text('Checked in: 3 here'), findsOneWidget);
+    expect(find.text('Checked in, 3 here'), findsOneWidget);
     await toTop(tester);
-    expect(find.text('123 of 400 places taken'), findsOneWidget);
+    expect(count(123), findsOneWidget);
     await waitForSnackBar(tester);
 
     // The late family: only 1 of 2 actually came (the small edit button).
@@ -101,7 +104,7 @@ void main() {
     await tapIt(tester, find.text('Save'));
     await closeResult(tester);
     await toTop(tester);
-    expect(find.text('124 of 400 places taken'), findsOneWidget);
+    expect(count(124), findsOneWidget);
     await waitForSnackBar(tester);
 
     // 2 of the 3 leave, then the last one.
@@ -110,9 +113,9 @@ void main() {
     await tapIt(tester, find.text('Save'));
     await closeResult(tester);
     await toTop(tester);
-    expect(find.text('122 of 400 places taken'), findsOneWidget);
+    expect(count(122), findsOneWidget);
     await reveal(tester, find.text('Families coming and checked in'));
-    expect(find.text('Checked in: 1 here'), findsNWidgets(2));
+    expect(find.text('Checked in, 1 here'), findsNWidgets(2));
     await waitForSnackBar(tester);
     // Undo on the pop-up puts the family and the count back
     await tapIt(tester, find.byKey(const ValueKey('arrival-out-practice-coming')));
@@ -120,11 +123,11 @@ void main() {
     expect(find.text('Changed back.'), findsOneWidget);
     await closeResult(tester);
     await toTop(tester);
-    expect(find.text('122 of 400 places taken'), findsOneWidget);
+    expect(count(122), findsOneWidget);
     await tapIt(tester, find.byKey(const ValueKey('arrival-out-practice-coming')));
     await closeResult(tester);
     await toTop(tester);
-    expect(find.text('121 of 400 places taken'), findsOneWidget);
+    expect(count(121), findsOneWidget);
     expect(find.byKey(const ValueKey('arrival-practice-coming')), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -190,6 +193,28 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const ValueKey('supply-have-need'))).data, contains('need 3924 pad (164 × pack of 24)'));
     expect(find.textContaining('per person who needs them'), findsWidgets);
     expect(ReliefSupplies.byId('sanitary_pads')!.packs.single.size, 24);
+    await waitForSnackBar(tester);
+  });
+  testWidgets('SD5 supply page: type an amount in place, save, Undo; no sheet stacked under the pop-up', (tester) async {
+    await openDashboard(tester);
+    await tapIt(tester, find.text('Supplies').last);
+    await tapIt(tester, find.text('Blanket'));
+    final line = find.byWidgetPredicate((w) => w.key is ValueKey<String> && RegExp(r'^stock-stock').hasMatch((w.key! as ValueKey<String>).value));
+    String words() => tester.widgetList<Text>(find.descendant(of: line.first, matching: find.byType(Text))).last.data!;
+    final before = words();
+    await tapIt(tester, line.first);
+    // Nothing to save until an amount is typed
+    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('stock-save'))).onPressed, isNull);
+    await tester.enterText(find.byKey(const ValueKey('qty-field')), '5');
+    await tester.pump();
+    await tapIt(tester, find.byKey(const ValueKey('stock-save')));
+    expect(find.byType(BottomSheet), findsNothing);
+    await tapIt(tester, find.byKey(const ValueKey('result-undo')));
+    await closeResult(tester);
+    expect(words(), before);
+    await tapIt(tester, find.byKey(const ValueKey('stock-save')));
+    await closeResult(tester);
+    expect(words(), isNot(before));
     await waitForSnackBar(tester);
   });
 }

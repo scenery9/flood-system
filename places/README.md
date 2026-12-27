@@ -33,8 +33,8 @@ Check on your laptop before pushing: `cd logger` then `python -m jps_logger.plac
 
 - Occupancy and open/closed are not in the files: staff set those, and the upload never changes them.
 - A centre that still has people recorded is not removed; the run shows a warning instead.
-- Staff cannot change a place from these files in the app (name, position, capacity);
-  change it here instead. Places staff add themselves (no code) are never touched by the upload.
+- Staff can change the capacity of these centres in the app, and the next upload keeps their number.
+  The name and position can only be changed here. Places staff add themselves (no code) are never touched by the upload.
 - Sources:
   - The five `PPS-SGR-…` / `PPS-MLK-…` centres are the ones the FloodWatch app showed in
     November 2026. Their capacities are FloodWatch's estimates, not official figures.

@@ -60,8 +60,8 @@ void main() {
       final app = TestApp(centres: await centresWithUnchecked());
       await app.start(tester);
       await openTab(tester, 'Centres'); // SK Buloh Kasap is chosen first (nearest open)
-      await reveal(tester, find.textContaining('of 400 spaces taken'));
-      expect(find.textContaining('of 400 spaces taken'), findsOneWidget);
+      await reveal(tester, find.textContaining('of 400 places taken'));
+      expect(find.textContaining('of 400 places taken'), findsOneWidget);
       expect(find.textContaining('estimate'), findsNothing);
       expect(find.byKey(const ValueKey('centre-route')), findsOneWidget);
     });
@@ -88,7 +88,7 @@ void main() {
       expect(app.speaker.spoken.last.$1, 'Turn left onto Jalan Buloh Kasap');
       await tapIt(tester, find.byKey(const ValueKey('step-back')));
       expect(highlighted(tester), 'Head north on Jalan Awat');
-      expect(tester.widget<OutlinedButton>(find.byKey(const ValueKey('step-back'))).onPressed, isNull);
+      expect(tester.widget<TextButton>(find.byKey(const ValueKey('step-back'))).onPressed, isNull);
     });
 
     testWidgets('tapping a greyed-out step highlights it; Next stops at the last step', (tester) async {
@@ -151,7 +151,7 @@ void main() {
       expect(app.routes.calls, callsBefore, reason: 'the server refuses it anyway');
     });
 
-    testWidgets('a centre over 150 km is not listed; the list says "route not loaded yet", never "straight line"', (tester) async {
+    testWidgets('a centre over 150 km is not listed; the list shows only the distance, never "straight line"', (tester) async {
       final t = SampleData.centres() as MemoryTable<EvacuationPoint>;
       await t.put('PPS-FAR', EvacuationPoint(id: 'PPS-FAR', name: 'Dewan Jauh', location: GeoPoint(5.414, 100.329), capacity: 100));
       final app = TestApp(centres: t, routesSetUp: false);
@@ -159,7 +159,7 @@ void main() {
       await openTab(tester, 'Centres');
       await tapIt(tester, find.byKey(const ValueKey('centres-see-all')));
       expect(find.text('Dewan Jauh'), findsNothing);
-      expect(find.textContaining('route not loaded yet'), findsWidgets);
+      expect(find.textContaining('km away'), findsWidgets);
       expect(find.textContaining('straight line'), findsNothing);
     });
   });
@@ -185,14 +185,14 @@ void tp98() {
     Finder inTile(String tile, String text) =>
         find.descendant(of: find.byKey(ValueKey('tile-$tile')), matching: find.text(text));
 
-    testWidgets('River level and Rainfall side by side, each with its own pill', (tester) async {
+    testWidgets('river level and rain side by side; only heavy rain gets a pill', (tester) async {
       await TestApp(followed: const ['JHR-AWAT']).start(tester); // 19.97 m, 12.0 mm/h
       expect(inTile('river', 'River level'), findsOneWidget);
       expect(inTile('river', '19.97 m'), findsOneWidget);
-      expect(inTile('rain', 'Rainfall'), findsOneWidget);
+      expect(inTile('rain', 'Rain now'), findsOneWidget);
       expect(inTile('rain', '12.0 mm/h'), findsOneWidget);
-      expect(inTile('rain', 'Moderate'), findsOneWidget);
-      expect(inTile('rain', 'At this station'), findsOneWidget);
+      expect(inTile('rain', 'Moderate'), findsNothing);
+      expect(inTile('rain', 'At this station'), findsNothing, reason: 'only a gauge elsewhere is named');
       // same row, equal width
       final river = tester.getRect(find.byKey(const ValueKey('tile-river')));
       final rain = tester.getRect(find.byKey(const ValueKey('tile-rain')));
@@ -205,10 +205,10 @@ void tp98() {
       expect(find.descendant(of: find.byType(AreaCard), matching: find.byIcon(Icons.chevron_right)), findsNothing);
     });
 
-    testWidgets('0 mm is "No rain"', (tester) async {
+    testWidgets('0 mm needs no "No rain" pill', (tester) async {
       await TestApp(followed: const ['SGR-KAJANG']).start(tester);
       expect(inTile('rain', '0.0 mm/h'), findsOneWidget);
-      expect(inTile('rain', 'No rain'), findsOneWidget);
+      expect(inTile('rain', 'No rain'), findsNothing);
     });
 
     testWidgets('arrows sit under the card and still change area', (tester) async {

@@ -142,8 +142,8 @@ class HowAiWorksScreen extends StatelessWidget {
             ]),
           ),
         ),
-        NoteText(context.tr('A forecast older than 2 hours, or with values that do not make sense, is not shown.',
-            'Ramalan yang lebih lama daripada 2 jam, atau dengan nilai yang tidak munasabah, tidak dipaparkan.')),
+        NoteText(context.tr('A forecast older than 3 hours, or with values that do not make sense, is not shown.',
+            'Ramalan yang lebih lama daripada 3 jam, atau dengan nilai yang tidak munasabah, tidak dipaparkan.')),
         NoteText(context.tr('This is a computer prediction, not an official warning.', 'Ini ramalan komputer, bukan amaran rasmi.',
             '这是电脑预测，不是官方警报。')),
       ],
@@ -166,33 +166,39 @@ class DataSourcesScreen extends StatelessWidget {
             Text(body, style: context.text.bodyLarge),
           ]),
         );
+    final live = AppScope.of(context).deps.liveData;
     return SubPage(
       title: context.tr('Where the data comes from', 'Sumber data'),
       children: [
+        if (!live)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(kMargin, 8, kMargin, 8),
+            child: AmberBanner(context.tr('This version uses sample data for testing. Do not use it for real decisions.',
+                'Versi ini menggunakan data contoh untuk ujian. Jangan gunakan untuk keputusan sebenar.', '此版本使用示例数据进行测试。请勿用于实际决定。')),
+          ),
         const SizedBox(height: 8),
         GroupCard(children: [
-          row(context.tr('River levels and rainfall', 'Paras sungai dan hujan'),
-              context.tr('JPS (Department of Irrigation and Drainage) station readings.', 'Bacaan stesen JPS (Jabatan Pengairan dan Saliran).')),
-          row(context.tr('Area options', 'Pilihan kawasan', '地区选项'),
-              context.tr('The areas you can pick are the ones with a JPS river level gauge or rain gauge, since the app only has readings there.',
-                  'Kawasan yang boleh dipilih ialah kawasan yang mempunyai tolok paras sungai atau tolok hujan JPS, kerana aplikasi hanya ada bacaan di sana.',
-                  '可选择的地区是设有 JPS 河流水位站或雨量站的地区，因为应用只有这些地点的读数。')),
+          row(
+              context.tr('River levels and rain', 'Paras sungai dan hujan', '河流水位和降雨'),
+              live
+                  ? context.tr('Live readings from JPS stations.', 'Bacaan langsung daripada stesen JPS.', 'JPS测站的实时读数。')
+                  : context.tr('Sample readings in the same form as JPS stations.', 'Bacaan contoh dalam bentuk yang sama seperti stesen JPS.', '与JPS测站格式相同的示例读数。')),
           row(context.tr('AI forecast', 'Ramalan AI'),
-              context.tr('This project\'s model, trained on logged JPS readings.', 'Model projek ini, dilatih dengan bacaan JPS yang direkod.')),
+              context.tr("This project's model, trained on JPS readings.", 'Model projek ini, dilatih dengan bacaan JPS.', '本项目的模型，以JPS读数训练。')),
           row(context.tr('Rain forecast', 'Ramalan hujan', '降雨预报'),
-              context.tr(
-                  'MET Malaysia (the official forecaster) and Open-Meteo, which combines 8 global weather models. '
-                      'Daily rain bands are the WMO/ETCCDI climate indices (1, 10 and 20 mm a day).',
-                  'MET Malaysia (peramal rasmi) dan Open-Meteo, yang menggabungkan 8 model cuaca global. '
-                      'Jalur hujan harian ialah indeks iklim WMO/ETCCDI (1, 10 dan 20 mm sehari).',
-                  '马来西亚气象局（官方预报机构）和 Open-Meteo（综合 8 个全球天气模型）。每日降雨等级采用 WMO/ETCCDI 气候指数（每天 1、10 和 20 毫米）。')),
-          row(context.tr('Relief centres', 'Pusat pemindahan'),
-              context.tr('To be linked to official NADMA and JKM lists.', 'Akan dipautkan kepada senarai rasmi NADMA dan JKM.')),
-          row(context.tr('Directions', 'Arah'),
-              context.tr('Google Maps, opened from the app.', 'Google Maps, dibuka dari aplikasi.'), last: true),
+              context.tr('MET Malaysia and Open-Meteo.', 'MET Malaysia dan Open-Meteo.', '马来西亚气象局和Open-Meteo。')),
+          row(
+              context.tr('Relief centres', 'Pusat pemindahan'),
+              live
+                  ? context.tr('The FloodReady list. A centre opens only when the district calls for it.',
+                      'Senarai FloodReady. Pusat dibuka hanya apabila diarahkan oleh daerah.', 'FloodReady名单。中心只在县府宣布时开放。')
+                  : context.tr('Sample centres.', 'Pusat contoh.', '示例中心。')),
+          row(context.tr('Routes', 'Laluan', '路线'),
+              context.tr('Road routes from openrouteservice, shown in the app. Google Maps is the backup.',
+                  'Laluan jalan daripada openrouteservice, dipaparkan dalam aplikasi. Google Maps ialah sandaran.', '应用内的道路路线来自openrouteservice。Google地图为备用。'),
+              last: true),
         ]),
-        NoteText(context.tr('This version uses SAMPLE data for testing. Do not use it for real decisions. Official river levels: publicinfobanjir.water.gov.my',
-            'Versi ini menggunakan data CONTOH untuk ujian. Jangan gunakan untuk keputusan sebenar. Paras sungai rasmi: publicinfobanjir.water.gov.my')),
+        NoteText(context.tr('Official river levels: publicinfobanjir.water.gov.my', 'Paras sungai rasmi: publicinfobanjir.water.gov.my', '官方河流水位：publicinfobanjir.water.gov.my')),
       ],
     );
   }
@@ -243,33 +249,59 @@ class _EmergencyNumbersScreenState extends State<EmergencyNumbersScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final numbers = [
-      ('999', context.tr('Any emergency: police, ambulance, fire, rescue', 'Semua kecemasan: polis, ambulans, bomba, penyelamat')),
       ('994', context.tr('Bomba (Fire and Rescue)', 'Bomba dan Penyelamat')),
       ('991', context.tr('Civil Defence (APM)', 'Angkatan Pertahanan Awam (APM)')),
-      ('112', context.tr('From a mobile phone, also works without credit', 'Dari telefon bimbit, berfungsi tanpa kredit')),
+      ('112', context.tr('From a mobile phone, works without credit', 'Dari telefon bimbit, berfungsi tanpa kredit', '手机拨打，无需话费')),
     ];
+    void call(String n) => app.deps.opener.open(phoneUri(n));
+    final forAll = context.tr('Police, ambulance, fire, rescue', 'Polis, ambulans, bomba, penyelamat', '警察、救护车、消防、救援');
     return SubPage(
       title: context.tr('Emergency numbers', 'Nombor kecemasan'),
       children: [
-        const SizedBox(height: 8),
-        GroupCard(children: [
-          for (var i = 0; i < numbers.length; i++)
-            Container(
-              constraints: const BoxConstraints(minHeight: 64),
-              decoration: BoxDecoration(
-                  border: i == numbers.length - 1 ? null : Border(bottom: BorderSide(color: context.colors.divider))),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(kMargin, 8, kMargin, kGap),
+          child: Semantics(
+            label: context.tr('Call 999', 'Hubungi 999', '拨打 999'),
+            child: FilledButton(
+              key: const ValueKey('call-999'),
+              style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.sos, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(96), padding: const EdgeInsets.all(16)),
+              onPressed: () => call('999'),
               child: Row(children: [
-                Text(numbers[i].$1, style: context.text.headlineSmall!.copyWith(fontFeatures: AppText.tabular)),
+                const Icon(Icons.call, size: 32),
                 const SizedBox(width: 16),
-                Expanded(child: Text(numbers[i].$2, style: context.text.bodyLarge)),
-                IconButton.filledTonal(
-                  key: ValueKey('call-${numbers[i].$1}'),
-                  tooltip: context.tr('Call ${numbers[i].$1}', 'Hubungi ${numbers[i].$1}', '拨打 ${numbers[i].$1}'),
-                  onPressed: () => app.deps.opener.open(phoneUri(numbers[i].$1)),
-                  icon: const Icon(Icons.call),
-                  style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('999', style: context.text.headlineLarge!.copyWith(color: Colors.white, fontFeatures: AppText.tabular)),
+                    Text(forAll, style: context.text.bodyLarge!.copyWith(color: Colors.white)),
+                  ]),
                 ),
               ]),
+            ),
+          ),
+        ),
+        GroupCard(children: [
+          for (final (i, (n, who)) in numbers.indexed)
+            Semantics(
+              button: true,
+              label: context.tr('Call $n, $who', 'Hubungi $n, $who', '拨打 $n，$who'),
+              excludeSemantics: true,
+              child: InkWell(
+                key: ValueKey('call-$n'),
+                onTap: () => call(n),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 64),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(border: i == numbers.length - 1 ? null : Border(bottom: BorderSide(color: context.colors.divider))),
+                  child: Row(children: [
+                    Text(n, style: context.text.headlineSmall!.copyWith(fontSize: 24, fontFeatures: AppText.tabular)),
+                    const SizedBox(width: 16),
+                    Expanded(child: Text(who, style: context.text.bodyLarge)),
+                    const SizedBox(width: 8),
+                    Icon(Icons.call, color: context.colors.primary),
+                  ]),
+                ),
+              ),
             ),
         ]),
         SectionHeader(context.tr('My emergency contact', 'Kenalan kecemasan saya')),
@@ -277,9 +309,9 @@ class _EmergencyNumbersScreenState extends State<EmergencyNumbersScreen> {
           padding: const EdgeInsets.symmetric(horizontal: kMargin),
           child: AppCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(context.tr('After an SOS call, the app can text your location to this number.',
-                  'Selepas panggilan SOS, aplikasi boleh menghantar lokasi anda ke nombor ini.'), style: context.text.bodyLarge),
-              const SizedBox(height: 12),
+              Text(context.tr('After an SOS call, you can text them your location.', 'Selepas panggilan SOS, anda boleh menghantar lokasi anda kepada mereka.',
+                  'SOS通话后，您可以把位置发短信给对方。'), style: context.text.bodyLarge),
+              const SizedBox(height: 16),
               TextField(
                 key: const ValueKey('contact-field'),
                 controller: _contact,
@@ -289,27 +321,28 @@ class _EmergencyNumbersScreenState extends State<EmergencyNumbersScreen> {
                 decoration: InputDecoration(
                   labelText: context.tr('Phone number', 'Nombor telefon'),
                   hintText: '012-345 6789',
+                  helperText: context.tr('The number stays on this phone.', 'Nombor ini disimpan dalam telefon ini sahaja.'),
                   errorText: _contactError,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(kCardRadius)),
+                  suffixIcon: app.deps.contacts == null
+                      ? null
+                      : IconButton(
+                          key: const ValueKey('contact-pick'),
+                          tooltip: context.tr('Choose from contacts', 'Pilih daripada kenalan', '从通讯录选择'),
+                          color: context.colors.primary,
+                          icon: const Icon(Icons.contacts_outlined),
+                          onPressed: () async {
+                            final n = await app.deps.contacts!.pickPhone();
+                            if (n == null || !mounted) return;
+                            _contact.text = n;
+                            setState(() => _contactError = null);
+                            await _saveContact(n);
+                          },
+                        ),
                 ),
               ),
-              if (app.deps.contacts != null) ...[
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  key: const ValueKey('contact-pick'),
-                  onPressed: () async {
-                    final n = await app.deps.contacts!.pickPhone();
-                    if (n == null || !mounted) return;
-                    _contact.text = n;
-                    setState(() => _contactError = null);
-                    await _saveContact(n);
-                  },
-                  icon: const Icon(Icons.contacts_outlined),
-                  label: Text(context.tr('Choose from contacts', 'Pilih daripada kenalan', '从通讯录选择')),
-                ),
-              ],
               const SizedBox(height: 12),
-              FilledButton(
+              OutlinedButton(
                 key: const ValueKey('contact-save'),
                 onPressed: () async {
                   final v = _contact.text.trim();
@@ -323,7 +356,6 @@ class _EmergencyNumbersScreenState extends State<EmergencyNumbersScreen> {
             ]),
           ),
         ),
-        NoteText(context.tr('The number stays on this phone.', 'Nombor ini disimpan dalam telefon ini sahaja.')),
       ],
     );
   }

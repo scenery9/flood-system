@@ -10,33 +10,44 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/pill_nav.dart';
 import '../../widgets/result_dialog.dart';
+import '../../widgets/skeleton.dart';
+import 'centre_pin_screen.dart';
+import 'staff_sign_in.dart';
 
-/// Practice workspace until staff sign-in is built. Live centres are read-only, so live mode works on a copy.
+/// What the staff pages work on: the real tables after sign-in, or practice data in sample mode.
 class StaffWorkspace {
-  StaffWorkspace._(this.centres, {required this.shared}) {
+  /// Practice data, where [centres] is the public list itself
+  StaffWorkspace._(this.centres)
+      : live = null,
+        session = StaffSession(StaffAccount(id: 'practice', fullName: 'Practice admin', username: 'admin1', role: StaffRole.superAdmin)) {
     evacuation = EvacuationService(points: centres, newId: sequentialIds('pps-new'));
     resources = ResourceService(
         points: _points, items: MemoryTable<InventoryItem>(), catalogue: MemoryTable<CatalogueUnit>(),
         evacuationPoints: centres, newId: sequentialIds('stock'));
     headcount = HeadcountService(entries: _families, evacuationPoints: centres, newId: sequentialIds('hc'));
   }
+
+  StaffWorkspace.live(LiveStaff staff, this.session)
+      : live = staff,
+        centres = staff.centres,
+        evacuation = staff.evacuation,
+        resources = staff.resources,
+        headcount = staff.headcount;
+
   final Table<EvacuationPoint> centres;
 
-  /// True in sample mode, where [centres] is the public list itself
-  final bool shared;
+  /// Null in sample mode
+  final LiveStaff? live;
+  final StaffSession session;
   final _points = MemoryTable<ResourcePoint>();
   final _families = MemoryTable<HeadcountEntry>();
   late final EvacuationService evacuation;
   late final ResourceService resources;
   late final HeadcountService headcount;
 
-  // shortcut: pretend Super Admin; replace with StaffLoginService.login once the sign-in screen exists.
-  final session = StaffSession(StaffAccount(id: 'practice', fullName: 'Practice admin', username: 'admin1', role: StaffRole.superAdmin));
-
   static Future<StaffWorkspace> forApp(AppController app) async {
     final source = app.deps.centres;
-    final shared = source is MemoryTable<EvacuationPoint>;
-    final w = StaffWorkspace._(shared ? source : MemoryTable<EvacuationPoint>(), shared: shared);
+    final w = StaffWorkspace._(source);
     final list = await source.all();
 
     // One practice store per district
@@ -132,28 +143,81 @@ class _StaffDashboardState extends State<StaffDashboard> {
   Map<String, List<SupplyLine>> _linesByPoint = {};
   List<InventoryItem> _items = [];
 
+  /// Goes up after each reload, so pages opened from here redraw too
+  final _reloads = ValueNotifier<int>(0);
+  StreamSubscription<void>? _live;
+  Timer? _liveWait;
+  bool _loaded = false;
+
+  /// The last load failed, so the numbers may be old
+  bool _loadFailed = false;
+
   List<SupplyLine> get _lines => _linesByPoint[_pointId] ?? const [];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_w != null) return;
+    if (_started) return;
+    _started = true;
     _app = AppScope.read(context);
-    () async {
-      _w = await StaffWorkspace.forApp(_app);
-      await _reload();
-    }();
+    final staff = _app.deps.staff;
+    if (staff == null) {
+      () async {
+        _w = await StaffWorkspace.forApp(_app);
+        await _reload();
+      }();
+      return;
+    }
+    // Changes by other staff and by families on the way
+    _live = _app.deps.centreChanges?.listen((_) {
+      if (_w == null || (_liveWait?.isActive ?? false)) return;
+      _liveWait = Timer(const Duration(milliseconds: 500), _refresh);
+    });
+    if (staff.session != null) _signedIn();
+  }
+
+  bool _started = false;
+
+  void _signedIn() {
+    final staff = _app.deps.staff!;
+    setState(() {
+      _w = StaffWorkspace.live(staff, staff.session!);
+      _loaded = false;
+      _pointId = null;
+      _tab = 0;
+    });
+    _refresh();
+  }
+
+  Future<void> _signOut() async {
+    await _app.deps.staff!.signOut();
+    if (mounted) setState(() => _w = null);
   }
 
   @override
   void dispose() {
-    // Sample mode shows changes on the public Centres tab
-    if (_w?.shared ?? false) _app.refresh();
+    _live?.cancel();
+    _liveWait?.cancel();
+    _reloads.dispose();
     super.dispose();
   }
 
+  /// Asks the server again. Without internet the last numbers stay, with a warning.
+  Future<void> _refresh() async {
+    _w?.live?.refresh();
+    try {
+      await _reload();
+    } catch (e) {
+      if (!mounted) return;
+      if (_w?.live != null && e is SupabaseException && e.status == 401) return _signOut();
+      setState(() => _loadFailed = true);
+    }
+  }
+
   Future<void> _reload() async {
-    final w = _w!, s = w.session;
+    final w = _w;
+    if (w == null) return;
+    final s = w.session;
     final held = await w.headcount.expectedByCentre();
     final centres = [
       for (final c in await w.evacuation.listForStaff(s)) c.copyWith(expected: held[c.id] ?? 0),
@@ -174,8 +238,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
           reducedMobility: sum((r) => r.reducedMobility), padUsers: sum((r) => r.padUsers), registered: sum((r) => r.total), notYetIn: notYetIn[p.id]!, paracetamolFamilies: sum((r) => r.paracetamol));
     }
     final items = await w.resources.listItems(s);
-    if (!mounted) return;
+    if (!mounted || !identical(w, _w)) return;
     setState(() {
+      _loaded = true;
+      _loadFailed = false;
       _centres = centres;
       _points = points;
       _pointId = _pointId ?? (points.isEmpty ? null : points.first.id);
@@ -185,22 +251,41 @@ class _StaffDashboardState extends State<StaffDashboard> {
       _items = items;
       _arrivals = arrivals;
     });
+    _reloads.value++;
   }
+
+  /// One save at a time, so quick taps are all counted
+  Future<void> _line = Future.value();
+  Future<void> _save(Future<void> Function() change) {
+    final turn = _line.then((_) async {
+      try {
+        await change();
+      } catch (_) {
+        await _refresh(); // shows what is really saved now
+        rethrow;
+      }
+      // Saved already, so a failed reload is not a failed save
+      try {
+        await _reload();
+      } catch (_) {
+        if (mounted) setState(() => _loadFailed = true);
+      }
+      unawaited(_app.reloadCentres());
+    });
+    _line = turn.catchError((Object _) {});
+    return turn;
+  }
+
+  /// Opens a page that redraws after each reload
+  Future<void> _open(Widget Function() page) => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => ListenableBuilder(listenable: _reloads, builder: (_, _) => page())));
 
   /// Saves, reloads and shows the centre pop-up (with Undo when given). No [done] text: the screen itself shows the change.
   Future<bool> _run(Future<void> Function() change, {String? done, String? detail, Future<void> Function()? undo}) => saveAndShow(context,
-      action: () async {
-        await change();
-        await _reload();
-      },
+      action: () => _save(change),
       done: done,
       detail: detail,
-      undo: undo == null
-          ? null
-          : () async {
-              await undo();
-              await _reload();
-            });
+      undo: undo == null ? null : () => _save(undo));
 
   void _go(int tab, {_CentreFilter? filter, bool shortOnly = false}) => setState(() {
         _tab = tab;
@@ -210,36 +295,53 @@ class _StaffDashboardState extends State<StaffDashboard> {
 
   @override
   Widget build(BuildContext context) {
+    final staff = _app.deps.staff;
+    if (staff != null && _w == null) return StaffSignInScreen(staff: staff, onDone: _signedIn);
     return Scaffold(
       // Content scrolls behind the glass nav bar
       extendBody: true,
-      appBar: AppBar(title: Text(context.tr('Relief centre admin', 'Admin pusat pemindahan'))),
+      appBar: AppBar(title: Text(context.tr('Relief centre admin', 'Admin pusat pemindahan')), actions: [
+        if (staff != null)
+          IconButton(
+            key: const ValueKey('staff-sign-out'),
+            tooltip: context.tr('Sign out', 'Log keluar'),
+            icon: const Icon(Icons.logout),
+            onPressed: _signOut,
+          ),
+        const SizedBox(width: 4),
+      ]),
       body: SafeArea(
         top: false,
         bottom: false,
-        child: _w == null
-            ? const Center(child: CircularProgressIndicator())
-            : RefreshIndicator(
-                onRefresh: _reload,
-                // Extra room so the last card clears the add button
-                child: ListView(padding: EdgeInsets.only(bottom: 88 + MediaQuery.paddingOf(context).bottom), children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(kMargin, 4, kMargin, 0),
-                    child: AmberBanner(_w!.shared
-                        ? context.tr('Practice mode: same relief centres as the public Centres tab; changes to centres show there. Stores and stock are sample data. Staff sign-in comes later.',
-                            'Mod latihan: pusat pemindahan sama seperti tab Pusat awam; perubahan pusat dipaparkan di sana. Stor dan stok ialah data contoh. Log masuk staf akan datang.')
-                        : context.tr('Practice mode: a copy of the live relief centres the public sees; changes are not saved. Stores and stock are sample data. Staff sign-in comes later.',
-                            'Mod latihan: salinan pusat pemindahan sebenar yang dilihat orang awam; perubahan tidak disimpan. Stor dan stok ialah data contoh. Log masuk staf akan datang.')),
-                  ),
-                  ...switch (_tab) {
-                    0 => _overview(context),
-                    1 => _centreList(context),
-                    _ => _supplies(context),
-                  },
-                ]),
-              ),
-      ),
-      floatingActionButton: _w == null || _tab == 0
+        child: LoadingFade(
+          loading: !_loaded,
+          child: !_loaded && _loadFailed
+              ? _couldNotLoad(context)
+              : !_loaded
+              ? const Padding(padding: EdgeInsets.only(top: 16), child: SkeletonList(rows: 6))
+              : RefreshIndicator(
+                  onRefresh: _refresh,
+                  // Extra room so the last card clears the add button
+                  child: ListView(padding: EdgeInsets.only(bottom: 88 + MediaQuery.paddingOf(context).bottom), children: [
+                    if (staff == null || _loadFailed)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(kMargin, 4, kMargin, 0),
+                        child: AmberBanner(staff == null
+                            ? context.tr('Practice mode. Centre changes show in the public Centres tab. Stores and stock are sample data.',
+                                'Mod latihan. Perubahan pusat dipaparkan di tab Pusat awam. Stor dan stok ialah data contoh.')
+                            : context.tr('Could not refresh. These numbers may be old. Pull down to try again.',
+                                'Tidak dapat dikemas kini. Angka ini mungkin lama. Tarik ke bawah untuk cuba lagi.')),
+                      ),
+                    ...switch (_tab) {
+                      0 => _overview(context),
+                      1 => _centreList(context),
+                      _ => _supplies(context),
+                    },
+                  ]),
+                ),
+          ),
+        ),
+        floatingActionButton: !_loaded || _tab == 0 || (_tab == 1 && !_canManage) || (_tab == 2 && _points.isEmpty)
           ? null
           : FloatingActionButton.extended(
               onPressed: _tab == 1 ? _addCentre : () => _addStock(null),
@@ -264,6 +366,26 @@ class _StaffDashboardState extends State<StaffDashboard> {
       ),
     );
   }
+
+  Widget _couldNotLoad(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(kMargin, 48, kMargin, 0),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(context.tr('Could not load. Check your internet.', 'Tidak dapat dimuatkan. Semak internet anda.'),
+              textAlign: TextAlign.center, style: context.text.bodyLarge),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+              key: const ValueKey('staff-retry'),
+              onPressed: () {
+                setState(() => _loadFailed = false);
+                _refresh();
+              },
+              icon: const Icon(Icons.refresh),
+              label: Text(context.tr('Try again', 'Cuba lagi'))),
+        ]),
+      );
+
+  /// Adding, deleting and capacity are for admins and coordinators
+  bool get _canManage => AccessControl.can(_w!.session.account.role, Permission.managePoints);
 
   List<Widget> _overview(BuildContext context) {
     final open = _centres.where((c) => c.isOpen).toList();
@@ -290,120 +412,122 @@ class _StaffDashboardState extends State<StaffDashboard> {
         if (_families[c.id] case final f? when f.reducedMobility > 0 || f.babies > 0 || f.elderly > 0) (c, f),
     ];
 
-    Widget group(String title, List<LinkRow> rows) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SectionHeader(title),
-          GroupCard(children: [
-            if (rows.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(context.tr('Nothing to act on.', 'Tiada tindakan diperlukan.'), style: context.text.bodyLarge),
-              ),
-            for (final (i, r) in rows.indexed)
-              LinkRow(label: r.label, subtitle: r.subtitle, icon: r.icon, onTap: r.onTap, last: i == rows.length - 1),
-          ]),
-        ]);
+    List<Widget> rows(List<LinkRow> list) => [
+          for (final (i, r) in list.indexed)
+            LinkRow(label: r.label, subtitle: r.subtitle, icon: r.icon, onTap: r.onTap, last: i == list.length - 1),
+        ];
+    // The rest of the short supplies are one tap away, so the list stays short
+    const shown = 3;
+    final act = [
+      for (final c in full)
+        LinkRow(icon: Icons.block, label: context.tr('${c.name} is full', '${c.name} penuh'),
+            subtitle: context.tr('Send new families to another centre', 'Hantar keluarga baharu ke pusat lain'), onTap: () => _openCentre(c)),
+      for (final c in nearlyFull)
+        LinkRow(icon: Icons.warning_amber, label: context.tr('${c.name} is nearly full', '${c.name} hampir penuh'),
+            subtitle: context.tr('${c.spacesLeft} places left', '${c.spacesLeft} tempat lagi'), onTap: () => _openCentre(c)),
+      for (final (c, coming, late) in waiting)
+        LinkRow(
+            icon: Icons.how_to_reg_outlined,
+            label: context.tr('Families to check in at ${c.name}', 'Keluarga untuk didaftar masuk di ${c.name}'),
+            subtitle: [
+              if (coming > 0) context.tr('$coming on the way', '$coming dalam perjalanan'),
+              if (late > 0) context.tr('$late late, places given back', '$late lewat, tempat dilepaskan'),
+            ].join(', '),
+            onTap: () => _openCentre(c, arrivals: true)),
+      for (final (p, l) in short.take(shown))
+        LinkRow(
+            icon: Icons.inventory_2_outlined,
+            label: context.tr('${_supplyName(l.supply)} is short by ${_qty(l.short)} ${l.supply.unit}',
+                '${_supplyName(l.supply)} kurang ${_qty(l.short)} ${l.supply.unit}'),
+            subtitle: p.name,
+            onTap: () {
+              _pointId = p.id;
+              _openSupply(l.supply);
+            }),
+      if (short.length > shown)
+        LinkRow(
+            label: context.tr('See all ${short.length} short supplies', 'Lihat semua ${short.length} bekalan yang kurang'),
+            onTap: () => _go(2, shortOnly: true)),
+      for (final c in noPin)
+        LinkRow(icon: Icons.wrong_location_outlined, label: context.tr('Check the map pin of ${c.name}', 'Semak pin peta ${c.name}'),
+            subtitle: context.tr('The public gets no route until it is checked', 'Orang awam tiada laluan sehingga disemak'), onTap: () => _openCentre(c)),
+    ];
+    final next = [
+      for (final i in expiring)
+        LinkRow(
+            icon: Icons.event_busy,
+            label: context.tr('${i.name} expires ${_date(i.expiryDate!)}', '${i.name} luput ${_date(i.expiryDate!)}'),
+            subtitle: '${_qty(i.quantity)}, ${_pointName(i.resourcePointId)}',
+            onTap: () {
+              _pointId = i.resourcePointId;
+              _go(2);
+            }),
+      for (final (c, f) in needs)
+        LinkRow(
+            icon: Icons.accessible,
+            label: context.tr('Special needs at ${c.name}', 'Keperluan khas di ${c.name}'),
+            subtitle: [
+              if (f.reducedMobility > 0) context.tr('${f.reducedMobility} wheelchair', '${f.reducedMobility} kerusi roda'),
+              if (f.babies > 0) context.tr('${f.babies} ${f.babies == 1 ? 'baby' : 'babies'}', '${f.babies} bayi'),
+              if (f.elderly > 0) context.tr('${f.elderly} elderly', '${f.elderly} warga emas'),
+            ].join(', '),
+            onTap: () => _openCentre(c)),
+    ];
 
+    final stats = [
+      _Stat(context.tr('Centres open', 'Pusat dibuka'), '${open.length} / ${_centres.length}',
+          key: const ValueKey('stat-open'), onTap: () => _go(1, filter: _CentreFilter.open)),
+      _Stat(context.tr('Centres full', 'Pusat penuh'), '${full.length}',
+          key: const ValueKey('stat-full'), alert: full.isNotEmpty, onTap: () => _go(1, filter: _CentreFilter.full)),
+      _Stat(context.tr('Supplies short', 'Bekalan kurang'), '${short.length}',
+          key: const ValueKey('stat-short'), alert: short.isNotEmpty, onTap: () => _go(2, shortOnly: true)),
+    ];
     return [
-      SectionHeader(context.tr('Today', 'Hari ini')),
-      _tiles(context, [
-        _Stat(context.tr('Centres open', 'Pusat dibuka'), '${open.length} / ${_centres.length}', Icons.night_shelter,
-            key: const ValueKey('stat-open'), onTap: () => _go(1, filter: _CentreFilter.open)),
-        _Stat(context.tr('People sheltered', 'Mangsa ditempatkan'), '$people / $places', Icons.groups,
-            key: const ValueKey('stat-people'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _PeopleScreen(dashboard: this)))),
-        _Stat(context.tr('Centres full', 'Pusat penuh'), '${full.length}', Icons.block,
-            key: const ValueKey('stat-full'), alert: full.isNotEmpty, onTap: () => _go(1, filter: _CentreFilter.full)),
-        _Stat(context.tr('Supplies short', 'Bekalan tidak cukup'), '${short.length}', Icons.inventory_2,
-            key: const ValueKey('stat-short'), alert: short.isNotEmpty, onTap: () => _go(2, shortOnly: true)),
-      ]),
-      group(context.tr('Hall capacity', 'Kapasiti dewan'), [
-        for (final c in full)
-          LinkRow(icon: Icons.block, label: context.tr('${c.name} is full', '${c.name} penuh'),
-              subtitle: context.tr('Send new families to another centre', 'Hantar keluarga baharu ke pusat lain'), onTap: () => _openCentre(c)),
-        for (final c in nearlyFull)
-          LinkRow(icon: Icons.warning_amber, label: context.tr('${c.name} is nearly full', '${c.name} hampir penuh'),
-              subtitle: context.tr('${c.spacesLeft} places left', '${c.spacesLeft} tempat lagi'), onTap: () => _openCentre(c)),
-        for (final c in noPin)
-          LinkRow(icon: Icons.wrong_location_outlined, label: context.tr('${c.name}: map pin not checked', '${c.name}: pin peta belum disemak'),
-              subtitle: context.tr('The public sees it but gets no route', 'Orang awam melihatnya tetapi tiada laluan'), onTap: () => _openCentre(c)),
-      ]),
-      group(context.tr('Families to check in', 'Keluarga untuk didaftar masuk'), [
-        for (final (c, coming, late) in waiting)
-          LinkRow(
-              icon: Icons.how_to_reg_outlined,
-              label: c.name,
-              subtitle: [
-                if (coming > 0) context.tr('$coming on the way', '$coming dalam perjalanan'),
-                if (late > 0) context.tr('$late late (places given back)', '$late lewat (tempat dilepaskan)'),
-              ].join(' · '),
-              onTap: () => _openCentre(c, arrivals: true)),
-      ]),
-      group(context.tr('Supplies short (next $_days days)', 'Bekalan tidak cukup ($_days hari)'), [
-        for (final (p, l) in short)
-          LinkRow(
-              icon: Icons.inventory_2_outlined,
-              label: context.tr('${_supplyName(l.supply)}: short ${_amount(context, l.supply, l.short)}',
-                  '${_supplyName(l.supply)}: kurang ${_amount(context, l.supply, l.short)}'),
-              subtitle: p.name,
-              onTap: () {
-                _pointId = p.id;
-                _go(2, shortOnly: true);
-              }),
-      ]),
-      group(context.tr('Stock expiring within 30 days', 'Stok luput dalam 30 hari'), [
-        for (final i in expiring)
-          LinkRow(
-              icon: Icons.event_busy,
-              label: context.tr('${i.name} expires ${_date(i.expiryDate!)}', '${i.name} luput ${_date(i.expiryDate!)}'),
-              subtitle: '${_qty(i.quantity)} · ${_pointName(i.resourcePointId)}',
-              onTap: () {
-                _pointId = i.resourcePointId;
-                _go(2);
-              }),
-      ]),
-      group(context.tr('Families with special needs coming', 'Keluarga berkeperluan khas yang datang'), [
-        for (final (c, f) in needs)
-          LinkRow(
-              icon: Icons.accessible,
-              label: c.name,
-              subtitle: [
-                if (f.reducedMobility > 0) context.tr('${f.reducedMobility} wheelchair', '${f.reducedMobility} kerusi roda'),
-                if (f.babies > 0) context.tr('${f.babies} babies', '${f.babies} bayi'),
-                if (f.elderly > 0) context.tr('${f.elderly} elderly', '${f.elderly} warga emas'),
-              ].join(' · '),
-              onTap: () => _openCentre(c)),
-      ]),
-      SectionHeader(context.tr('About the supply list', 'Tentang senarai bekalan')),
+      const SizedBox(height: 16),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: kMargin),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Semantics(
+            button: true,
+            child: AppCard(
+              key: const ValueKey('stat-people'),
+              onTap: () => _open(() => _PeopleScreen(dashboard: this)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(child: Text(context.tr('People sheltered', 'Mangsa ditempatkan'), style: context.text.bodyLarge)),
+                  const Chevron(),
+                ]),
+                _BigCount(count: people, rest: context.tr('of $places places', 'daripada $places tempat')),
+                const SizedBox(height: 12),
+                _Bar(value: places == 0 ? 0 : people / places, color: context.colors.primary),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 8),
+          // Large text gets one tile per line
+          if (largeText(context))
+            for (final s in stats) Padding(padding: const EdgeInsets.only(bottom: 8), child: s)
+          else
+            IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (final (i, s) in stats.indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: s)],
+              ]),
+            ),
+        ]),
+      ),
+      SectionHeader(context.tr('Act now', 'Bertindak sekarang')),
+      if (act.isEmpty) NoteText(context.tr('Nothing to act on.', 'Tiada tindakan diperlukan.')) else GroupCard(children: rows(act)),
+      if (next.isNotEmpty) ...[SectionHeader(context.tr('Coming up', 'Akan datang')), GroupCard(children: rows(next))],
+      const SizedBox(height: kGroupGap),
       GroupCard(children: [
         LinkRow(
           label: context.tr('Studies behind the supply list', 'Kajian di sebalik senarai bekalan'),
-          value: '${ReliefSupplies.evidence.length}',
           last: true,
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SupplySourcesScreen())),
         ),
       ]),
     ];
   }
-
-  Widget _tiles(BuildContext context, List<Widget> t) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: kMargin),
-        child: Column(children: [
-          for (var i = 0; i < t.length; i += 2)
-            Padding(
-              padding: const EdgeInsets.only(bottom: kGap),
-              // Large text gets one tile per line
-              child: largeText(context)
-                  ? Column(children: [t[i], const SizedBox(height: kGap), t[i + 1]])
-                  : IntrinsicHeight(
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Expanded(child: t[i]),
-                        const SizedBox(width: kGap),
-                        Expanded(child: t[i + 1]),
-                      ]),
-                    ),
-            ),
-        ]),
-      );
 
   List<Widget> _centreList(BuildContext context) {
     final shown = _centres.where((c) => switch (_filter) {
@@ -443,7 +567,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
                   ]),
                 ),
                 const SizedBox(width: 8),
-                _centreBadge(context, c),
+                ?_centreBadge(context, c),
               ]),
               const SizedBox(height: 12),
               _Fill(c),
@@ -453,12 +577,16 @@ class _StaffDashboardState extends State<StaffDashboard> {
     ];
   }
 
-  void _openCentre(EvacuationPoint c, {bool arrivals = false}) => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => _CentreScreen(id: c.id, dashboard: this, showArrivals: arrivals)));
+  void _openCentre(EvacuationPoint c, {bool arrivals = false}) =>
+      _open(() => _CentreScreen(id: c.id, dashboard: this, showArrivals: arrivals));
+
+  Future<GeoPoint?> _choosePin(String name, GeoPoint start) =>
+      Navigator.of(context).push(MaterialPageRoute<GeoPoint>(builder: (_) => CentrePinScreen(name: name, start: start)));
 
   Future<void> _addCentre() async {
     final name = TextEditingController(), cap = TextEditingController();
     String? store = _pointId;
+    GeoPoint? pin;
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -466,11 +594,14 @@ class _StaffDashboardState extends State<StaffDashboard> {
         builder: (ctx, set) => _Sheet(
           title: context.tr('Add relief centre', 'Tambah pusat pemindahan'),
           action: context.tr('Add centre', 'Tambah pusat'),
+          ready: name.text.trim().isNotEmpty && (int.tryParse(cap.text) ?? 0) > 0 && pin != null,
           children: [
-            TextField(controller: name, inputFormatters: safeText(80), decoration: InputDecoration(labelText: context.tr('Name', 'Nama'))),
+            TextField(key: const ValueKey('add-name'), controller: name, onChanged: (_) => set(() {}), inputFormatters: safeText(80), decoration: InputDecoration(labelText: context.tr('Name', 'Nama'))),
             const SizedBox(height: 12),
             TextField(
+                key: const ValueKey('add-capacity'),
                 controller: cap,
+                onChanged: (_) => set(() {}),
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
                 decoration: InputDecoration(labelText: context.tr('Capacity (people)', 'Kapasiti (orang)'))),
@@ -482,26 +613,47 @@ class _StaffDashboardState extends State<StaffDashboard> {
               items: [for (final p in _points) DropdownMenuItem(value: p.id, child: Text(p.name))],
               onChanged: (v) => set(() => store = v),
             ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const ValueKey('add-pin'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              onPressed: () async {
+                final at = await _choosePin(name.text.trim(), pin ?? _points.where((p) => p.id == store).firstOrNull?.location ?? _app.userLocation);
+                if (at != null && ctx.mounted) set(() => pin = at);
+              },
+              icon: Icon(pin == null ? Icons.place_outlined : Icons.check),
+              label: Text(pin == null
+                  ? context.tr('Set on map', 'Tetapkan pada peta')
+                  : switch (_app.placeNear(pin!)) {
+                      final near? => context.tr('Near $near', 'Berhampiran $near'),
+                      null => context.tr('Map pin set', 'Pin peta ditetapkan'),
+                    }),
+            ),
             const SizedBox(height: 8),
             Text(
-                context.tr('The map pin starts at the store and is marked not checked: the public sees the centre but gets no route until it is checked.',
-                    'Pin peta bermula di stor dan ditanda belum disemak: orang awam melihat pusat tetapi tiada laluan sehingga disemak.'),
+                pin == null
+                    ? context.tr('Fill in everything and set the map pin to add the centre.', 'Isi semua dan tetapkan pin peta untuk menambah pusat.')
+                    : context.tr('The public is guided to this pin.', 'Orang awam dipandu ke pin ini.'),
                 style: context.text.bodyMedium),
           ],
         ),
       ),
     );
-    if (ok != true) return;
+    final loc = pin;
+    if (ok != true || loc == null) return;
     final p = _points.where((p) => p.id == store).firstOrNull;
-    final loc = p?.location ?? GeoPoint(3.0, 101.78);
     final capacity = int.tryParse(cap.text) ?? 0;
     if (!mounted) return;
     String? added;
+    final chooseStore = context.tr('Please choose a store first.', 'Sila pilih stor dahulu.');
     await _run(() async {
       if (p?.district != null) {
-        added = (await _w!.evacuation.add(_w!.session, name: name.text, capacity: capacity, resourcePointId: store, location: loc, district: p!.district)).id;
+        added = (await _w!.evacuation.add(_w!.session,
+                name: name.text, capacity: capacity, resourcePointId: store, location: loc, district: p!.district))
+            .id;
         return;
       }
+      if (_w!.live != null) throw ValidationException(chooseStore);
       // shortcut: sample centres (Johor) have no Selangor/Melaka district, so the service's district rule is skipped here; same name and capacity checks.
       final n = name.text.trim();
       if (n.isEmpty) throw ValidationException('Please type a name.');
@@ -510,11 +662,12 @@ class _StaffDashboardState extends State<StaffDashboard> {
         throw ConflictException('A centre with this name is already here.');
       }
       final id = 'pps-new-${DateTime.now().microsecondsSinceEpoch}';
-      await _w!.centres.put(id, EvacuationPoint(id: id, name: n, location: loc, capacity: capacity, resourcePointId: store, locationChecked: false));
+      await _w!.centres.put(id, EvacuationPoint(id: id, name: n, location: loc, capacity: capacity, resourcePointId: store));
       added = id;
     },
         done: context.tr('Centre added: ${name.text.trim()}', 'Pusat ditambah: ${name.text.trim()}'),
-        detail: context.tr('Room for $capacity people.', 'Muat $capacity orang.'),
+        detail: context.tr('Room for $capacity people. The public can see it and get a route.',
+            'Muat $capacity orang. Orang awam boleh melihatnya dan mendapat laluan.'),
         undo: () => p?.district != null ? _w!.evacuation.remove(_w!.session, added!) : _w!.centres.remove(added!));
   }
 
@@ -523,6 +676,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
     final coming = _notYetIn[_pointId] ?? 0;
     final people = here + coming;
     final lines = _lines.where((l) => !_shortOnly || l.short > 0).toList();
+    if (_points.isEmpty) return [NoteText(context.tr('No store in your area yet.', 'Belum ada stor di kawasan anda.'))];
     return [
       if (_points.length > 1)
         Padding(
@@ -595,11 +749,8 @@ class _StaffDashboardState extends State<StaffDashboard> {
     ];
   }
 
-  Future<void> _openSupply(ReliefSupply s) => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (_) => _SupplySheet(supply: s, dashboard: this),
-      );
+  Future<void> _openSupply(ReliefSupply s) =>
+      _open(() => _SupplyScreen(supply: s, dashboard: this));
 
   /// Null [supply] lets the user choose the type in the sheet
   Future<void> _addStock(ReliefSupply? supply) async {
@@ -614,7 +765,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
     await _run(() async => added = await _w!.resources.addItem(_w!.session, resourcePointId: _pointId!, name: r.name, quantity: r.quantity, supplyId: r.supplyId),
         done: context.tr('Stock added: ${r.name}', 'Stok ditambah: ${r.name}'),
         detail: context.tr('Amount: ${_qty(r.quantity)}', 'Jumlah: ${_qty(r.quantity)}'),
-        undo: () => _w!.resources.removeItem(_w!.session, added!.id));
+        // Field officers may not delete stock lines, so theirs goes back to 0
+        undo: () => _canManage
+            ? _w!.resources.removeItem(_w!.session, added!.id)
+            : _w!.resources.setQuantity(_w!.session, added!.id, 0));
   }
 
   String _pointName(String? id) => _points.where((p) => p.id == id).firstOrNull?.name ?? context.tr('No store', 'Tiada stor');
@@ -645,38 +799,35 @@ String _groupName(BuildContext context, SupplyGroup g) => switch (g) {
       SupplyGroup.mobility => context.tr('Mobility', 'Mobiliti'),
     };
 
-/// Icon and word, never colour alone.
-Widget _centreBadge(BuildContext context, EvacuationPoint c) {
+/// Only Closed and Full get a label. Icon and word, never colour alone.
+Widget? _centreBadge(BuildContext context, EvacuationPoint c) {
+  if (c.isOpen && !c.isFull) return null;
   final (text, level, icon) = !c.isOpen
       ? (context.tr('Closed', 'Ditutup'), null, Icons.do_not_disturb_on)
-      : c.isFull
-          ? (context.tr('Full', 'Penuh'), RiskLevel.danger, Icons.block)
-          : (context.tr('Open', 'Dibuka'), RiskLevel.normal, Icons.check_circle);
+      : (context.tr('Full', 'Penuh'), RiskLevel.danger, Icons.block);
   final s = RiskStyle.of(level);
   return TagBadge(text: text, color: s.onTint, tint: s.tint, icon: icon);
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value, this.icon, {super.key, required this.onTap, this.alert = false});
+  const _Stat(this.label, this.value, {super.key, required this.onTap, this.alert = false});
   final String label;
   final String value;
-  final IconData icon;
   final VoidCallback onTap;
   final bool alert;
 
   @override
   Widget build(BuildContext context) {
-    final color = alert ? RiskStyle.of(RiskLevel.danger).onTint : context.colors.primary;
+    final color = alert ? RiskStyle.of(RiskLevel.danger).onTint : null;
     return Semantics(
       button: true,
       label: '$label: $value',
       excludeSemantics: true,
       child: AppCard(
+        padding: const EdgeInsets.all(12),
         onTap: onTap,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Icon(icon, color: color), const Spacer(), const Chevron()]),
-          const SizedBox(height: 8),
-          Text(value, style: context.text.headlineSmall!.copyWith(color: alert ? color : null, fontFeatures: AppText.tabular)),
+          Text(value, style: context.text.headlineSmall!.copyWith(color: color, fontFeatures: AppText.tabular)),
           Text(label, style: context.text.bodyMedium),
         ]),
       ),
@@ -684,8 +835,40 @@ class _Stat extends StatelessWidget {
   }
 }
 
+/// The main number of a page, with the total in smaller text
+class _BigCount extends StatelessWidget {
+  const _BigCount({required this.count, required this.rest});
+  final int count;
+  final String rest;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+        TextSpan(text: '$count ', style: context.text.headlineLarge!.copyWith(fontSize: 40, height: 1.15, fontFeatures: AppText.tabular), children: [
+          TextSpan(text: rest, style: context.text.titleLarge!.copyWith(color: context.colors.textMuted, fontWeight: FontWeight.w500)),
+        ]),
+      );
+}
+
+/// Progress bar, always next to the same numbers in words
+class _Bar extends StatelessWidget {
+  const _Bar({required this.value, required this.color});
+  final double value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(value: value.clamp(0, 1), minHeight: 8, color: color, backgroundColor: context.colors.divider),
+        ),
+      );
+}
+
 class _Fill extends StatelessWidget {
-  const _Fill(this.c);
+  const _Fill(this.c, {this.words = true});
+
+  /// False where a large number already says how full it is
+  final bool words;
   final EvacuationPoint c;
 
   @override
@@ -693,10 +876,14 @@ class _Fill extends StatelessWidget {
     final here = (c.occupancy / c.capacity).clamp(0.0, 1.0), f = (c.taken / c.capacity).clamp(0.0, 1.0);
     final color = f >= 1 ? RiskStyle.of(RiskLevel.danger).color : (f >= 0.9 ? RiskStyle.of(RiskLevel.warning).color : context.colors.primary);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(context.tr('${c.taken} of ${c.capacity} places taken', '${c.taken} daripada ${c.capacity} tempat diisi'),
+      if (words)
+        Text(context.tr('${c.taken} of ${c.capacity} places taken', '${c.taken} daripada ${c.capacity} tempat diisi'),
           style: context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular)),
       if (c.expected > 0)
-        Text(context.tr('${c.occupancy} checked in · ${c.expected} on the way', '${c.occupancy} didaftar masuk · ${c.expected} dalam perjalanan'),
+        Text(
+            words
+                ? context.tr('${c.occupancy} checked in, ${c.expected} on the way', '${c.occupancy} didaftar masuk, ${c.expected} dalam perjalanan')
+                : context.tr('${c.expected} more on the way', '${c.expected} lagi dalam perjalanan'),
             style: context.text.bodyMedium!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular)),
       const SizedBox(height: 6),
         // Solid is checked in, lighter is held for families on the way
@@ -724,12 +911,7 @@ class _SupplyRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = line;
-    final (text, level) = l.needed == null
-        ? (context.tr('Stock only', 'Stok sahaja'), null)
-        : l.short > 0
-            ? (context.tr('Short', 'Kurang'), RiskLevel.danger)
-            : (context.tr('Enough', 'Cukup'), RiskLevel.normal);
-    final s = RiskStyle.of(level);
+    final s = RiskStyle.of(RiskLevel.danger);
     return Semantics(
       button: true,
       child: InkWell(
@@ -750,7 +932,7 @@ class _SupplyRow extends StatelessWidget {
               ]),
             ),
             const SizedBox(width: 8),
-            StatusPill(text: text, color: s.onTint, tint: s.tint, icon: s.icon, fontSize: 13),
+            if (l.short > 0) StatusPill(text: context.tr('Short', 'Kurang'), color: s.onTint, tint: s.tint, icon: s.icon, fontSize: 13),
             const SizedBox(width: 4),
             const Chevron(),
           ]),
@@ -761,7 +943,10 @@ class _SupplyRow extends StatelessWidget {
 }
 
 class _Sheet extends StatelessWidget {
-  const _Sheet({required this.title, required this.action, required this.children});
+  const _Sheet({required this.title, required this.action, required this.children, this.ready = true});
+
+  /// False keeps the button off until everything is filled in
+  final bool ready;
   final String title;
   final String action;
   final List<Widget> children;
@@ -775,7 +960,7 @@ class _Sheet extends StatelessWidget {
             const SizedBox(height: 16),
             ...children,
             const SizedBox(height: 16),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
+            FilledButton(key: const ValueKey('sheet-action'), onPressed: ready ? () => Navigator.pop(context, true) : null, child: Text(action)),
           ]),
         ),
       );
@@ -984,7 +1169,7 @@ class _HoldStepperState extends State<_HoldStepper> {
       ]);
 }
 
-Future<double?> _askNumber(BuildContext context, String title, {String? unit, String? initial}) async {
+Future<double?> _askNumber(BuildContext context, String title, {String? initial, bool whole = false}) async {
   final t = TextEditingController(text: initial);
   final hint = context.tr('Type a number, like 12.', 'Taip nombor, contoh 12.');
   // Save stays off until the box holds a real number, and the box says why
@@ -998,10 +1183,10 @@ Future<double?> _askNumber(BuildContext context, String title, {String? unit, St
           content: TextField(
             controller: t,
             autofocus: true,
-            inputFormatters: amountText,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: whole ? [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)] : amountText,
+            keyboardType: TextInputType.numberWithOptions(decimal: !whole),
             onChanged: (_) => redraw(() {}),
-            decoration: InputDecoration(suffixText: unit, errorText: good || t.text.isEmpty ? null : hint),
+            decoration: InputDecoration(errorText: good || t.text.isEmpty ? null : hint),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(context.tr('Cancel', 'Batal'))),
@@ -1028,9 +1213,10 @@ Future<bool> _confirm(BuildContext context, String title, String body, String ac
     ) ==
     true;
 
+/// One line per fact, and only the facts that are not zero
 Widget _familyFacts(BuildContext context, Iterable<HeadcountRow> rows) {
   int sum(int Function(HeadcountRow) f) => rows.fold(0, (a, r) => a + f(r));
-  return Wrap(spacing: 16, runSpacing: 8, children: [
+  final facts = [
     for (final (label, n) in [
       (context.tr('Families', 'Keluarga'), sum((r) => r.households)),
       (context.tr('People to plan for', 'Orang untuk dirancang'), sum((r) => r.total)),
@@ -1041,7 +1227,19 @@ Widget _familyFacts(BuildContext context, Iterable<HeadcountRow> rows) {
       (context.tr('Elderly', 'Warga emas'), sum((r) => r.elderly)),
       (context.tr('Need wheelchair', 'Perlu kerusi roda'), sum((r) => r.reducedMobility)),
     ])
-      Text('$label: $n', style: context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular)),
+      if (n > 0) (label, n),
+  ];
+  if (facts.isEmpty) return Text(context.tr('None yet', 'Belum ada'), style: context.text.bodyLarge);
+  return Column(children: [
+    for (final (label, n) in facts)
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          Expanded(child: Text(label, style: context.text.bodyLarge)),
+          const SizedBox(width: 16),
+          Text('$n', style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600, fontFeatures: AppText.tabular)),
+        ]),
+      ),
   ]);
 }
 
@@ -1054,11 +1252,11 @@ class _PeopleScreen extends StatelessWidget {
     final d = dashboard;
     final open = d._centres.where((c) => c.isOpen).toList()..sort((a, b) => b.occupancy.compareTo(a.occupancy));
     return SubPage(title: context.tr('People sheltered', 'Mangsa ditempatkan'), children: [
-      SectionHeader(context.tr('Families who told us they are coming', 'Keluarga yang memaklumkan kedatangan')),
+      SectionHeader(context.tr('Registered families', 'Keluarga berdaftar')),
       GroupCard(children: [
         Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: _familyFacts(context, d._families.values)),
       ]),
-      SectionHeader(context.tr('By centre (open centres, most people first)', 'Mengikut pusat (pusat dibuka, paling ramai dahulu)')),
+      SectionHeader(context.tr('Open centres, most people first', 'Pusat dibuka, paling ramai dahulu')),
       for (final c in open)
         Padding(
           padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap),
@@ -1126,42 +1324,35 @@ class _CentreScreenState extends State<_CentreScreen> {
   Widget _arrival(BuildContext context, HeadcountEntry e, bool last) {
     final now = DateTime.now();
     final name = e.label ?? context.tr('Family', 'Keluarga');
-    final people = context.tr('${e.total} ${e.total == 1 ? 'person' : 'people'} said they are coming', '${e.total} orang akan datang');
-    final left = e.submittedAt.add(holdPlacesFor).difference(now);
-    final hours = (left.inMinutes / 60).ceil();
-    final (icon, status) = switch (e.status) {
-      HeadcountStatus.arrived => (Icons.how_to_reg, context.tr('Checked in: ${e.arrivedPeople} here', 'Didaftar masuk: ${e.arrivedPeople} di sini')),
-      _ when e.isLapsed(now) => (Icons.schedule, context.tr('Late: hold ended, places given back', 'Lewat: tempat sudah dilepaskan')),
-      _ => (Icons.directions_walk, context.tr('On the way: places held $hours h more', 'Dalam perjalanan: tempat ditahan $hours jam lagi')),
-    };
+    final people = context.tr('${e.total} ${e.total == 1 ? 'person' : 'people'}', '${e.total} orang');
+    final hours = (e.submittedAt.add(holdPlacesFor).difference(now).inMinutes / 60).ceil();
     final checkedIn = e.status == HeadcountStatus.arrived;
-    return Padding(
+    final status = checkedIn
+        ? context.tr('Checked in, ${e.arrivedPeople} here', 'Didaftar masuk, ${e.arrivedPeople} di sini')
+        : e.isLapsed(now)
+            ? context.tr('$people, late, places given back', '$people, lewat, tempat dilepaskan')
+            : context.tr('$people, places held $hours more ${hours == 1 ? 'hour' : 'hours'}', '$people, tempat ditahan $hours jam lagi');
+    return Container(
       key: ValueKey('arrival-${e.id}'),
       padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: context.colors.divider))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(name, style: context.text.titleMedium),
-        Text(people, style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
-        const SizedBox(height: 4),
-        Row(children: [
-          Icon(icon, size: 18, color: checkedIn ? context.colors.primary : context.colors.textMuted),
-          const SizedBox(width: 6),
-          Expanded(child: Text(status, style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular))),
-        ]),
+        Text(status, style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
         const SizedBox(height: 8),
         Row(children: [
           if (!checkedIn) ...[
             Expanded(
-              child: FilledButton.icon(
+              child: OutlinedButton(
                 key: ValueKey('arrival-in-${e.id}'),
                 onPressed: () => _family(e, () => w.headcount.confirmArrived(w.session, e.id),
                     context.tr('$name checked in: ${e.total} people', '$name didaftar masuk: ${e.total} orang')),
-                icon: const Icon(Icons.check),
-                label: Text(context.tr('Arrived', 'Tiba')),
+                child: Text(context.tr('Check in', 'Daftar masuk')),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: OutlinedButton(
+              child: TextButton(
                 key: ValueKey('arrival-none-${e.id}'),
                 onPressed: () => _family(e, () => w.headcount.confirmLeft(w.session, e.id),
                     context.tr('$name: places given back', '$name: tempat dilepaskan')),
@@ -1182,12 +1373,11 @@ class _CentreScreenState extends State<_CentreScreen> {
             ),
           ] else ...[
             Expanded(
-              child: OutlinedButton.icon(
+              child: OutlinedButton(
                 key: ValueKey('arrival-out-${e.id}'),
                 onPressed: () => _family(e, () => w.headcount.confirmLeft(w.session, e.id),
                     context.tr('$name checked out', '$name didaftar keluar')),
-                icon: const Icon(Icons.logout),
-                label: Text(context.tr('All left', 'Semua keluar')),
+                child: Text(context.tr('All left', 'Semua keluar')),
               ),
             ),
             IconButton(
@@ -1204,227 +1394,437 @@ class _CentreScreenState extends State<_CentreScreen> {
             ),
           ],
         ]),
-        if (!last) ...[const SizedBox(height: 12), Divider(height: 1, color: context.colors.divider)],
       ]),
     );
   }
 
-  Future<void> _change(Future<void> Function() f, {String? done, Future<void> Function()? undo}) async {
-    await d._run(f, done: done, undo: undo);
+  bool _canSetPin(EvacuationPoint c) => d._canManage && !c.fromFile;
+
+  Future<void> _setPin(EvacuationPoint c) async {
+    final at = await d._choosePin(c.name, c.location);
+    if (at == null || !mounted) return;
+    await _change(() => w.evacuation.setLocation(w.session, c.id, at),
+        done: context.tr('Map pin saved.', 'Pin peta disimpan.'),
+        detail: context.tr('The public can now get a route to ${c.name}.', 'Orang awam kini boleh mendapat laluan ke ${c.name}.'),
+        undo: () => w.evacuation.setLocation(w.session, c.id, c.location, checked: c.locationChecked));
+  }
+
+  Future<void> _editCapacity(EvacuationPoint c) async {
+    final n = await _askNumber(context, context.tr('How many people fit here?', 'Berapa orang muat di sini?'),
+        initial: '${c.capacity}', whole: true);
+    if (n == null || n == c.capacity || !mounted) return;
+    await _change(() => w.evacuation.setCapacity(w.session, c.id, n.round()),
+        done: context.tr('Capacity saved. Room for ${n.round()} people.', 'Kapasiti disimpan. Muat ${n.round()} orang.'),
+        undo: () => w.evacuation.setCapacity(w.session, c.id, c.capacity, estimated: c.capacityEstimated));
+  }
+
+  Future<void> _change(Future<void> Function() f, {String? done, String? detail, Future<void> Function()? undo}) async {
+    await d._run(f, done: done, detail: detail, undo: undo);
     if (mounted) setState(() => _options = null);
+  }
+
+  Future<void> _setOpen(EvacuationPoint c, bool open) async {
+    if (!open &&
+        c.occupancy > 0 &&
+        !await _confirm(
+            context,
+            context.tr('Close ${c.name}?', 'Tutup ${c.name}?'),
+            context.tr('${c.occupancy} people are still recorded here. The public will see it as not open; set the count to 0 when everyone has gone home.',
+                '${c.occupancy} orang masih direkodkan di sini. Orang awam akan melihatnya sebagai belum dibuka; tetapkan bilangan kepada 0 apabila semua sudah pulang.'),
+            context.tr('Close centre', 'Tutup pusat'))) {
+      return;
+    }
+    if (!mounted) return;
+    await _change(() => w.evacuation.setOpen(w.session, c.id, open),
+        done: open ? context.tr('${c.name} is open now.', '${c.name} dibuka sekarang.') : context.tr('${c.name} is closed now.', '${c.name} ditutup sekarang.'),
+        undo: () => w.evacuation.setOpen(w.session, c.id, !open));
+  }
+
+  /// Nothing is sent until the pop-up closes, so Undo is the only question needed
+  Future<void> _delete(EvacuationPoint c) async {
+    final nav = Navigator.of(context);
+    final sent = await holdAndShow(context,
+        done: context.tr('${c.name} will be deleted.', '${c.name} akan dipadam.'),
+        detail: context.tr('Only for a centre added by mistake. A centre with people recorded cannot be deleted. Tap Undo to keep it.',
+            'Hanya untuk pusat yang ditambah secara tersilap. Pusat yang masih ada orang tidak boleh dipadam. Ketik Batal semula untuk menyimpannya.'),
+        send: () async {
+          await d._save(() => w.evacuation.remove(w.session, c.id));
+        });
+    if (sent && nav.mounted) nav.pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = d._centres.where((x) => x.id == widget.id).firstOrNull;
-    if (c == null) return const SizedBox.shrink();
+    if (c == null) {
+      return SubPage(title: context.tr('Relief centre', 'Pusat pemindahan'), children: [
+        NoteText(context.tr('This centre is no longer on the list.', 'Pusat ini tiada lagi dalam senarai.')),
+      ]);
+    }
     final fam = d._families[c.id];
     final arrivals = d._arrivals[c.id] ?? const <HeadcountEntry>[];
-    final waiting = arrivals.where((e) => e.status == HeadcountStatus.onTheWay).length;
-    return SubPage(title: c.name, children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(kMargin, 8, kMargin, 0),
-        child: AppCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [Expanded(child: CardLabel(context.tr('People here now', 'Orang di sini sekarang'))), _centreBadge(context, c)]),
-            const SizedBox(height: 8),
-            _Fill(c),
-            const SizedBox(height: 16),
-            Row(children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: c.occupancy == 0 ? null : () => _change(() => w.evacuation.setOccupancy(w.session, c.id, c.occupancy - 1)),
-                  icon: const Icon(Icons.remove),
-                  label: Text(context.tr('Left', 'Keluar')),
-                ),
-              ),
-              const SizedBox(width: kGap),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: c.occupancy >= c.capacity || !c.isOpen
-                      ? null
-                      : () => _change(() => w.evacuation.setOccupancy(w.session, c.id, c.occupancy + 1)),
-                  icon: const Icon(Icons.add),
-                  label: Text(context.tr('Arrived', 'Tiba')),
-                ),
-              ),
-            ]),
-            TextButton(
-              onPressed: () async {
-                final n = await _askNumber(context, context.tr('People here now', 'Orang di sini sekarang'), initial: '${c.occupancy}');
-                if (n != null && context.mounted) {
-                  final before = c.occupancy;
-                  await _change(() => w.evacuation.setOccupancy(w.session, c.id, n.round()),
-                      done: context.tr('Count saved. ${n.round()} people here now.', 'Bilangan disimpan. ${n.round()} orang di sini sekarang.'),
-                      undo: () => w.evacuation.setOccupancy(w.session, c.id, before));
-                }
-              },
-              child: Text(context.tr('Set the count', 'Tetapkan bilangan')),
-            ),
-            if (arrivals.isNotEmpty)
-              TextButton.icon(
-                key: const ValueKey('go-arrivals'),
-                onPressed: _toArrivals,
-                icon: const Icon(Icons.how_to_reg_outlined),
-                label: Text(waiting > 0
-                    ? context.tr('Check families in or out ($waiting on the way)', 'Daftar masuk atau keluar keluarga ($waiting dalam perjalanan)')
-                    : context.tr('Check families in or out', 'Daftar masuk atau keluar keluarga')),
-              ),
+    Widget detail(String label, String value) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted)),
+            const SizedBox(width: 16),
+            Expanded(child: Text(value, textAlign: TextAlign.end, style: context.text.bodyLarge)),
           ]),
+        );
+    return SubPage(
+      title: c.name,
+      actions: [
+        if (d._canManage) PopupMenuButton<void>(
+          key: const ValueKey('centre-menu'),
+          tooltip: context.tr('More actions', 'Tindakan lain'),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              key: const ValueKey('centre-delete'),
+              onTap: () => _delete(c),
+              child: Text(context.tr('Delete centre', 'Padam pusat'), style: const TextStyle(color: AppColors.sos)),
+            ),
+          ],
         ),
-      ),
-      SectionHeader(key: _arrivalsKey, context.tr('Families coming and checked in', 'Keluarga yang datang dan didaftar masuk')),
-      GroupCard(children: [
-        if (arrivals.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(context.tr('No families have said they are coming.', 'Tiada keluarga memaklumkan kedatangan.'), style: context.text.bodyLarge),
-          ),
-        for (final (i, e) in arrivals.indexed) _arrival(context, e, i == arrivals.length - 1),
-      ]),
-      SectionHeader(context.tr('Status', 'Status')),
-      GroupCard(children: [
-        // Own Material so the ripple shows on the white card
-        Material(
-          type: MaterialType.transparency,
-          child: SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(context.tr('Open to evacuees', 'Dibuka kepada mangsa')),
-            subtitle: Text(c.isOpen
-                ? context.tr('The public sees it as a place to go', 'Orang awam melihatnya sebagai tempat dituju')
-                : context.tr('The public sees it as not open', 'Orang awam melihatnya sebagai belum dibuka')),
-            value: c.isOpen,
-            onChanged: (open) async {
-              if (!open &&
-                  c.occupancy > 0 &&
-                  !await _confirm(
-                      context,
-                      context.tr('Close ${c.name}?', 'Tutup ${c.name}?'),
-                      context.tr('${c.occupancy} people are still recorded here. The public will see it as not open; set the count to 0 when everyone has gone home.',
-                          '${c.occupancy} orang masih direkodkan di sini. Orang awam akan melihatnya sebagai belum dibuka; tetapkan bilangan kepada 0 apabila semua sudah pulang.'),
-                      context.tr('Close centre', 'Tutup pusat'))) {
-                return;
-              }
-              if (!context.mounted) return;
-              await _change(() => w.evacuation.setOpen(w.session, c.id, open),
-                  done: open ? context.tr('${c.name} is open now.', '${c.name} dibuka sekarang.') : context.tr('${c.name} is closed now.', '${c.name} ditutup sekarang.'),
-                  undo: () => w.evacuation.setOpen(w.session, c.id, !open));
-            },
-          ),
-        ),
-      ]),
-      SectionHeader(context.tr('Families who told us they are coming', 'Keluarga yang memaklumkan kedatangan')),
-      GroupCard(children: [
+      ],
+      children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: fam == null ? Text(context.tr('None yet', 'Belum ada'), style: context.text.bodyLarge) : _familyFacts(context, [fam]),
+          padding: const EdgeInsets.fromLTRB(kMargin, 8, kMargin, 0),
+          child: AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text(context.tr('People here now', 'Orang di sini sekarang'), style: context.text.bodyLarge)),
+                ?_centreBadge(context, c),
+              ]),
+              _BigCount(count: c.occupancy, rest: context.tr('of ${c.capacity} places', 'daripada ${c.capacity} tempat')),
+              const SizedBox(height: 12),
+              _Fill(c, words: false),
+              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('count-left'),
+                    onPressed: c.occupancy == 0 ? null : () => _change(() => w.evacuation.changeOccupancy(w.session, c.id, -1)),
+                    icon: const Icon(Icons.remove),
+                    label: Text(context.tr('Left', 'Keluar')),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: FilledButton.icon(
+                    key: const ValueKey('count-arrived'),
+                    onPressed: c.occupancy >= c.capacity || !c.isOpen
+                        ? null
+                        : () => _change(() => w.evacuation.changeOccupancy(w.session, c.id, 1)),
+                    icon: const Icon(Icons.add),
+                    label: Text(context.tr('Arrived', 'Tiba')),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 4),
+              TextButton(
+                key: const ValueKey('count-exact'),
+                onPressed: () async {
+                  final n = await _askNumber(context, context.tr('People here now', 'Orang di sini sekarang'), initial: '${c.occupancy}', whole: true);
+                  if (n != null && context.mounted) {
+                    final before = c.occupancy;
+                    await _change(() => w.evacuation.setOccupancy(w.session, c.id, n.round()),
+                        done: context.tr('Count saved. ${n.round()} people here now.', 'Bilangan disimpan. ${n.round()} orang di sini sekarang.'),
+                        // Takes back only this change, not people counted since
+                        undo: () => w.evacuation.changeOccupancy(w.session, c.id, before - n.round()));
+                  }
+                },
+                child: Text(context.tr('Type the exact number', 'Taip bilangan tepat')),
+              ),
+              if (d._canManage)
+                TextButton.icon(
+                  key: const ValueKey('capacity-edit'),
+                  onPressed: () => _editCapacity(c),
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  label: Text(context.tr('Edit capacity', 'Ubah kapasiti')),
+                ),
+            ]),
+          ),
         ),
-      ]),
-      SectionHeader(context.tr('Send a family to another centre', 'Hantar keluarga ke pusat lain')),
-      GroupCard(children: [
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: Text(context.tr('Family size', 'Saiz keluarga'), style: context.text.bodyLarge)),
-          IconButton(
-              tooltip: context.tr('Fewer people', 'Kurang orang'),
-              onPressed: _familySize <= 1 ? null : () => setState(() => (_familySize--, _options = null)),
-              icon: const Icon(Icons.remove_circle_outline)),
-          Text('$_familySize', style: context.text.titleLarge!.copyWith(fontFeatures: AppText.tabular)),
-          IconButton(
-              tooltip: context.tr('More people', 'Lebih orang'),
-              onPressed: _familySize >= 30 ? null : () => setState(() => (_familySize++, _options = null)),
-              icon: const Icon(Icons.add_circle_outline)),
-        ]),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: () async {
-            final fail = context.tr('Could not look for centres. Check your internet.', 'Tidak dapat mencari pusat. Semak internet.');
-            try {
-              final list = (await w.evacuation.nearest(c.location, space: _familySize, limit: 4)).where((n) => n.point.id != c.id).take(3).toList();
-              if (mounted) setState(() => _options = list);
-            } catch (_) {
-              if (context.mounted) await showProblem(context, fail);
-            }
-          },
-          child: Text(context.tr('Find centres with space', 'Cari pusat yang ada ruang')),
-        ),
-        if (_options != null && _options!.isEmpty)
+        if (!c.locationChecked && _canSetPin(c))
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-                context.tr('No open centre has space for $_familySize people. Ask the district to open another centre.',
-                    'Tiada pusat dibuka yang ada ruang untuk $_familySize orang. Minta daerah membuka pusat lain.'),
-                style: context.text.bodyLarge),
+            padding: const EdgeInsets.fromLTRB(kMargin, kGap, kMargin, 0),
+            child: AppCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(context.tr('Map pin not set', 'Pin peta belum ditetapkan'), style: context.text.titleMedium),
+                const SizedBox(height: 4),
+                Text(context.tr('The public gets no route here until you set it.', 'Orang awam tiada laluan ke sini sehingga anda menetapkannya.'),
+                    style: context.text.bodyLarge),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  key: const ValueKey('pin-set'),
+                  onPressed: () => _setPin(c),
+                  icon: const Icon(Icons.place_outlined),
+                  label: Text(context.tr('Set map pin', 'Tetapkan pin peta')),
+                ),
+              ]),
+            ),
           ),
-        for (final (i, n) in (_options ?? const <NearbyEvacuation>[]).indexed)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(n.point.name),
-            subtitle: Text(context.tr('${n.distanceKm.toStringAsFixed(1)} km away · ${n.point.spacesLeft} spaces left',
-                '${n.distanceKm.toStringAsFixed(1)} km · ${n.point.spacesLeft} tempat kosong')),
-            leading: CircleAvatar(child: Text('${i + 1}')),
+        SectionHeader(key: _arrivalsKey, context.tr('Families coming and checked in', 'Keluarga yang datang dan didaftar masuk')),
+        GroupCard(children: [
+          if (arrivals.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(context.tr('No families have said they are coming.', 'Tiada keluarga memaklumkan kedatangan.'), style: context.text.bodyLarge),
+            ),
+          for (final (i, e) in arrivals.indexed) _arrival(context, e, i == arrivals.length - 1),
+        ]),
+        if (fam != null) ...[
+          SectionHeader(context.tr('What these families need', 'Keperluan keluarga ini')),
+          GroupCard(children: [Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: _familyFacts(context, [fam]))]),
+        ],
+        const SizedBox(height: kGroupGap),
+        GroupCard(children: [
+          DecoratedBox(
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.colors.divider))),
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(context.tr('Open to evacuees', 'Dibuka kepada mangsa'), style: context.text.bodyLarge),
+              subtitle: Text(
+                  c.isOpen
+                      ? context.tr('The public sees it as a place to go', 'Orang awam melihatnya sebagai tempat dituju')
+                      : context.tr('The public sees it as not open', 'Orang awam melihatnya sebagai belum dibuka'),
+                  style: context.text.bodyMedium),
+              value: c.isOpen,
+              onChanged: (open) => _setOpen(c, open),
+            ),
           ),
-        const SizedBox(height: 12),
-      ]),
-      SectionHeader(context.tr('Details', 'Butiran')),
-      GroupCard(children: [
-        ListTile(contentPadding: EdgeInsets.zero, title: Text(context.tr('Supplied by', 'Dibekalkan oleh')), subtitle: Text(d._pointName(c.resourcePointId))),
-        ListTile(contentPadding: EdgeInsets.zero, title: Text(context.tr('District', 'Daerah')), subtitle: Text(c.district ?? '—')),
-        ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(context.tr('Map pin', 'Pin peta')),
-            subtitle: Text(c.locationChecked
-                ? context.tr('Checked: the public gets a route', 'Disemak: orang awam mendapat laluan')
-                : context.tr('Not checked: the public gets no route', 'Belum disemak: orang awam tiada laluan'))),
-      ]),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(kMargin, 24, kMargin, 0),
-        child: TextButton.icon(
-          style: TextButton.styleFrom(foregroundColor: AppColors.sos),
-          onPressed: () async {
-            if (!await _confirm(
-                context,
-                context.tr('Delete ${c.name}?', 'Padam ${c.name}?'),
-                context.tr('Only for a centre added by mistake. A centre with people recorded cannot be deleted.',
-                    'Hanya untuk pusat yang ditambah secara tersilap. Pusat yang masih ada orang tidak boleh dipadam.'),
-                context.tr('Delete', 'Padam'))) {
-              return;
-            }
-            if (!context.mounted) return;
-            final nav = Navigator.of(context);
-            final sent = await holdAndShow(context,
-                done: context.tr('${c.name} will be deleted.', '${c.name} akan dipadam.'),
-                detail: context.tr('Tap Undo to keep it.', 'Ketik Batal semula untuk menyimpannya.'),
-                send: () async {
-                  await w.evacuation.remove(w.session, c.id);
-                  await d._reload();
-                });
-            if (sent && nav.mounted) nav.pop();
-          },
-          icon: const Icon(Icons.delete_outline),
-          label: Text(context.tr('Delete centre', 'Padam pusat')),
-        ),
-      ),
-    ]);
+          _OpenRow(
+            key: const ValueKey('send-family'),
+            label: context.tr('Send a family to another centre', 'Hantar keluarga ke pusat lain'),
+            children: [
+              Row(children: [
+                Expanded(child: Text(context.tr('Family size', 'Saiz keluarga'), style: context.text.bodyLarge)),
+                IconButton(
+                    tooltip: context.tr('Fewer people', 'Kurang orang'),
+                    onPressed: _familySize <= 1 ? null : () => setState(() => (_familySize--, _options = null)),
+                    icon: const Icon(Icons.remove_circle_outline)),
+                Text('$_familySize', style: context.text.titleLarge!.copyWith(fontFeatures: AppText.tabular)),
+                IconButton(
+                    tooltip: context.tr('More people', 'Lebih orang'),
+                    onPressed: _familySize >= 30 ? null : () => setState(() => (_familySize++, _options = null)),
+                    icon: const Icon(Icons.add_circle_outline)),
+              ]),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () async {
+                  final fail = context.tr('Could not look for centres. Check your internet.', 'Tidak dapat mencari pusat. Semak internet.');
+                  try {
+                    final list = (await d._app.evacuation.nearest(c.location, space: _familySize, limit: 4)).where((n) => n.point.id != c.id).take(3).toList();
+                    if (mounted) setState(() => _options = list);
+                  } catch (_) {
+                    if (context.mounted) await showProblem(context, fail);
+                  }
+                },
+                child: Text(context.tr('Find centres with space', 'Cari pusat yang ada ruang')),
+              ),
+              if (_options != null && _options!.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                      context.tr('No open centre has space for $_familySize people. Ask the district to open another centre.',
+                          'Tiada pusat dibuka yang ada ruang untuk $_familySize orang. Minta daerah membuka pusat lain.'),
+                      style: context.text.bodyLarge),
+                ),
+              for (final n in _options ?? const <NearbyEvacuation>[])
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(n.point.name, style: context.text.titleMedium),
+                    Text(
+                        context.tr('${n.distanceKm.toStringAsFixed(1)} km away, room for ${n.point.spacesLeft} people',
+                            '${n.distanceKm.toStringAsFixed(1)} km, muat ${n.point.spacesLeft} orang lagi'),
+                        style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
+                  ]),
+                ),
+            ],
+          ),
+          _OpenRow(
+            label: context.tr('Centre details', 'Butiran pusat'),
+            last: true,
+            children: [
+              detail(context.tr('Store', 'Stor'), d._pointName(c.resourcePointId)),
+              if (c.district != null) detail(context.tr('District', 'Daerah'), c.district!),
+              detail(
+                  context.tr('Map pin', 'Pin peta'),
+                  c.locationChecked
+                      ? context.tr('Checked, the public gets a route', 'Disemak, orang awam mendapat laluan')
+                      : context.tr('Not checked, the public gets no route', 'Belum disemak, orang awam tiada laluan')),
+              if (c.locationChecked && _canSetPin(c))
+                TextButton.icon(
+                  key: const ValueKey('pin-move'),
+                  onPressed: () => _setPin(c),
+                  icon: const Icon(Icons.place_outlined, size: 20),
+                  label: Text(context.tr('Move map pin', 'Alih pin peta')),
+                ),
+            ],
+          ),
+        ]),
+      ],
+    );
   }
 }
 
-class _SupplySheet extends StatefulWidget {
-  const _SupplySheet({required this.supply, required this.dashboard});
+/// A whole row that opens its details in place, never on top of the page
+class _OpenRow extends StatelessWidget {
+  const _OpenRow({super.key, required this.label, required this.children, this.last = false});
+  final String label;
+  final List<Widget> children;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: context.colors.divider))),
+        child: ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 16),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          title: Text(label, style: context.text.bodyLarge),
+          children: children,
+        ),
+      );
+}
+
+class _SupplyScreen extends StatefulWidget {
+  const _SupplyScreen({required this.supply, required this.dashboard});
   final ReliefSupply supply;
   final _StaffDashboardState dashboard;
 
   @override
-  State<_SupplySheet> createState() => _SupplySheetState();
+  State<_SupplyScreen> createState() => _SupplyScreenState();
 }
 
-class _SupplySheetState extends State<_SupplySheet> {
+enum _StockAction { received, givenOut, move }
+
+class _SupplyScreenState extends State<_SupplyScreen> {
   _StaffDashboardState get d => widget.dashboard;
   StaffWorkspace get w => d._w!;
 
-  Future<void> _change(Future<void> Function() f, String done, Future<void> Function() undo) async {
-    await d._run(f, done: done, undo: undo);
-    if (mounted) setState(() {});
+  /// Only one stock line is open for typing at a time
+  String? _open;
+  _StockAction _action = _StockAction.received;
+  String? _to;
+  final _amountField = TextEditingController(text: '0');
+
+  @override
+  void dispose() {
+    _amountField.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(InventoryItem i, double n, ResourcePoint? to) async {
+    final name = i.name, q = _amount(context, widget.supply, n);
+    InventoryItem? landed;
+    final (change, done, undo) = switch (_action) {
+      _StockAction.received => (
+          () => w.resources.changeQuantity(w.session, i.id, n),
+          context.tr('Added $q of $name.', 'Ditambah $q $name.'),
+          () => w.resources.changeQuantity(w.session, i.id, -n),
+        ),
+      _StockAction.givenOut => (
+          () => w.resources.changeQuantity(w.session, i.id, -n),
+          context.tr('Gave out $q of $name.', 'Diagihkan $q $name.'),
+          () => w.resources.changeQuantity(w.session, i.id, n),
+        ),
+      _StockAction.move => (
+          () async => landed = await w.resources.transfer(w.session, i.id, to!.id, n),
+          context.tr('Moved $q to ${to!.name}.', 'Dipindah $q ke ${to.name}.'),
+          () => w.resources.transfer(w.session, landed!.id, i.resourcePointId, n),
+        ),
+    };
+    final ok = await d._run(() async => change(), done: done, undo: () async => undo());
+    if (mounted) {
+      setState(() {
+        if (ok) _amountField.text = '0';
+      });
+    }
+  }
+
+  Widget _stockRow(BuildContext context, InventoryItem i, List<ResourcePoint> others) {
+    final s = widget.supply;
+    final open = _open == i.id;
+    final n = double.tryParse(_amountField.text.trim()) ?? 0;
+    final to = others.where((p) => p.id == _to).firstOrNull ?? others.firstOrNull;
+    final amount = '${_qty(n)} ${s.unit}';
+    final date = i.expiryDate == null ? '' : _StaffDashboardState._date(i.expiryDate!);
+    return Container(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.colors.divider))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Semantics(
+          button: true,
+          expanded: open,
+          child: InkWell(
+            key: ValueKey('stock-${i.id}'),
+            onTap: () => setState(() {
+              _open = open ? null : i.id;
+              _action = _StockAction.received;
+              _amountField.text = '0';
+            }),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 64),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(i.name, style: context.text.titleMedium),
+                    Text(
+                        '${_amount(context, s, i.quantity)}${date.isEmpty ? '' : context.tr(', expires $date', ', luput $date')}',
+                        style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
+                  ]),
+                ),
+                const SizedBox(width: 8),
+                Icon(open ? Icons.expand_less : Icons.expand_more, color: AppColors.chevron, size: 28),
+              ]),
+            ),
+          ),
+        ),
+        if (open) ...[
+          PillSegments<_StockAction>(
+            values: [_StockAction.received, _StockAction.givenOut, if (others.isNotEmpty) _StockAction.move],
+            selected: _action,
+            semanticsLabel: context.tr('What happened to the stock', 'Apa yang berlaku pada stok'),
+            label: (a) => switch (a) {
+              _StockAction.received => context.tr('Received', 'Diterima'),
+              _StockAction.givenOut => context.tr('Given out', 'Diagihkan'),
+              _StockAction.move => context.tr('Move', 'Pindah'),
+            },
+            onChanged: (a) => setState(() => _action = a),
+          ),
+          if (_action == _StockAction.move) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: to?.id,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: context.tr('Move to', 'Pindah ke')),
+              items: [for (final p in others) DropdownMenuItem(value: p.id, child: Text(p.name))],
+              onChanged: (v) => setState(() => _to = v),
+            ),
+          ],
+          const SizedBox(height: 12),
+          CardLabel(context.tr('Amount in ${s.unit}', 'Jumlah dalam ${s.unit}')),
+          const SizedBox(height: 4),
+          _HoldStepper(controller: _amountField, onChanged: () => setState(() {})),
+          const SizedBox(height: 12),
+          FilledButton(
+            key: const ValueKey('stock-save'),
+            onPressed: n <= 0 ? null : () => _save(i, n, to),
+            child: Text(switch (_action) {
+              _StockAction.received => context.tr('Add $amount', 'Tambah $amount'),
+              _StockAction.givenOut => context.tr('Give out $amount', 'Agihkan $amount'),
+              _StockAction.move => context.tr('Move $amount', 'Pindah $amount'),
+            }),
+          ),
+          const SizedBox(height: 16),
+        ],
+      ]),
+    );
   }
 
   @override
@@ -1433,117 +1833,82 @@ class _SupplySheetState extends State<_SupplySheet> {
     final line = d._lines.where((l) => l.supply.id == s.id).firstOrNull;
     final stock = d._items.where((i) => i.supplyId == s.id && i.resourcePointId == d._pointId).toList();
     final others = d._points.where((p) => p.id != d._pointId).toList();
+    final have = line?.inStock ?? 0, need = line?.needed, short = line?.short ?? 0;
     String amount(double q) => _amount(context, s, q);
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.75,
-      maxChildSize: 0.95,
-      builder: (context, scroll) => ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(kMargin, 16, kMargin, 32), children: [
-        Text(d._supplyName(s), style: context.text.titleLarge),
-        const SizedBox(height: 4),
-        Text(
-          line?.needed == null
-              ? context.tr('${amount(line?.inStock ?? 0)} in stock at ${d._pointName(d._pointId)}', '${amount(line?.inStock ?? 0)} dalam stok di ${d._pointName(d._pointId)}')
-              : context.tr('Have ${amount(line!.inStock)}; need ${amount(line.needed!)} for ${d._days} days',
-                  'Ada ${amount(line.inStock)}; perlu ${amount(line.needed!)} untuk ${d._days} hari'),
-          key: const ValueKey('supply-have-need'),
-          style: context.text.bodyLarge,
-        ),
-        if (s.counted) ...[
-          const SizedBox(height: 4),
-          Text(_rule(context, s), style: context.text.bodyMedium),
-        ],
-        if (s.plan != null && s.plan != d._plan) ...[
-          const SizedBox(height: 4),
-          Text(
-              s.plan == FoodPlan.cook
-                  ? context.tr('Counted only when food is cooked at the centre.', 'Dikira hanya apabila makanan dimasak di pusat.')
-                  : context.tr('Counted only when meal packs are delivered.', 'Dikira hanya apabila makanan bungkus dihantar.'),
-              style: context.text.bodyMedium),
-        ],
-        if (s.note != null) ...[
-          const SizedBox(height: 12),
-          AmberBanner(s.note!),
-        ],
-        const SizedBox(height: 16),
-        CardLabel(context.tr('Stock lines', 'Baris stok')),
-        if (stock.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(context.tr('No stock recorded yet.', 'Belum ada stok direkodkan.'), style: context.text.bodyLarge),
-          ),
-        for (final i in stock)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: AppCard(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text(i.name, style: context.text.titleMedium),
+    final danger = RiskStyle.of(RiskLevel.danger);
+    return SubPage(
+      title: d._supplyName(s),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(kMargin, 8, kMargin, 0),
+          child: AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(
+                  need == null
+                      ? context.tr('${amount(have)} in stock', '${amount(have)} dalam stok')
+                      : short > 0
+                          ? context.tr('Short by ${_qty(short)} ${s.unit}', 'Kurang ${_qty(short)} ${s.unit}')
+                          : context.tr('Enough for ${d._days} ${d._days == 1 ? 'day' : 'days'}', 'Cukup untuk ${d._days} hari'),
+                  style: context.text.headlineSmall!.copyWith(color: short > 0 ? danger.onTint : null, fontFeatures: AppText.tabular)),
+              if (need != null) ...[
+                const SizedBox(height: 12),
+                _Bar(value: need == 0 ? 1 : have / need, color: short > 0 ? danger.color : context.colors.primary),
+                const SizedBox(height: 12),
                 Text(
-                    '${amount(i.quantity)}${i.expiryDate == null ? '' : context.tr(' · expires ${_StaffDashboardState._date(i.expiryDate!)}', ' · luput ${_StaffDashboardState._date(i.expiryDate!)}')}',
-                    style: context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular)),
-                const SizedBox(height: 8),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  OutlinedButton(
-                    onPressed: () async {
-                      final n = await _askNumber(context, context.tr('Received', 'Diterima'), unit: s.unit);
-                      if (n == null || !context.mounted) return;
-                      await _change(() => w.resources.changeQuantity(w.session, i.id, n), context.tr('Added ${amount(n)} of ${i.name}.', 'Ditambah ${amount(n)} ${i.name}.'),
-                          () => w.resources.changeQuantity(w.session, i.id, -n));
-                    },
-                    child: Text(context.tr('Received', 'Diterima')),
-                  ),
-                  OutlinedButton(
-                    onPressed: () async {
-                      final n = await _askNumber(context, context.tr('Given out', 'Diagihkan'), unit: s.unit);
-                      if (n == null || !context.mounted) return;
-                      await _change(() => w.resources.changeQuantity(w.session, i.id, -n), context.tr('Gave out ${amount(n)} of ${i.name}.', 'Diagihkan ${amount(n)} ${i.name}.'),
-                          () => w.resources.changeQuantity(w.session, i.id, n));
-                    },
-                    child: Text(context.tr('Given out', 'Diagihkan')),
-                  ),
-                  if (others.isNotEmpty)
-                    TextButton(
-                      onPressed: () async {
-                        final to = others.length == 1
-                            ? others.first
-                            : await showDialog<ResourcePoint>(
-                                context: context,
-                                builder: (ctx) => SimpleDialog(title: Text(context.tr('Move to', 'Pindah ke')), children: [
-                                  for (final p in others) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, p), child: Text(p.name)),
-                                ]),
-                              );
-                        if (to == null || !context.mounted) return;
-                        final n = await _askNumber(context, context.tr('Move to ${to.name}', 'Pindah ke ${to.name}'), unit: s.unit);
-                        if (n == null || !context.mounted) return;
-                        InventoryItem? landed;
-                        await _change(() async => landed = await w.resources.transfer(w.session, i.id, to.id, n),
-                            context.tr('Moved ${amount(n)} to ${to.name}.', 'Dipindah ${amount(n)} ke ${to.name}.'),
-                            () => w.resources.transfer(w.session, landed!.id, i.resourcePointId, n));
-                      },
-                      child: Text(context.tr('Move to another store', 'Pindah ke stor lain')),
-                    ),
-                ]),
-              ]),
-            ),
+                  context.tr('You have ${amount(have)} and need ${amount(need)} for ${d._days} ${d._days == 1 ? 'day' : 'days'}.',
+                      'Anda ada ${amount(have)} dan perlu ${amount(need)} untuk ${d._days} hari.'),
+                  key: const ValueKey('supply-have-need'),
+                  style: context.text.bodyLarge,
+                ),
+              ],
+              if (s.counted) ...[
+                const SizedBox(height: 4),
+                Text(_rule(context, s), style: context.text.bodyMedium),
+              ],
+              if (s.plan != null && s.plan != d._plan) ...[
+                const SizedBox(height: 4),
+                Text(
+                    s.plan == FoodPlan.cook
+                        ? context.tr('Counted only when food is cooked at the centre.', 'Dikira hanya apabila makanan dimasak di pusat.')
+                        : context.tr('Counted only when meal packs are delivered.', 'Dikira hanya apabila makanan bungkus dihantar.'),
+                    style: context.text.bodyMedium),
+              ],
+            ]),
           ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () async {
-            await d._addStock(s);
-            if (mounted) setState(() {});
-          },
-          icon: const Icon(Icons.add),
-          label: Text(context.tr('Add stock line', 'Tambah baris stok')),
         ),
-        const SizedBox(height: 24),
-        CardLabel(context.tr('Why it is on the list', 'Sebab ia dalam senarai')),
-        for (final k in s.why)
-          if (ReliefSupplies.source(k) case final e?)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text('${e.finding}\n${e.cite.split('.').first}. DOI ${e.doi}', style: context.text.bodyMedium),
+        if (s.note != null) Padding(padding: const EdgeInsets.fromLTRB(kMargin, kGap, kMargin, 0), child: AmberBanner(s.note!)),
+        SectionHeader(context.tr('Stock at ${d._pointName(d._pointId)}', 'Stok di ${d._pointName(d._pointId)}')),
+        GroupCard(children: [
+          for (final i in stock) _stockRow(context, i, others),
+          LinkRow(
+            key: const ValueKey('supply-add-stock'),
+            icon: Icons.add,
+            label: context.tr('Add stock', 'Tambah stok'),
+            last: true,
+            onTap: () async {
+              await d._addStock(s);
+              if (mounted) setState(() {});
+            },
+          ),
+        ]),
+        if (s.why.isNotEmpty) ...[
+          const SizedBox(height: kGroupGap),
+          GroupCard(children: [
+            _OpenRow(
+              label: context.tr('Why it is on the list', 'Sebab ia dalam senarai'),
+              last: true,
+              children: [
+                for (final k in s.why)
+                  if (ReliefSupplies.source(k) case final e?)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text('${e.finding}\n${e.cite.split('.').first}. DOI ${e.doi}', style: context.text.bodyMedium),
+                    ),
+              ],
             ),
-      ]),
+          ]),
+        ],
+      ],
     );
   }
 

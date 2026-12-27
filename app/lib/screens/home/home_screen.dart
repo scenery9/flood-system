@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flood_core/flood_core.dart';
 import 'package:flutter/rendering.dart' show RenderOffstage;
 import 'package:flutter/services.dart';
@@ -7,6 +9,8 @@ import '../../app/app_controller.dart';
 import '../../app/forecast_text.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/level_bar.dart';
+import '../../widgets/no_forecast_note.dart';
 import '../../widgets/read_aloud_button.dart';
 import '../choose_location_screen.dart';
 import '../more/saved_areas_screen.dart';
@@ -40,12 +44,10 @@ class HomeScreen extends StatelessWidget {
                 : Padding(
                     key: const ValueKey('load-error'),
                     padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap),
-                    child: AppCard(child: Text(app.loadError!, style: context.text.bodyLarge)),
-                  ),
+                    child: _LoadError(noData: app.homeData == null)),
           ),
-          // Order chosen by the owner on 29 Nov 2026
           // Pages carry their own side margin, so cards slide out to the screen edge
-          const AreaCarousel(),
+          if (app.homeData != null) const AreaCarousel(),
           AppearSwitcher(
             child: app.dangerRain == null
                 ? null
@@ -54,47 +56,63 @@ class HomeScreen extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(kMargin, 0, kMargin, kGap),
                     child: DangerRainCard(app.dangerRain!)),
           ),
-          const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: FeatureGrid()),
-          const SizedBox(height: kGap),
+          // The one main action on Home. SOS is in the Danger checklist on Prepare.
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: kMargin),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FilledButton.icon(
-                  key: const ValueKey('go-centre'),
-                  onPressed: () => app.selectTab(AppTab.centres),
-                  icon: const Icon(Icons.directions),
-                  label: Text(context.tr('Go to relief centre', 'Pergi ke pusat pemindahan')),
-                ),
-                const SizedBox(height: kGap),
-                // SOS is in the Danger checklist on Prepare, not on Home
-                OutlinedButton.icon(
-                  key: const ValueKey('go-prepare'),
-                  onPressed: () => app.selectTab(AppTab.prepare),
-                  icon: const Icon(Icons.checklist),
-                  label: Text(context.tr('Preparation', 'Persediaan', '防灾准备')),
-                ),
-              ],
+            padding: const EdgeInsets.fromLTRB(kMargin, 4, kMargin, kGap),
+            child: FilledButton.icon(
+              key: const ValueKey('go-centre'),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+              onPressed: () => app.selectTab(AppTab.centres),
+              icon: const Icon(Icons.directions),
+              label: Text(context.tr('Go to relief centre', 'Pergi ke pusat pemindahan')),
             ),
           ),
-          if (area != null) ...[
-            const SizedBox(height: kGap),
-            // Forecast for the river shown on the area card
-            Padding(padding: const EdgeInsets.symmetric(horizontal: kMargin), child: ForecastCard(area: app.riverStatusFor(area))),
-          ],
+          const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: FeatureGrid()),
+          // Forecast for the river shown on the area card
+          if (area != null) ForecastCard(area: app.riverStatusFor(area)),
           if (area != null && kShowChecklistOnHome) ...[
-            const SizedBox(height: kGap),
+            const SizedBox(height: kGroupGap),
             const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: ChecklistSummaryCard()),
           ],
-          const SizedBox(height: kGap),
-          const Padding(padding: EdgeInsets.symmetric(horizontal: kMargin), child: HighRiskCard()),
-          NoteText(context.tr('AI forecast is a guide, not an official warning. Follow JPS and NADMA instructions.',
-              'Ramalan AI hanya panduan, bukan amaran rasmi. Ikut arahan JPS dan NADMA.')),
+          const HighRiskCard(),
+          NoteText(context.tr('AI forecast is only a guide. Follow JPS and NADMA.', 'Ramalan AI hanya panduan. Ikut JPS dan NADMA.',
+              'AI预测仅供参考。请听从JPS和NADMA。')),
         ],
       ),
     );
   }
+}
+
+/// Without any data it says so plainly, so an empty Home never looks like "all clear"
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.noData});
+  final bool noData;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(
+              noData
+                  ? context.tr('We could not get the river data', 'Data sungai tidak dapat diperoleh', '无法取得河流数据')
+                  : context.tr('We could not get new readings', 'Bacaan baharu tidak dapat diperoleh', '无法取得最新读数'),
+              style: context.text.titleLarge),
+          const SizedBox(height: 8),
+          Text(
+              noData
+                  ? context.tr('Check your internet, then try again. This does not mean the rivers are safe.',
+                      'Semak internet anda, kemudian cuba lagi. Ini tidak bermaksud sungai selamat.', '请检查网络后重试。这不代表河流安全。')
+                  : context.tr('You are seeing older readings. Check your internet, then try again.',
+                      'Anda melihat bacaan lama. Semak internet anda, kemudian cuba lagi.', '您看到的是较早的读数。请检查网络后重试。'),
+              style: context.text.bodyLarge),
+          const SizedBox(height: kGap),
+          OutlinedButton.icon(
+            key: const ValueKey('load-retry'),
+            onPressed: AppScope.of(context).refresh,
+            icon: const Icon(Icons.refresh),
+            label: Text(context.tr('Try again', 'Cuba lagi', '重试')),
+          ),
+        ]),
+      );
 }
 
 class AreaCarousel extends StatefulWidget {
@@ -215,7 +233,7 @@ class _AreaCarouselState extends State<AreaCarousel> {
                   },
                   itemBuilder: (context, p) => Padding(
                     padding: const EdgeInsets.symmetric(horizontal: kMargin),
-                    child: AreaCard(key: ValueKey('${areas[p % n].station.id}-$p'), status: areas[p % n]),
+                    child: AreaCard(key: ValueKey('${areas[p % n].station.id}-$p'), status: areas[p % n], fill: true),
                   ),
                 ),
               ),
@@ -337,10 +355,15 @@ String rainShort(BuildContext context, RainIntensity? i) => switch (i) {
 
 /// The amber notice shows only when the reading is late.
 class AreaCard extends StatelessWidget {
-  const AreaCard({super.key, required this.status, this.nearestMode = false});
+  const AreaCard({super.key, required this.status, this.nearestMode = false, this.fill = false});
+
+  /// Stretches to the given height, with the level bar and update line at the bottom
+  final bool fill;
   final StationStatus status;
 
   final bool nearestMode;
+
+  Widget _grow(Widget w) => fill ? Expanded(child: w) : w;
 
   @override
   Widget build(BuildContext context) {
@@ -351,17 +374,19 @@ class AreaCard extends StatelessWidget {
     final river = app.riverFor(s);
     final g = river?.gauge ?? s;
     final borrowed = river != null && !river.isOwnGauge;
+    // No distance when the gauge is at the same spot
+    final away = !borrowed || river.distanceKm! < 0.05 ? '' : ' ${river.distanceKm!.toStringAsFixed(1)} km';
     final known = g.level != null && !g.isStale;
     final stale = g.freshness == Freshness.stale;
     final t = g.station.thresholds;
     final noRiverGauge = river == null && s.station.thresholds == null && s.riverLevel == null;
 
-    String riverFoot;
+    String? riverFoot;
     if (noRiverGauge) {
       riverFoot = context.tr('No river gauge nearby', 'Tiada tolok sungai berdekatan', '附近没有河水位站');
     } else if (t == null) {
       riverFoot = context.tr('No risk level given', 'Tiada tahap risiko', '无风险级别');
-    } else {
+    } else if (!known) {
       final next = g.level == RiskLevel.danger || g.targetLevel == null ? RiskLevel.danger : g.targetLevel!;
       riverFoot = context.tr('${context.levelName(next)} at ${lineHeight(g, next)}', '${context.levelName(next)} pada ${lineHeight(g, next)}',
           '${lineHeight(g, next)} 为${context.levelName(next)}');
@@ -371,17 +396,22 @@ class AreaCard extends StatelessWidget {
         : (g.riverLevel != null ? metres(g.riverLevel!) : '—');
 
     final rain = app.rainFor(s);
-    final rainAgo = rain != null && rain.age >= StationStatus.delayedAfter ? ' (${formatAge(context, rain.age)})' : '';
+    // The bottom line gives the river time, so the rain time shows only when it is clearly older
+    final rainLate =
+        rain != null && rain.age >= StationStatus.delayedAfter && (g.age == null || rain.age - g.age! > const Duration(minutes: 30));
+    final rainKm = rain?.distanceKm?.toStringAsFixed(1);
     final rainFoot = rain == null
         ? context.tr('None within 10 km', 'Tiada dalam 10 km', '10 公里内没有')
-        : rain.isOwnGauge
-            ? context.tr('At this station$rainAgo', 'Di stesen ini$rainAgo', '本站$rainAgo')
-            : context.tr('Gauge ${rain.distanceKm!.toStringAsFixed(1)} km away$rainAgo', 'Tolok ${rain.distanceKm!.toStringAsFixed(1)} km$rainAgo',
-                '雨量站 ${rain.distanceKm!.toStringAsFixed(1)} 公里$rainAgo');
+        : [
+            if (!rain.isOwnGauge) context.tr('$rainKm km away', '$rainKm km dari sini', '距离 $rainKm 公里'),
+            if (rainLate) formatAge(context, rain.age),
+          ].join(', ');
     final rainHeavy = rain != null && rain.intensity.index >= RainIntensity.heavy.index;
     final now = DateTime.now();
+    final change = app.riverChangeFor(g);
     final riverSpell = known ? levelSpellText(context, g, now) : null;
     final rainSpell = rain == null ? null : rainSpellText(context, rain.gauge, now);
+    final rainShortSpell = rain == null ? null : rainSpellText(context, rain.gauge, now, short: true);
 
     // One amber line, JPS problem first, then outdated, then late
     final notice = noRiverGauge
@@ -398,6 +428,7 @@ class AreaCard extends StatelessWidget {
     final label = [
       '${s.station.name}$distance',
       context.tr('River level $riverValue', 'Paras sungai $riverValue', '河水位 $riverValue'),
+      if (change != null) RiverTrend.word(context, change),
       if (riverWord.isNotEmpty) riverWord,
       ?riverSpell,
       if (borrowed) context.tr('from ${g.station.name}', 'dari ${g.station.name}', '来自${g.station.name}'),
@@ -411,63 +442,28 @@ class AreaCard extends StatelessWidget {
       updatedSince(context, g),
     ].join('. ');
 
-    final pillStyle = FilledButton.styleFrom(
-      minimumSize: const Size(48, 44),
-      shape: const StadiumBorder(),
-      backgroundColor: c.primaryTint,
-      foregroundColor: c.primary,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-    );
-
     return AppCard(
       key: ValueKey('area-card-${s.station.id}'),
-      // The edit button's own touch space makes up the top gap, so name and bottom line sit 16 from the edges
-      padding: EdgeInsets.fromLTRB(16, nearestMode ? 16 : 4, 16, 16),
+      // The corner button's own touch space makes up the top gap, so name and bottom line sit 16 from the edges
+      padding: const EdgeInsets.fromLTRB(16, 4, 4, 16),
       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StationDetailScreen(stationId: g.station.id))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (nearestMode) ...[
-          Row(children: [
-            // Expanded keeps the button at the right edge
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(color: c.primaryTint, borderRadius: BorderRadius.circular(12)),
-                  child: Text(
-                    context.tr('Nearest to you', 'Paling dekat dengan anda', '离您最近'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.primary),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.tonal(
-              key: const ValueKey('save-nearest'),
-              style: pillStyle,
-              onPressed: () => app.follow(s.station.id),
-              child: Text(context.tr('Save area', 'Simpan kawasan', '保存地区')),
-            ),
-          ]),
-          const SizedBox(height: 8),
-        ],
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             // The card's own label below already reads the name
             child: ExcludeSemantics(
-              child: Padding(
-                // Lines the name up with the edit icon, 16 from the card top
-                padding: EdgeInsets.only(top: nearestMode ? 0 : 12),
-                child: Text('${s.station.name}$distance',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 18, height: 1.25, fontWeight: FontWeight.w700, color: c.text, fontFeatures: AppText.tabular)),
-              ),
+              child: _NameLine(s.station.name, distance),
             ),
           ),
-          if (!nearestMode)
+          if (nearestMode)
+            IconButton(
+              key: const ValueKey('save-nearest'),
+              tooltip: context.tr('Save area', 'Simpan kawasan', '保存地区'),
+              color: c.primary,
+              onPressed: () => app.follow(s.station.id),
+              icon: const Icon(Icons.star_border),
+            )
+          else
             IconButton(
               key: const ValueKey('change-area'),
               tooltip: context.tr('Edit saved areas', 'Edit kawasan disimpan', '编辑已保存地区'),
@@ -476,75 +472,121 @@ class AreaCard extends StatelessWidget {
               icon: const Icon(Icons.edit_outlined),
             ),
         ]),
-        Semantics(
+        if (nearestMode) Text(context.tr('Nearest to you', 'Paling dekat dengan anda', '离您最近'), style: context.text.bodyMedium),
+        _grow(Semantics(
           container: true,
           label: label,
           hint: context.tr('Open station details', 'Buka butiran stesen', '打开测站详情'),
           excludeSemantics: true,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('${s.station.district}, ${s.station.state}',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.textMuted)),
-            if (borrowed) ...[
-              const SizedBox(height: 2),
-              Text(
-                context.tr('River gauge ${river.distanceKm!.toStringAsFixed(1)} km: ${g.station.name}',
-                    'Tolok sungai ${river.distanceKm!.toStringAsFixed(1)} km: ${g.station.name}',
-                    '河水位站（${river.distanceKm!.toStringAsFixed(1)} 公里）：${g.station.name}'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: c.textMuted, fontFeatures: AppText.tabular),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('${s.station.district}, ${s.station.state}', maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodyMedium),
+              if (borrowed) ...[
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    context.tr('River gauge$away: ${g.station.name}',
+                        'Tolok sungai$away: ${g.station.name}',
+                        '河水位站$away：${g.station.name}'),
+                    maxLines: 1,
+                    style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular),
+                  ),
+                ),
+              ],
+              if (notice != null) ...[const SizedBox(height: 12), AmberBanner(notice)],
+              const SizedBox(height: 16),
+              IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(
+                    child: MetricTile(
+                      key: const ValueKey('tile-river'),
+                      title: context.tr('River level', 'Paras sungai', '河水位'),
+                      // The level itself is on the bar below
+                      pill: issuePill == null ? null : StatusPill(text: issuePill, color: RiskStyle.of(null).onTint, tint: RiskStyle.of(null).tint),
+                      value: riverValue,
+                      trend: change == null ? null : RiverTrend(change, small: true),
+                      valueMuted: noRiverGauge || stale || g.riverLevel == null,
+                      footer: [?riverSpell, ?riverFoot].join('\n'),
+                    ),
+                  ),
+                  VerticalDivider(width: 33, thickness: 1, color: c.divider),
+                  Expanded(
+                    child: MetricTile(
+                      key: const ValueKey('tile-rain'),
+                      title: context.tr('Rain now', 'Hujan kini', '目前降雨'),
+                      // Only heavy rain is worth a label
+                      pill: !rainHeavy
+                          ? null
+                          : StatusPill(
+                              text: rainShort(context, rain.intensity),
+                              color: RiskStyle.of(RiskLevel.warning).onTint,
+                              tint: RiskStyle.of(RiskLevel.warning).tint),
+                      value: rain == null
+                          ? context.tr('No gauge', 'Tiada tolok', '无测站')
+                          : context.tr('${rain.mmPerHr.toStringAsFixed(1)} mm/h', '${rain.mmPerHr.toStringAsFixed(1)} mm/j',
+                              '${rain.mmPerHr.toStringAsFixed(1)} 毫米/时'),
+                      valueMuted: rain == null,
+                      footer: [?rainShortSpell, if (rainFoot.isNotEmpty) rainFoot].join('\n'),
+                    ),
+                  ),
+                ]),
               ),
-            ],
-            if (notice != null) ...[const SizedBox(height: 12), AmberBanner(notice)],
-            const SizedBox(height: 12),
-            IntrinsicHeight(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Expanded(
-                  child: MetricTile(
-                    key: const ValueKey('tile-river'),
-                    title: context.tr('River level', 'Paras sungai', '河水位'),
-                    // No icon, so it fits beside the title
-                    pill: known
-                        ? StatusPill(text: context.levelName(g.level), color: RiskStyle.of(g.level).onTint, tint: RiskStyle.of(g.level).tint)
-                        : (issuePill == null ? null : StatusPill(text: issuePill, color: RiskStyle.of(null).onTint, tint: RiskStyle.of(null).tint)),
-                    value: riverValue,
-                    valueMuted: noRiverGauge || stale || g.riverLevel == null,
-                    footer: riverSpell == null ? riverFoot : '$riverSpell\n$riverFoot',
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: MetricTile(
-                    key: const ValueKey('tile-rain'),
-                    title: context.tr('Rainfall', 'Hujan', '雨量'),
-                    pill: rain == null
-                        ? null
-                        : StatusPill(
-                            text: rainShort(context, rain.intensity),
-                            color: rainHeavy ? RiskStyle.of(RiskLevel.warning).onTint : c.primary,
-                            tint: rainHeavy ? RiskStyle.of(RiskLevel.warning).tint : c.primaryTint,
-                          ),
-                    value: rain == null
-                        ? context.tr('No gauge', 'Tiada tolok', '无测站')
-                        : context.tr('${rain.mmPerHr.toStringAsFixed(1)} mm/h', '${rain.mmPerHr.toStringAsFixed(1)} mm/j',
-                            '${rain.mmPerHr.toStringAsFixed(1)} 毫米/时'),
-                    valueMuted: rain == null,
-                    footer: rainSpell == null ? rainFoot : '$rainSpell\n$rainFoot',
-                  ),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 12),
-            SourceLine(g),
-          ]),
-        ),
+              // Spare height goes to the notes above, so the level bar sits at the same place on every card
+              if (fill) const Spacer(),
+              if (known) ...[const SizedBox(height: 16), LevelBar(g.level!, thresholds: t)],
+              const SizedBox(height: 12),
+              SourceLine(g, oneLine: true),
+            ]),
+          ),
+        )),
       ]),
     );
   }
 }
 
+/// Name and distance on one line. A long name gets smaller, down to 13, then ends with "…".
+class _NameLine extends StatelessWidget {
+  const _NameLine(this.name, this.distance);
+  final String name;
+  final String distance;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.text.titleLarge!.copyWith(fontWeight: FontWeight.w700);
+    final size = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+    return SizedBox(
+      // Fixed height, so a smaller name does not move the rest of the card
+      height: math.max(48, size * 1.4),
+      child: LayoutBuilder(
+        builder: (context, box) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: box.maxWidth * math.max(1, size / 13)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+                if (distance.isNotEmpty)
+                  Text(distance, maxLines: 1, style: context.text.bodyMedium!.copyWith(fontWeight: FontWeight.w500, fontFeatures: AppText.tabular)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One number with its title above and where it comes from below
 class MetricTile extends StatelessWidget {
-  const MetricTile({super.key, required this.title, required this.value, required this.footer, this.pill, this.valueMuted = false});
+  const MetricTile({super.key, required this.title, required this.value, required this.footer, this.pill, this.trend, this.valueMuted = false});
+  final Widget? trend;
   final String title;
   final Widget? pill;
   final String value;
@@ -555,42 +597,25 @@ class MetricTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final noValue = valueMuted && !RegExp(r'\d').hasMatch(value); // "No gauge", "—"
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: c.cardBorder == null ? null : Border.all(color: c.divider),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.textMuted)),
-          ?pill,
-        ]),
-        const SizedBox(height: 6),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            value,
-            maxLines: 1,
-            style: noValue
-                ? TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: c.textMuted)
-                : TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: AppText.tabular,
-                    color: valueMuted ? const Color(0xFF475569) : c.text,
-                  ),
-          ),
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: context.text.bodyMedium),
+      if (pill != null) Padding(padding: const EdgeInsets.only(top: 4), child: pill),
+      const SizedBox(height: 2),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          value,
+          maxLines: 1,
+          style: noValue
+              ? context.text.titleMedium!.copyWith(color: c.textMuted)
+              : context.text.headlineSmall!.copyWith(fontFeatures: AppText.tabular, color: valueMuted ? const Color(0xFF475569) : null),
         ),
-        const SizedBox(height: 4),
-        Text(footer,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: c.textMuted, fontFeatures: AppText.tabular)),
-      ]),
-    );
+      ),
+      const SizedBox(height: 2),
+      ?trend,
+      if (footer.isNotEmpty) Text(footer, style: TextStyle(fontSize: 12, height: 1.3, color: c.textMuted, fontFeatures: AppText.tabular)),
+    ]);
   }
 }
 
@@ -607,89 +632,78 @@ class ForecastCard extends StatelessWidget {
     // The chance is for the place, not only its river
     final chance = app.areaChanceFor(app.currentArea ?? area);
     final hours = f?.horizonHours ?? 3;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: c.primaryTint, borderRadius: BorderRadius.circular(12)),
-              child: Icon(Icons.auto_graph, color: c.primary),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(context.tr('AI flood forecast', 'Ramalan banjir AI', 'AI洪水预测'),
-                    style: context.text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
-                Text(short, key: const ValueKey('forecast-place'), style: context.text.bodyMedium!.copyWith(color: c.textMuted)),
-              ]),
-            ),
-          ]),
-          if (f != null && f.isPracticeData) ...[
-            const SizedBox(height: 12),
-            Builder(builder: (context) {
-              final tag = TagBadge(
-                key: const ValueKey('practice-forecast'),
-                text: context.tr('Practice forecast', 'Ramalan latihan', '练习预测'),
-                color: const Color(0xFF7A4A00),
-                tint: const Color(0xFFFFF1D6),
-                icon: Icons.science_outlined,
-              );
-              final note = Text(context.tr('Not real predictions yet', 'Belum ramalan sebenar', '尚非真实预测'),
-                  style: context.text.bodyMedium!.copyWith(color: c.textMuted));
-                // Large text puts the tag above the note
-              return largeText(context)
-                  ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [tag, const SizedBox(height: 4), note])
-                  : Row(children: [IntrinsicWidth(child: tag), const SizedBox(width: 8), Expanded(child: note)]);
-            }),
-          ],
-          const SizedBox(height: 20),
-          Semantics(header: true, child: CardLabel(context.tr('Next $hours hours', '$hours jam akan datang', '未来 $hours 小时'))),
-          const SizedBox(height: 4),
-          if (f == null) ...[
-            Text(context.tr('No forecast for this area right now', 'Tiada ramalan untuk kawasan ini sekarang'), style: context.text.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-                app.forecast == null
-                    ? context.tr('Forecast not loaded', 'Ramalan belum dimuatkan')
-                    : (app.forecast!.unavailableReason ?? context.tr('The AI has no forecast for this station.', 'AI tiada ramalan untuk stesen ini.')),
-                style: context.text.bodyMedium),
-          ] else ...[
-            // Gauge, range and reasons are on the Why screen
-            Text(forecastSummary(context, f), style: context.text.titleLarge!.copyWith(fontWeight: FontWeight.w700)),
-          ],
-          if (chance != null) ...[
-            const SizedBox(height: 16),
-            Divider(height: 1, color: c.divider),
-            const SizedBox(height: 16),
-            AreaChanceBlock(chance, compact: true),
-          ],
-          if (f != null) ...[
-            const SizedBox(height: 16),
-            Divider(height: 1, color: c.divider),
-            const SizedBox(height: 12),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ReadAloudButton(id: 'forecast-${area.station.id}', text: () => forecastSpeech(context, area, f)),
-                TextButton.icon(
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForecastWhyScreen(stationId: area.station.id))),
-                  iconAlignment: IconAlignment.end,
-                  icon: const Icon(Icons.chevron_right),
-                  label: Text(context.tr('Why does the AI say this?', 'Kenapa AI kata begini?')),
+    // With no forecast here, read aloud and Why use the named nearby river
+    final source = f != null ? area : chance?.nearest.gauge;
+    final sf = f ?? (source == null ? null : app.cardForecastFor(source.station.id));
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionHeader(context.tr('AI flood forecast, next $hours hours', 'Ramalan banjir AI, $hours jam akan datang', 'AI洪水预测，未来 $hours 小时')),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: kMargin),
+        child: AppCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(short, key: const ValueKey('forecast-place'), style: context.text.bodyMedium),
+            if (f != null && f.isPracticeData) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TagBadge(
+                  key: const ValueKey('practice-forecast'),
+                  text: context.tr('Practice forecast, not real yet', 'Ramalan latihan, belum sebenar', '练习预测，尚非真实'),
+                  color: const Color(0xFF7A4A00),
+                  tint: const Color(0xFFFFF1D6),
+                  icon: Icons.science_outlined,
                 ),
+              ),
+              if (app.forecast?.replacedBecause case final why?) ...[
+                const SizedBox(height: 8),
+                Text(forecastFailedText(context, why, canPull: true), key: const ValueKey('forecast-failed'), style: context.text.bodyMedium),
               ],
-            ),
-          ],
-        ],
+            ],
+            const SizedBox(height: 8),
+            if (f != null) ...[
+              // Gauge, range and reasons are on the Why screen
+              Text(forecastSummary(context, f, short: true), style: context.text.titleLarge!.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(forecastForTime(context, f), key: const ValueKey('forecast-time'), style: context.text.bodySmall!.copyWith(color: c.textMuted)),
+              if (chance != null) const SizedBox(height: 16),
+            ],
+            if (chance != null) AreaChanceBlock(chance, compact: true),
+            if (f == null) ...[
+              if (chance != null) const SizedBox(height: 12),
+              NoForecastNote(area.station.id,
+                  key: const ValueKey('no-forecast'),
+                  canPull: true,
+                  showReason: false,
+                  style: chance == null ? context.text.bodyLarge : context.text.bodyMedium),
+              if (chance != null && !chance.nearest.atDanger && !chance.nearest.fromModel)
+                Text(context.tr('This chance comes from past river records.', 'Peluang ini daripada rekod sungai yang lalu.', '此概率来自过去的河流记录。'),
+                    style: context.text.bodyMedium),
+            ],
+            if (source != null && sf != null) ...[
+              const SizedBox(height: 16),
+              Divider(height: 1, color: c.divider),
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ReadAloudButton(id: 'forecast-${source.station.id}', text: () => forecastSpeech(context, source, sf)),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForecastWhyScreen(stationId: source.station.id))),
+                    iconAlignment: IconAlignment.end,
+                    icon: const Icon(Icons.chevron_right),
+                    label: Text(context.tr('Why does the AI say this?', 'Kenapa AI kata begini?')),
+                  ),
+                ],
+              ),
+            ],
+          ]),
+        ),
       ),
-    );
+    ]);
   }
 }
 
@@ -742,50 +756,50 @@ class ChecklistSummaryCard extends StatelessWidget {
   }
 }
 
+/// Stations at Alert or above under one heading per level, so long names get the full width
 class HighRiskCard extends StatelessWidget {
   const HighRiskCard({super.key});
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final list = app.homeData?.highRisk ?? const <StationStatus>[];
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CardLabel(context.tr('High risk now', 'Risiko tinggi sekarang')),
-          if (list.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(context.tr('No stations at Alert or above.', 'Tiada stesen pada tahap Waspada atau lebih.'), style: context.text.bodyLarge),
+    final data = app.homeData;
+    final list = data?.highRisk ?? const <StationStatus>[];
+    RiskLevel? levelOf(StationStatus s) => data!.isForecastOnly(s.station.id) ? app.jointFor(s.station.id)!.outlook : s.level;
+    final groups = [
+      for (final l in RiskLevel.values.reversed)
+        if ([for (final s in list) if (levelOf(s) == l) s] case final rows when rows.isNotEmpty) (l, rows),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionHeader(context.tr('High risk now', 'Risiko tinggi sekarang')),
+      GroupCard(children: [
+        if (list.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                  data == null
+                      ? context.tr('Not known. The river data did not load.', 'Tidak diketahui. Data sungai tidak dimuatkan.', '未知。河流数据未能载入。')
+                      : context.tr('No stations at Alert or above.', 'Tiada stesen pada tahap Waspada atau lebih.'),
+                  style: context.text.bodyLarge),
             ),
-          for (var k = 0; k < list.length; k++)
-            Semantics(
-              button: true,
-              child: InkWell(
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StationDetailScreen(stationId: list[k].station.id))),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 56),
-                  decoration: BoxDecoration(
-                      border: k == list.length - 1 ? null : Border(bottom: BorderSide(color: context.colors.divider))),
-                  child: Row(children: [
-                    Expanded(child: Text(list[k].station.name, style: context.text.bodyLarge)),
-                    if (app.homeData!.isForecastOnly(list[k].station.id)) ...[
-                      Text(context.tr('Forecast', 'Ramalan', '预报'),
-                          style: context.text.bodyMedium!.copyWith(fontWeight: FontWeight.w600)),
-                      const SizedBox(width: 6),
-                      RiskBadge(app.jointFor(list[k].station.id)!.outlook),
-                    ] else
-                      RiskBadge(list[k].level),
-                    const SizedBox(width: 4),
-                    const Chevron(),
-                  ]),
-                ),
-              ),
+          ),
+        for (final (g, (level, rows)) in groups.indexed) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Align(alignment: Alignment.centerLeft, child: Semantics(header: true, child: RiskBadge(level))),
+          ),
+          for (final (i, s) in rows.indexed)
+            LinkRow(
+              label: s.station.name,
+              subtitle: data!.isForecastOnly(s.station.id) ? context.tr('Forecast', 'Ramalan', '预报') : null,
+              last: i == rows.length - 1,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StationDetailScreen(stationId: s.station.id))),
             ),
+          if (g < groups.length - 1) Divider(height: 1, color: context.colors.divider),
         ],
-      ),
-    );
+      ]),
+    ]);
   }
 }

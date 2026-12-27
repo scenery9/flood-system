@@ -8,6 +8,8 @@ import '../../widgets/choices.dart';
 import '../../widgets/common.dart';
 import '../../widgets/result_dialog.dart';
 import '../prepare/household_setup_screen.dart' show HouseholdGroups;
+import 'centre_changed_notice.dart';
+import 'route_screen.dart';
 
 /// Buttons only, except an optional "Other" note.
 class HeadcountScreen extends StatelessWidget {
@@ -140,24 +142,9 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
     });
   }
 
+  /// The pop-up has Undo, so it does not ask first
   Future<void> _remove() async {
     final app = AppScope.read(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(context.tr('Remove your headcount?', 'Buang kiraan anda?', '移除您的人数登记？')),
-        content: Text(context.tr('The centre will no longer count your household.', 'Pusat tidak lagi mengira isi rumah anda.',
-            '中心将不再计算您的家庭人数。')),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(d).pop(false), child: Text(context.tr('Cancel', 'Batal', '取消'))),
-          TextButton(
-              key: const ValueKey('headcount-remove-yes'),
-              onPressed: () => Navigator.of(d).pop(true),
-              child: Text(context.tr('Remove', 'Buang', '移除'))),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
     final before = app.headcount;
     await saveAndShow(context,
         action: app.removeHeadcount,
@@ -183,10 +170,14 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
     final h = app.headcount;
     final sent = h != null && !_editing;
     final here = h?.centreId == null || h?.centreId == widget.centre.id;
+    final sentTo = sent && !here ? app.centres.where((x) => x.point.id == h.centreId).firstOrNull?.point : null;
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        Padding(
+        CentreChangedNotice(app.centreNow(sentTo ?? widget.centre)),
+        // Once sent, the card below names the centre
+        if (!sent)
+          Padding(
           padding: const EdgeInsets.fromLTRB(kMargin + 16, 16, kMargin + 16, 0),
           child: Text(widget.centre.name, style: context.text.headlineSmall),
         ),
@@ -200,52 +191,67 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
   }
 
   List<Widget> _sentView(BuildContext context, MyHeadcount h, bool here) {
-    final c = context.colors;
-    final people = context.tr('${h.total} ${h.total == 1 ? 'person' : 'people'}', '${h.total} orang', '${h.total} 人');
+    final app = AppScope.of(context);
     final now = DateTime.now();
     final held = now.isBefore(h.expiresAt);
+    final waiting = h.status == HeadcountStatus.onTheWay && held;
+    final name = h.centreName ?? widget.centre.name;
     // Rounded up, so "1 more hour" shows until the hold ends
     final hoursLeft = (h.expiresAt.difference(now).inMinutes / 60).ceil().clamp(0, holdPlacesFor.inHours);
+    final centre = here ? widget.centre : app.centres.where((x) => x.point.id == h.centreId).firstOrNull?.point;
+    final good = waiting || h.status == HeadcountStatus.arrived;
+    final s = RiskStyle.of(good ? RiskLevel.normal : null);
+    final needs = [for (final n in _chipNeeds) if (h.needs.contains(n)) n == SpecialNeed.other && h.otherNeed.isNotEmpty ? h.otherNeed : _needName(n)];
+    final facts = [
+      (context.tr('People', 'Orang', '人数'), '${h.total}'),
+      if (h.elderly > 0) (context.tr('Aged 60+', 'Berumur 60+', '60岁以上'), '${h.elderly}'),
+      if (h.babies > 0) (context.tr('Babies or toddlers', 'Bayi', '婴幼儿'), '${h.babies}'),
+      if (h.children > 0) (context.tr('Children', 'Kanak-kanak', '儿童'), '${h.children}'),
+      if (h.reducedMobility > 0) (context.tr('Wheelchair or walking aid', 'Kerusi roda atau alat bantu jalan', '轮椅或助行器'), '${h.reducedMobility}'),
+      if (h.padUsers > 0) (context.tr('Need sanitary pads', 'Perlu tuala wanita', '需要卫生巾'), '${h.padUsers}'),
+      if (h.pets > 0) (context.tr('Pets', 'Haiwan peliharaan', '宠物'), '${h.pets}'),
+      if (needs.isNotEmpty) (context.tr('Needs', 'Keperluan', '需要'), needs.join(', ')),
+    ];
     return [
       const SizedBox(height: kGap),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: kMargin),
         child: AppCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            CardLabel(context.tr('Sent to', 'Dihantar kepada', '已发送至')),
-            Text(h.centreName ?? widget.centre.name, key: const ValueKey('headcount-centre'), style: context.text.titleLarge),
-            if (!here)
-              Text(context.tr('This is a different centre from the one on this page.', 'Ini pusat yang berlainan daripada pusat di halaman ini.',
-                  '这与本页的中心不同。'), style: context.text.bodyMedium),
-            const SizedBox(height: 4),
-            Text(
-                [
-                  people,
-                  if (h.elderly > 0) context.tr('${h.elderly} aged 60+', '${h.elderly} berumur 60+', '${h.elderly} 名60岁以上'),
-                  if (h.babies > 0) context.tr('${h.babies} baby or toddler', '${h.babies} bayi', '${h.babies} 名婴幼儿'),
-                  if (h.children > 0) context.tr('${h.children} ${h.children == 1 ? 'child' : 'children'}', '${h.children} kanak-kanak', '${h.children} 名儿童'),
-                  if (h.reducedMobility > 0) context.tr('${h.reducedMobility} with wheelchair or walking aid', '${h.reducedMobility} dengan kerusi roda atau alat bantu jalan',
-                      '${h.reducedMobility} 人使用轮椅或助行器'),
-                  if (h.padUsers > 0) context.tr('${h.padUsers} need sanitary pads', '${h.padUsers} perlu tuala wanita', '${h.padUsers} 人需要卫生巾'),
-                  if (h.pets > 0) context.tr('${h.pets} ${h.pets == 1 ? 'pet' : 'pets'}', '${h.pets} haiwan peliharaan', '${h.pets} 只宠物'),
-                ].join(' · '),
-                style: context.text.bodyLarge!.copyWith(color: c.textMuted, fontFeatures: AppText.tabular)),
-            if (h.needs.any(_chipNeeds.contains))
-              Text([for (final n in _chipNeeds) if (h.needs.contains(n)) n == SpecialNeed.other && h.otherNeed.isNotEmpty ? h.otherNeed : _needName(n)].join(', '),
+            Row(children: [
+              ExcludeSemantics(
+                child: CircleAvatar(
+                    radius: 20, backgroundColor: s.tint, child: Icon(good ? Icons.check_circle : Icons.info_outline, size: 22, color: s.onTint)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                    key: const ValueKey('headcount-status'),
+                    switch (h.status) {
+                      HeadcountStatus.onTheWay when !held => context.tr('Not checked in at $name', 'Belum didaftar masuk di $name', '未在$name登记入住'),
+                      HeadcountStatus.onTheWay => context.tr('$name expects you', '$name menunggu anda', '$name正等候您'),
+                      HeadcountStatus.arrived => context.tr('Checked in at $name', 'Sudah didaftar masuk di $name', '已在$name登记入住'),
+                      HeadcountStatus.left => context.tr('$name is not expecting you', '$name tidak menunggu anda', '$name没有在等候您'),
+                    },
+                    style: context.text.titleLarge),
+              ),
+            ]),
+            if (!here) ...[
+              const SizedBox(height: 8),
+              Text(context.tr('This is a different centre from the one you opened.', 'Ini pusat yang berlainan daripada yang anda buka.', '这与您打开的中心不同。'),
                   style: context.text.bodyMedium),
-            const SizedBox(height: 16),
-            CardLabel(context.tr('Status', 'Status', '状态')),
-            const SizedBox(height: 4),
-            Text(
-                key: const ValueKey('headcount-status'),
-                switch (h.status) {
-                  HeadcountStatus.onTheWay when !held => context.tr('Not checked in', 'Belum didaftar masuk', '未登记入住'),
-                  HeadcountStatus.onTheWay => context.tr('On the way', 'Dalam perjalanan', '在路上'),
-                  HeadcountStatus.arrived => context.tr('Checked in at the centre', 'Sudah didaftar masuk di pusat', '已在中心登记入住'),
-                  HeadcountStatus.left => context.tr('Left the centre', 'Sudah keluar dari pusat', '已离开中心'),
-                },
-                style: context.text.titleMedium),
-            const SizedBox(height: 4),
+            ],
+            if (waiting) ...[
+              const SizedBox(height: 16),
+              ExcludeSemantics(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                      value: hoursLeft / holdPlacesFor.inHours, minHeight: 8, color: s.color, backgroundColor: const Color(0xFFD5DAE0)),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
             Text(
                 switch (h.status) {
                   HeadcountStatus.onTheWay when !held => context.tr(
@@ -253,43 +259,69 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
                       'Tempat anda telah ditahan selama 6 jam dan kini dilepaskan. Hantar semula jika anda masih akan datang.',
                       '您的位置已保留 6 小时，现已释放。如仍要前往，请重新发送。'),
                   HeadcountStatus.onTheWay => context.tr(
-                      'Places held for you for $hoursLeft more ${hoursLeft == 1 ? 'hour' : 'hours'}. When you arrive, centre staff will check you in.',
-                      'Tempat ditahan untuk anda selama $hoursLeft jam lagi. Apabila tiba, kakitangan pusat akan mendaftar masuk anda.',
-                      '为您保留位置 $hoursLeft 小时。到达后，中心工作人员会为您登记。'),
+                      'Your places are held for $hoursLeft more ${hoursLeft == 1 ? 'hour' : 'hours'}. Staff will check you in when you arrive.',
+                      'Tempat anda ditahan selama $hoursLeft jam lagi. Kakitangan akan mendaftar masuk anda apabila tiba.',
+                      '您的位置再保留 $hoursLeft 小时。到达后工作人员会为您登记。'),
                   HeadcountStatus.arrived => context.tr('Please tell the centre staff when you leave.',
                       'Sila maklumkan kakitangan pusat apabila anda keluar.', '离开时请告知中心工作人员。'),
-                  HeadcountStatus.left => context.tr('You are no longer counted at this centre.', 'Anda tidak lagi dikira di pusat ini.', '您已不再计入此中心人数。'),
+                  HeadcountStatus.left => context.tr('Your places are given back.', 'Tempat anda telah dilepaskan.', '您的位置已释放。'),
                 },
-                style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
-            if (h.status == HeadcountStatus.onTheWay && held) ...[
+                style: context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular)),
+            const SizedBox(height: 8),
+            for (final (label, value) in facts)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: Text(label, style: context.text.bodyLarge!.copyWith(color: context.colors.textMuted))),
+                  const SizedBox(width: 16),
+                  Expanded(
+                      child: Text(value,
+                          textAlign: TextAlign.end,
+                          style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600, fontFeatures: AppText.tabular))),
+                ]),
+              ),
+            if (waiting && centre != null) ...[
               const SizedBox(height: 8),
-              OutlinedButton(
-                key: const ValueKey('headcount-not-coming'),
-                onPressed: () async {
-                  final app = AppScope.read(context);
-                  await saveAndShow(context,
-                      action: () => app.setHeadcountStatus(HeadcountStatus.left),
-                      done: context.tr('Your places are given back.', 'Tempat anda telah dilepaskan.', '您的位置已释放。'),
-                      detail: context.tr('The centre knows you are not coming.', 'Pusat tahu anda tidak datang.', '中心知道您不来了。'),
-                      undo: () => app.setHeadcountStatus(HeadcountStatus.onTheWay));
-                },
-                child: Text(context.tr("We're not coming", 'Kami tidak jadi datang', '我们不来了')),
+              FilledButton.icon(
+                key: const ValueKey('headcount-route'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RouteScreen(centre: centre))),
+                icon: const Icon(Icons.directions),
+                label: Text(context.tr('Show route', 'Tunjuk laluan', '显示路线')),
               ),
             ],
-            const SizedBox(height: 16),
-            FilledButton.tonal(
-              key: const ValueKey('headcount-edit'),
-              onPressed: () => setState(() => _editing = true),
-              child: Text(context.tr('Change and send again', 'Ubah dan hantar semula', '修改并重新发送')),
-            ),
-            TextButton(
-              key: const ValueKey('headcount-remove'),
-              onPressed: _remove,
-              child: Text(context.tr('Remove my headcount', 'Buang kiraan saya', '移除我的人数登记')),
-            ),
           ]),
         ),
       ),
+      const SizedBox(height: kGap),
+      GroupCard(children: [
+        LinkRow(
+          key: const ValueKey('headcount-edit'),
+          label: good
+              ? context.tr('Change who is coming', 'Tukar siapa yang datang', '更改前往的人')
+              : context.tr('Send again', 'Hantar semula', '重新发送'),
+          onTap: () => setState(() => _editing = true),
+        ),
+        // One row for stopping: give the places back while they are held, else clear the old headcount
+        if (waiting)
+          LinkRow(
+            key: const ValueKey('headcount-not-coming'),
+            label: context.tr("We're not coming", 'Kami tidak jadi datang', '我们不来了'),
+            subtitle: context.tr('Gives your places back', 'Tempat anda dilepaskan', '释放您的位置'),
+            last: true,
+            onTap: () => saveAndShow(context,
+                action: () => app.setHeadcountStatus(HeadcountStatus.left),
+                done: context.tr('Your places are given back.', 'Tempat anda telah dilepaskan.', '您的位置已释放。'),
+                detail: context.tr('The centre knows you are not coming.', 'Pusat tahu anda tidak datang.', '中心知道您不来了。'),
+                undo: () => app.setHeadcountStatus(HeadcountStatus.onTheWay)),
+          )
+        else
+          LinkRow(
+            key: const ValueKey('headcount-remove'),
+            label: context.tr('Remove my headcount', 'Buang kiraan saya', '移除我的人数登记'),
+            last: true,
+            onTap: _remove,
+          ),
+      ]),
     ];
   }
 
@@ -372,7 +404,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
             style: context.text.bodyLarge,
             decoration: InputDecoration(
               labelText: context.tr('Other need (optional)', 'Keperluan lain (pilihan)', '其他需要（可选）'),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(kCardRadius)),
             ),
           ),
         ),

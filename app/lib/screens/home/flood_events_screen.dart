@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/skeleton.dart';
 import '../../widgets/result_dialog.dart';
 import 'station_detail_screen.dart';
 
@@ -46,6 +47,7 @@ class _FloodEventsScreenState extends State<FloodEventsScreen> {
           child: FutureBuilder<List<FloodEvent>>(
             future: _load,
             builder: (context, snap) {
+              final loading = snap.connectionState == ConnectionState.waiting && snap.data == null;
               final all = snap.data ?? const <FloodEvent>[];
               final ongoing = [for (final e in all) if (e.ongoing) e];
               final settled = [for (final e in all) if (!e.ongoing) e]
@@ -60,40 +62,46 @@ class _FloodEventsScreenState extends State<FloodEventsScreen> {
                       key: const ValueKey('floods-show'),
                       values: _Show.values,
                       selected: _show,
-                      label: (v) => v == _Show.ongoing
-                          ? context.tr('Ongoing (${ongoing.length})', 'Semasa (${ongoing.length})', '进行中（${ongoing.length}）')
-                          : context.tr('Settled (${settled.length})', 'Selesai (${settled.length})', '已结束（${settled.length}）'),
+                      // No number until the list has loaded, so it never says 0 too early
+                      label: (v) {
+                        final n = snap.data == null ? '' : ' (${(v == _Show.ongoing ? ongoing : settled).length})';
+                        return v == _Show.ongoing ? context.tr('Ongoing$n', 'Semasa$n', '进行中$n') : context.tr('Settled$n', 'Selesai$n', '已结束$n');
+                      },
                       onChanged: (v) => setState(() => _show = v),
                     ),
                   ),
                   if (app.deps.floodEvents == null)
                     NoteText(context.tr('Flood reports are not set up in this version of the app.',
                         'Laporan banjir belum disediakan dalam versi aplikasi ini.', '此版本的应用尚未设置水灾报告。'))
-                  else if (snap.connectionState == ConnectionState.waiting && snap.data == null)
-                    const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
-                  else if (snap.hasError)
-                    NoteText(context.tr('Could not load flood reports. Pull down to try again.',
-                        'Laporan banjir tidak dapat dimuatkan. Tarik ke bawah untuk cuba lagi.', '无法载入水灾报告。下拉重试。'))
-                  else ...[
-                    SectionHeader(_show == _Show.ongoing
-                        ? context.tr('Floods going on now', 'Banjir yang sedang berlaku', '目前正在发生的水灾')
-                        : context.tr('Floods that have ended', 'Banjir yang telah berakhir', '已结束的水灾')),
-                    if (list.isEmpty)
-                      GroupCard(children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          child: Text(
-                              _show == _Show.ongoing
-                                  ? context.tr('No floods reported by JKR right now.', 'Tiada banjir dilaporkan oleh JKR sekarang.', '目前 JKR 没有报告水灾。')
-                                  : context.tr('No settled floods yet.', 'Belum ada banjir yang selesai.', '暂无已结束的水灾。'),
-                              style: context.text.bodyLarge),
-                        ),
-                      ])
-                    else
-                      GroupCard(children: [
-                        for (var i = 0; i < list.length; i++) _EventRow(event: list[i], last: i == list.length - 1),
-                      ]),
-                  ],
+                  else
+                    LoadingFade(
+                      loading: loading,
+                      child: loading
+                          ? const Padding(padding: EdgeInsets.only(top: 16), child: SkeletonList(rows: 4, dot: true))
+                          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                              if (snap.hasError)
+                                NoteText(context.tr('Could not load flood reports. Pull down to try again.',
+                                    'Laporan banjir tidak dapat dimuatkan. Tarik ke bawah untuk cuba lagi.', '无法载入水灾报告。下拉重试。'))
+                              else ...[
+                                const SizedBox(height: 16),
+                                if (list.isEmpty)
+                                  GroupCard(children: [
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(vertical: 16),
+                                      child: Text(
+                                          _show == _Show.ongoing
+                                              ? context.tr('No floods reported by JKR right now.', 'Tiada banjir dilaporkan oleh JKR sekarang.', '目前 JKR 没有报告水灾。')
+                                              : context.tr('No settled floods yet.', 'Belum ada banjir yang selesai.', '暂无已结束的水灾。'),
+                                          style: context.text.bodyLarge),
+                                    ),
+                                  ])
+                                else
+                                  GroupCard(children: [
+                                    for (var i = 0; i < list.length; i++) _EventRow(event: list[i], last: i == list.length - 1),
+                                  ]),
+                              ],
+                            ]),
+                    ),
                   MoreInfo(context.tr(
                       'From JKR\'s road disaster reports (bencana.jkr.gov.my), checked about twice a day. A flood counts as settled when JKR marks it completed or takes the notice down, or 8 days after the rivers nearby fall back to Alert or lower.',
                       'Daripada laporan bencana jalan JKR (bencana.jkr.gov.my), disemak kira-kira dua kali sehari. Banjir dikira selesai apabila JKR menandakannya selesai atau menurunkan notis, atau 8 hari selepas sungai berdekatan turun ke Waspada atau lebih rendah.',
@@ -111,7 +119,7 @@ class _FloodEventsScreenState extends State<FloodEventsScreen> {
   }
 }
 
-String _place(FloodEvent e) => [e.road, e.district].whereType<String>().where((s) => s.trim().isNotEmpty).join(' · ');
+String _place(FloodEvent e) => [e.road, e.district].whereType<String>().where((s) => s.trim().isNotEmpty).join(', ');
 
 String _date(BuildContext context, DateTime t) => MaterialLocalizations.of(context).formatShortMonthDay(t.toLocal());
 
@@ -149,38 +157,31 @@ class _EventRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: c.divider))),
           child: Row(children: [
+            if (peak != null)
+              KeyedSubtree(
+                key: const ValueKey('flood-peak'),
+                child: RiskDot(peak,
+                    label: context.tr('River peak: ${context.levelName(peak)}', 'Puncak sungai: ${context.levelName(peak)}', '河流最高：${context.levelName(peak)}')),
+              )
+            else
+              // No river reading nearby, so no level colour
+              CircleAvatar(radius: 20, backgroundColor: c.primaryTint, child: Icon(Icons.flood_outlined, size: 22, color: c.primary)),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  Text(_place(e).isEmpty ? context.tr('Flood', 'Banjir', '水灾') : _place(e),
-                      style: context.text.bodyLarge!.copyWith(fontWeight: FontWeight.w600)),
-                  if (peak != null)
-                    Semantics(
-                      label: context.tr('River peak: ${context.levelName(peak)}', 'Puncak sungai: ${context.levelName(peak)}',
-                          '河流最高：${context.levelName(peak)}'),
-                      excludeSemantics: true,
-                      child: Text(context.levelName(peak),
-                          key: const ValueKey('flood-peak'),
-                          style: context.text.bodyLarge!
-                              .copyWith(fontWeight: FontWeight.w700, color: StatusPill.risk(context, peak).color)),
-                    ),
-                ]),
+                Text(_place(e).isEmpty ? context.tr('Flood', 'Banjir', '水灾') : _place(e), style: context.text.titleMedium),
                 const SizedBox(height: 2),
                 Text(
-                    e.ongoing
-                        ? context.tr('Reported ${_date(context, e.occurredAt)} · ${formatAge(context, age)}',
-                            'Dilaporkan ${_date(context, e.occurredAt)} · ${formatAge(context, age)}', '报告于 ${_date(context, e.occurredAt)} · ${formatAge(context, age)}')
-                        : context.tr('Settled ${_date(context, e.settledAt!)} · ${_settledWhy(context, e)}',
-                            'Selesai ${_date(context, e.settledAt!)} · ${_settledWhy(context, e)}', '结束于 ${_date(context, e.settledAt!)} · ${_settledWhy(context, e)}'),
-                    style: context.text.bodyMedium),
-                const SizedBox(height: 6),
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  if (e.depthM != null && e.depthM! > 0)
-                    StatusPill(text: context.tr('${metres(e.depthM!)} deep', 'dalam ${metres(e.depthM!)}', '水深 ${metres(e.depthM!)}'),
-                        color: c.text, tint: c.primaryTint),
-                  if (e.ongoing && e.situation != null)
-                    StatusPill(text: _situation(context, e.situation!), color: c.text, tint: c.primaryTint),
-                ]),
+                    [
+                      e.ongoing
+                          ? context.tr('Reported ${formatAge(context, age)}', 'Dilaporkan ${formatAge(context, age)}', '报告于 ${formatAge(context, age)}')
+                          : context.tr('Settled ${_date(context, e.settledAt!)}', 'Selesai ${_date(context, e.settledAt!)}', '结束于 ${_date(context, e.settledAt!)}'),
+                      if (peak != null)
+                        context.tr('river reached ${context.levelName(peak)}', 'sungai mencapai ${context.levelName(peak)}', '河流曾达${context.levelName(peak)}'),
+                      if (e.depthM != null && e.depthM! > 0) context.tr('${metres(e.depthM!)} deep', 'dalam ${metres(e.depthM!)}', '水深 ${metres(e.depthM!)}'),
+                      if (e.ongoing && e.situation != null) _situation(context, e.situation!).toLowerCase(),
+                    ].join(', '),
+                    style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
               ]),
             ),
             const Chevron(),

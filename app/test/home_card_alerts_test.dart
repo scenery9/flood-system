@@ -36,7 +36,7 @@ void main() {
       Navigator.of(tester.element(find.byType(Scaffold).first)).push(MaterialPageRoute<void>(builder: (_) => const AlertsScreen()));
       await tester.pumpAndSettle();
       await reveal(tester, find.byKey(ValueKey('alert-${far.station.id}')));
-      expect(find.textContaining('Your river level alert'), findsOneWidget);
+      expect(find.textContaining('your river level alert'), findsOneWidget);
       await c.setHeightAlert(far.station.id, far.riverLevel! + 0.5);
       expect(listed(far.station.id), isFalse, reason: 'not reached yet');
     });

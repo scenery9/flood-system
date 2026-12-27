@@ -49,7 +49,7 @@ class RecentForecastSource implements ForecastSource {
 /// Real file when present and recent, else the practice one. Never mixed.
 class FallbackForecastSource implements ForecastSource {
   FallbackForecastSource(this.primary, this.fallback,
-      {DateTime Function()? clock, this.maxAge = const Duration(hours: 2)})
+      {DateTime Function()? clock, this.maxAge = const Duration(hours: 3)})
       : _clock = clock ?? DateTime.now;
   final ForecastSource primary;
   final ForecastSource fallback;
@@ -57,14 +57,22 @@ class FallbackForecastSource implements ForecastSource {
 
   final Duration maxAge;
 
+  /// Why the last fetch used the fallback, null when it did not
+  String? failure;
+
   @override
   Future<String> fetch() async {
+    failure = null;
     try {
       final body = await primary.fetch();
       final file = parseForecast(body);
       final age = _clock().difference(file.generatedAt);
       if (age <= maxAge && age >= const Duration(minutes: -10)) return body;
+      failure = age > maxAge ? kForecastOld : kForecastWrongTime;
+    } on ForecastFormatException {
+      failure = kForecastUnreadable;
     } catch (_) {
+      failure = kForecastNotDownloaded;
     }
     return fallback.fetch();
   }
@@ -120,6 +128,8 @@ ForecastFile parseForecast(String body) {
         modelName: '${(j['model'] as Map?)?['name'] ?? 'unknown'}',
         isPracticeData: j['is_practice_data'] != false,
         stations: stations,
+        covered: j['covered'] is List ? {for (final id in j['covered'] as List) '$id'} : null,
+        leftOut: j['not_covered'] is Map ? {for (final e in (j['not_covered'] as Map).entries) '${e.key}': '${e.value}'} : const {},
         weatherForecastUsed: (j['inputs'] as Map?)?['weather_forecast_used'] == true,
         chanceCheck: _check((j['chance_model'] as Map?)?['calibration']),
         chanceCheck3h: _check((j['chance_model_3h'] as Map?)?['calibration']));
@@ -206,8 +216,22 @@ ChanceCheck? _check(Object? c) {
       brierClimatology: d(c['brier_climatology']));
 }
 
+const kForecastOld = 'Forecast is out of date';
+const kForecastWrongTime = 'Forecast has a wrong time';
+const kForecastUnreadable = 'Forecast file could not be read';
+const kForecastNotDownloaded = 'Forecast could not be downloaded';
+
 class ForecastResult {
-  ForecastResult(this.forecasts, {this.unavailableReason, this.generatedAt});
+  ForecastResult(this.forecasts, {this.unavailableReason, this.generatedAt, this.covered, this.leftOut = const {}, this.replacedBecause});
+
+  /// Stations the AI forecasts. Null when the file does not say.
+  final Set<String>? covered;
+
+  /// Reason code per station left out of the AI's list
+  final Map<String, String> leftOut;
+
+  /// Why the practice forecast stands in for the real one
+  final String? replacedBecause;
   final Map<String, StationForecast> forecasts;
   final String? unavailableReason;
   final DateTime? generatedAt;
@@ -218,7 +242,7 @@ class ForecastService {
   ForecastService({
     required this.source,
     DateTime Function()? clock,
-    this.maxAge = const Duration(hours: 2),
+    this.maxAge = const Duration(hours: 3),
     this.steadyBandM = 0.05,
     this.maxReasons = 3,
   }) : _clock = clock ?? DateTime.now;
@@ -236,16 +260,16 @@ class ForecastService {
     try {
       file = parseForecast(await source.fetch());
     } on ForecastFormatException {
-      return ForecastResult({}, unavailableReason: 'Forecast file could not be read');
+      return ForecastResult({}, unavailableReason: kForecastUnreadable);
     } catch (_) {
-      return ForecastResult({}, unavailableReason: 'Forecast could not be downloaded');
+      return ForecastResult({}, unavailableReason: kForecastNotDownloaded);
     }
     final now = _clock();
     if (now.difference(file.generatedAt) > maxAge) {
-      return ForecastResult({}, unavailableReason: 'Forecast is out of date', generatedAt: file.generatedAt);
+      return ForecastResult({}, unavailableReason: kForecastOld, generatedAt: file.generatedAt);
     }
     if (file.generatedAt.difference(now) > const Duration(minutes: 10)) {
-      return ForecastResult({}, unavailableReason: 'Forecast has a wrong time', generatedAt: file.generatedAt);
+      return ForecastResult({}, unavailableReason: kForecastWrongTime, generatedAt: file.generatedAt);
     }
     final out = <String, StationForecast>{};
     for (final s in statuses) {
@@ -256,6 +280,9 @@ class ForecastService {
     }
     return ForecastResult(out,
         generatedAt: file.generatedAt,
+        covered: file.covered,
+        leftOut: file.leftOut,
+        replacedBecause: switch (source) { FallbackForecastSource s => s.failure, _ => null },
         unavailableReason: out.isEmpty ? 'No forecast for these stations' : null);
   }
 

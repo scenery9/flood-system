@@ -88,7 +88,10 @@ class ResourceService {
   }
 
   /// Refuses to go below zero
-  Future<InventoryItem> changeQuantity(StaffSession? session, String itemId, double delta) async {
+  Future<InventoryItem> changeQuantity(StaffSession? session, String itemId, double delta) =>
+      retryOnConflict(() => _changeQuantity(session, itemId, delta));
+
+  Future<InventoryItem> _changeQuantity(StaffSession? session, String itemId, double delta) async {
     AccessControl.require(session, Permission.updateStock);
     final item = await _item(itemId);
     await _requireItemArea(session!, item);

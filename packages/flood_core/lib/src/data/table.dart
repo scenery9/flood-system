@@ -1,3 +1,5 @@
+import '../errors.dart';
+
 abstract class Table<T> {
   Future<List<T>> all();
   Future<T?> byId(String id);
@@ -36,6 +38,15 @@ class MemoryTable<T> implements Table<T> {
   Future<void> remove(String id) async {
     _check();
     _rows.remove(id);
+  }
+}
+
+/// Tries a "+n" change once more when another staff member saved first
+Future<T> retryOnConflict<T>(Future<T> Function() change) async {
+  try {
+    return await change();
+  } on ConflictException {
+    return change();
   }
 }
 

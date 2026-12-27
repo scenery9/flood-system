@@ -65,6 +65,7 @@ export 'src/services/route_guide.dart';
 export 'src/services/location_consent.dart';
 
 export 'src/data/live_centres.dart';
+export 'src/data/live_staff.dart';
 
 export 'src/security/aes_gcm.dart';
 export 'src/security/family_location_crypto.dart';

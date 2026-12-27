@@ -7,6 +7,7 @@ import 'package:flood_app/screens/home/home_screen.dart';
 import 'package:flood_app/widgets/app_map.dart';
 import 'package:flood_app/screens/prepare/prepare_screen.dart' show WayOutCard;
 import 'package:flood_app/widgets/common.dart' show PillSegments;
+import 'package:flood_app/widgets/level_bar.dart';
 import 'package:flood_core/flood_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,9 +58,9 @@ void main() {
       await reveal(tester, find.text('Go to relief centre'));
       expect(find.text('Go to relief centre'), findsOneWidget);
       await openTab(tester, 'Prepare');
-      expect(find.text('Show checklist for · river is now at Danger'), findsOneWidget);
+      expect(find.text('Your checklist'), findsOneWidget);
       await openTab(tester, 'Centres');
-      expect(find.text('Relief centres near you'), findsOneWidget);
+      expect(find.byKey(const ValueKey('centre-route')), findsOneWidget);
       await openTab(tester, 'More');
       await reveal(tester, find.text('Easy to read')); // below the new Family row
       expect(find.text('Easy to read'), findsOneWidget);
@@ -76,13 +77,10 @@ void main() {
       }
     });
 
-    testWidgets('"Go to relief centre" and More > Relief centres open the Centres tab', (tester) async {
+    testWidgets('"Go to relief centre" opens the Centres tab', (tester) async {
       final app = TestApp();
       await app.start(tester);
       await tapIt(tester, find.byKey(const ValueKey('go-centre')));
-      expect(app.controller.tab, AppTab.centres);
-      await openTab(tester, 'More');
-      await tapIt(tester, find.text('Relief centres'));
       expect(app.controller.tab, AppTab.centres);
     });
   });
@@ -92,7 +90,7 @@ void main() {
       await TestApp().start(tester);
       expect(find.text('Danger'), findsWidgets);
       expect(inAreaCard('19.97 m'), findsOneWidget);
-      expect(inAreaCard('Danger at 19.95 m'), findsOneWidget); // the next JPS line, under the reading
+      expect(find.descendant(of: find.byType(AreaCard), matching: find.byType(LevelBar)), findsOneWidget);
     });
 
     testWidgets('next arrow, previous arrow and dots change the area', (tester) async {
@@ -121,7 +119,8 @@ void main() {
       final app = TestApp(followed: const []);
       await app.start(tester);
       expect(inAreaCard('Nearest to you'), findsOneWidget);
-      expect(inAreaCard('$awat (1.2 km)'), findsOneWidget); // distance beside the name
+      expect(inAreaCard(awat), findsOneWidget);
+      expect(inAreaCard(' (1.2 km)'), findsOneWidget); // smaller, beside the name
       await reveal(tester, find.text(awat).first);
       expect(find.text(awat), findsWidgets);
       await tapIt(tester, find.byKey(const ValueKey('save-nearest')));
@@ -180,9 +179,8 @@ void main() {
   group('TP51 Forecast and explanation', () {
     testWidgets('forecast card shows the summary, range and practice label', (tester) async {
       await TestApp().start(tester);
-      await reveal(tester, find.text('Expected to stay at Danger level for the next 3 hours'));
-      expect(find.text('Practice forecast'), findsOneWidget);
-      expect(find.text('Not real predictions yet'), findsOneWidget);
+      await reveal(tester, find.text('Likely to stay at Danger'));
+      expect(find.text('Practice forecast, not real yet'), findsOneWidget);
       expect(find.text('19.90 – 20.18 m'), findsNothing); // the range is on the "Why" screen
       await tapIt(tester, find.text('Why does the AI say this?').first);
       await reveal(tester, find.text('19.90 – 20.18 m').first);
@@ -225,7 +223,7 @@ void main() {
     testWidgets('area with no forecast says so', (tester) async {
       await TestApp(followed: const ['SGR-RANTAU']).start(tester);
       expect(inAreaCard('Outdated reading (>3h) — paused for alerts'), findsOneWidget); // JPS has not updated it
-      await reveal(tester, find.text('No forecast for this area right now'));
+      await reveal(tester, find.byKey(const ValueKey('no-forecast')));
     });
   });
 
@@ -263,8 +261,7 @@ void main() {
       await TestApp().start(tester);
       await openTab(tester, 'Prepare');
       // The safety cards come first at Danger, so scroll to the checklist.
-      await reveal(tester, find.text('When river is at Danger'));
-      expect(find.text('When river is at Danger'), findsOneWidget);
+      await reveal(tester, find.text('Your checklist'));
       // Danger has 3 tasks to tick. Safety tips are cards, not counted.
       expect(find.text('0 of 3 done'), findsOneWidget);
       expect(find.text('Check official instructions every 15 minutes'), findsOneWidget);
@@ -276,12 +273,11 @@ void main() {
       await TestApp().start(tester);
       await openTab(tester, 'Prepare');
       await tapIt(tester, find.text('Alert').last);
-      expect(find.text('When river is at Alert'), findsOneWidget);
       expect(find.text('0 of 6 done'), findsOneWidget);
       expect(find.text('Ask your driver now if they can take you'), findsOneWidget);
     });
 
-    testWidgets('tick and untick are saved; Clear ticks asks first', (tester) async {
+    testWidgets('tick and untick are saved; Clear ticks has Undo', (tester) async {
       final app = TestApp();
       await app.start(tester);
       await openTab(tester, 'Prepare');
@@ -290,8 +286,12 @@ void main() {
       expect((await app.progressStore.load())['done'], 'danger.leave');
 
       await tapIt(tester, find.byKey(const ValueKey('reset-level')));
-      expect(find.text('Clear all ticks?'), findsOneWidget);
-      await tapIt(tester, find.text('Clear'));
+      expect(find.text('0 of 3 done'), findsOneWidget);
+      await tapIt(tester, find.byKey(const ValueKey('result-undo')));
+      await closeResult(tester);
+      expect(find.text('1 of 3 done'), findsOneWidget);
+      await tapIt(tester, find.byKey(const ValueKey('reset-level')));
+      await closeResult(tester);
       expect(find.text('0 of 3 done'), findsOneWidget);
     });
 
@@ -338,7 +338,7 @@ void main() {
       expect(find.text('Checklist summary'), findsOneWidget);
       expect(find.text('3 still to do'), findsOneWidget);
       await tapIt(tester, find.byKey(const ValueKey('steps-finish')));
-      expect(find.text('When river is at Danger'), findsOneWidget);
+      expect(find.text('Your checklist'), findsOneWidget);
     });
 
     testWidgets('tapping an item in the list opens its own step page', (tester) async {
@@ -353,6 +353,7 @@ void main() {
     testWidgets('locked: only the number of people; reasons hidden', (tester) async {
       await TestApp().start(tester);
       await openTab(tester, 'Prepare');
+      await reveal(tester, find.text('4 people'));
       expect(find.text('4 people'), findsOneWidget);
       expect(find.text('Details hidden for privacy'), findsOneWidget);
       expect(find.text('Because someone is 60 or older'), findsNothing);
@@ -368,7 +369,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Details hidden for privacy'), findsNothing);
-      expect(find.text('Lift from family or neighbour'), findsOneWidget);
+      expect(find.textContaining('lift from family or neighbour'), findsOneWidget);
       await reveal(tester, find.text('Because someone is 60 or older'));
       expect(find.text('Because someone is 60 or older'), findsOneWidget);
     });
@@ -412,12 +413,13 @@ void main() {
   });
 
   group('TP57 Centres', () {
-    testWidgets('nearest open centre is selected; Directions opens Google Maps', (tester) async {
+    testWidgets('nearest open centre is selected; Show route opens the route in the app', (tester) async {
       final app = TestApp();
       await app.start(tester);
       await openTab(tester, 'Centres');
       expect(find.text('SK Buloh Kasap'), findsWidgets);
-      await tapIt(tester, find.byKey(const ValueKey('centre-directions')));
+      await tapIt(tester, find.byKey(const ValueKey('centre-route')));
+      await tapIt(tester, find.byKey(const ValueKey('route-google')));
       expect(app.opener.opened.single.toString(), contains('destination=2.556,102.77'));
     });
 
@@ -425,8 +427,8 @@ void main() {
       await TestApp().start(tester);
       await openTab(tester, 'Centres');
       await tapIt(tester, find.byKey(const ValueKey('centre-PPS-SEGAMAT')));
-      await reveal(tester, find.text('60 of 300 spaces taken'));
-      expect(find.text('60 of 300 spaces taken'), findsOneWidget);
+      await reveal(tester, find.textContaining('60 of 300 places taken'));
+      expect(find.textContaining('60 of 300 places taken'), findsOneWidget);
       // The pin is outside the test view, so use the map's pin action
       await reveal(tester, find.byType(AppMap));
       tester.widget<AppMap>(find.byType(AppMap)).onPinTap!('PPS-AWAT');
@@ -456,12 +458,12 @@ void main() {
       expect(find.descendant(of: find.byType(StationTelemetryCard), matching: find.byType(LinearProgressIndicator)), findsNothing);
       expect(find.descendant(of: find.byType(StationTelemetryCard), matching: find.textContaining(RegExp(r'^Updated since ([A-Z][a-z]{2} \d{1,2} )?\d\d:\d\d \('))),
           findsWidgets);
-      // Level now with the AI arrow, kept together on one line.
+      // Level now with the measured arrow, kept together on one line.
       expect(find.text('8.00\u00A0m\u00A0↑'), findsOneWidget);
       // The pin is outside the test view, so call its tap action directly
       tester.widget<GestureDetector>(find.byKey(const ValueKey('pin-JHR-AWAT'))).onTap!();
       await tester.pumpAndSettle();
-      expect(find.text('River level'), findsOneWidget); // station page
+      expect(find.byKey(const ValueKey('share-status')), findsOneWidget); // station page
     });
   });
 
@@ -583,7 +585,7 @@ void main() {
       await tapIt(tester, find.byKey(const ValueKey('lang-zh')));
       expect(find.byKey(const ValueKey('tab-首页')), findsOneWidget);
       await openTab(tester, '首页');
-      await reveal(tester, find.text('预计未来 3 小时保持在“危险”级别'));
+      await reveal(tester, find.text('预计保持“危险”'));
       await openTab(tester, '准备');
       expect(find.text('每15分钟查看一次官方指示'), findsWidgets);
     });
@@ -622,7 +624,7 @@ void main() {
       await openTab(tester, 'More');
       for (final (row, heading) in [
         ('How the prediction works', '1. Learns from the past'),
-        ('Where the data comes from', 'River levels and rainfall'),
+        ('Where the data comes from', 'River levels and rain'),
         ('About this app', 'Explainable AI-Based Flood Prediction System'),
         ('Saved areas', 'Add an area'),
       ]) {

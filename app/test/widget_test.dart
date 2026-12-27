@@ -1,4 +1,4 @@
-// TP43 Household lock screens, reached via More > Household and transport.
+// TP43 Household lock screens, reached via More > Household.
 import 'package:flood_core/flood_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,7 +9,7 @@ const details = 'Aged 60 or older';
 
 Future<void> openHousehold(WidgetTester tester) async {
   await openTab(tester, 'More');
-  await tapIt(tester, find.text('Household and transport'));
+  await tapIt(tester, find.text('Household'));
 }
 
 Future<void> goBack(WidgetTester tester) async {
@@ -39,7 +39,7 @@ void main() {
     expect(app.phone.prompts, 1);
 
     await goBack(tester);
-    await tapIt(tester, find.text('Household and transport'));
+    await tapIt(tester, find.text('Household'));
     expect(find.text(details), findsOneWidget);
     expect(app.phone.prompts, 1);
   });

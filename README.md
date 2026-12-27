@@ -8,6 +8,17 @@ forecast in plain words** (for example, "42 mm of rain in the last 3 hours raise
 > **Not an official warning service.** FloodReady uses public JPS (Department of Irrigation and
 > Drainage) readings and a student-built model. Always follow JPS, NADMA and local authorities.
 
+**Where to start**
+
+| I want to | Go to |
+|---|---|
+| Try the app with made-up data | [Install and run](#install-and-run), sample mode |
+| Run the app with real river data | [Install and run](#install-and-run), live mode |
+| Create a login for relief centre staff | [Create a staff login](#step-9-create-a-staff-login) |
+| Set up my own database and alerts | [Backend setup](#backend-setup-live-mode) |
+| Fix a problem | [If something goes wrong](#if-something-goes-wrong) |
+| Learn how the forecast works | [AI prediction logic](#ai-prediction-logic) |
+
 Contents: [What the app does](#what-the-app-does) ·
 [How it works](#how-it-works) · [AI prediction logic](#ai-prediction-logic) ·
 [Tech stack](#tech-stack) · [Repository layout](#repository-layout) ·
@@ -85,25 +96,31 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
 - Saved areas (add by State, then District), language, text size, high contrast, read aloud,
   emergency contact, *Choose a place on the map*, and pages on how the AI works.
 
-### Staff side (relief centre admin: practice screens, sign-in not yet)
+### Staff side (relief centre admin)
 - Roles: Super Admin, Coordinator (one district), Field Officer (one resource point).
 - Each role has its own access to relief centres, stock and headcounts.
 - The rules are enforced in `flood_core` **and** by Supabase row-level security, so a modified
   app cannot get round them.
-- **Relief centre admin dashboard:** More → tap *Relief centre staff* 5 times.
-  - Same relief centres as the public Centres tab, so the counts match. In sample mode a change
-    (open, close, arrivals, a new centre) shows on the public side; in live mode it works on a copy.
+- **Relief centre admin dashboard:** More → tap *Relief centre staff* 5 times, then sign in.
+  - Changes are saved to Supabase and reach open apps by themselves, usually within about a second
+    (Supabase Realtime, `supabase/live_updates.sql`). The signal holds no details, so each app loads
+    the centres again. The 15-minute refresh stays as a backup.
+  - If two staff change the same number at once, the app reads it again instead of overwriting it.
+  - The session is kept in memory only, so closing the app signs staff out.
+  - In sample mode there is no sign-in, and changes show on the same phone only.
+  - The public never sees supplies.
   - *Overview*: four tiles that open their details (open centres, people sheltered per centre,
     full centres, short supplies) and a *Needs attention* list grouped into hall capacity,
     supplies short, stock expiring and families with special needs.
   - *Centres*: filter All / Open / Full / Closed; add, open/close, arrivals and departures,
-    families coming (babies, elderly, sanitary pads, wheelchair), find a centre with space for a
+    *Edit capacity*, and a map pin set while adding a centre (move the map under the pin) that can be moved later
+    (Super Admin and Coordinator only; pins of centres from `places/centres.csv` are changed in that file), families coming (babies, elderly, sanitary pads, wheelchair), find a centre with space for a
     family, delete an empty centre.
   - *Supplies*: needed vs in stock for 1, 3 or 7 days, *Cook at centre* or *Meal packs*, needs
     shown in packs (bags, bottles), received / given out, move stock to another store. *Add stock*
     has a size menu (rice 10 kg / 5 kg bag, water 1.5 L / 500 ml / 5 L) and − / + buttons (hold to
     count faster); the item name fills itself from the type and size and is optional.
-  - Stores and stock are **practice data** until the staff sign-in screen is built.
+  - Stores and stock are practice data in sample mode only.
 - **Supply list** (`flood_core` `ReliefSupplies`, database `supabase/relief_supplies.sql`): water,
   food, bedding, hygiene, baby, health, clothing and mobility items, each linked to a 2023-2026
   flood or shelter study with its DOI (listed in the app under *Studies behind the supply list*).
@@ -125,13 +142,10 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
 - **Danger advice:** check official instructions every 15 minutes; leave if the river stays at
   Danger for 30 minutes, or **now** when the area's rain gauge saw a long rain spell (3 rainy days,
   heavy rain for half a day, or steady rain for a day) and more rain is forecast.
-- **Staff sign-in backend** (`StaffLoginService`, tested, not in the app yet): username +
+- **Staff sign-in** (`LiveStaff`, `StaffLoginService`): username +
   password through Supabase Auth, then the staff profile decides role and area. Passwords need
   8+ characters with a capital letter, a small letter, a number and a symbol.
-  To make a real staff login: Supabase → Authentication → Users → *Add user* with email
-  `<username>@staff.floodready.invalid` (tick *Auto confirm*), then insert a `staff_profiles`
-  row with that user's id, the username, role and area. Set the same password rule under
-  Authentication → Sign In / Providers → Email.
+  The steps to make one are in [Create a staff login](#step-9-create-a-staff-login).
 
 ---
 
@@ -155,7 +169,7 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
   and rainfall station in Selangor (about 330) and Melaka, and stores new readings in Supabase.
   JPS only shows each station's latest value, so this log is what builds the history the
   model needs. A daily job moves finished days into compressed CSV files in `data/`, so
-  Supabase keeps only 30 days (about 150 MB, within the free plan).
+  Supabase keeps only the last 14 days and stays within the free plan.
   - **Two sources per state.** Selangor is read from the Selangor API first; if it fails, finds
     nothing, or a district fails, the national pages (publicinfobanjir.water.gov.my) fill in.
     Melaka is read from the JPS Melaka pages first, and publicinfobanjir is always read too:
@@ -350,9 +364,10 @@ thresholds.
 - **The file is refused** if:
   - the schema is wrong, the horizon is outside 1–24 h, a number is not finite, or the range
     does not contain the prediction;
-  - it is over 2 hours old or dated in the future.
+  - it is over 3 hours old or dated in the future;
+  - its signature is missing or wrong.
 - **A station's forecast is refused** if:
-  - it is based on readings over 2 hours old;
+  - it is based on readings over 3 hours old;
   - it is absurd: a change over 5 m, or a level far outside the station's thresholds.
 - **Trend.** Rising or falling if the change is at least 5 cm, otherwise steady.
   - *Predicted risk* uses the most likely level.
@@ -361,21 +376,18 @@ thresholds.
   in English, Malay or Chinese, such as "River rose 0.12 m in the last 3 hours (raises the
   forecast)".
 
-### Current status: practice forecast, automatic switch to the real model
+### Current status: the real model is live
 
-Real JPS logging started on **17 Nov 2026**, so there is not yet enough history to train a
-trustworthy model. Until there is:
+JPS logging started on **17 Nov 2026**. The hourly GitHub job *Publish AI forecast* now trains the model,
+signs the forecast file and uploads it to Supabase Storage (`forecasts/forecast.json`).
 
-- **Live mode.** The AI forecast card shows a **practice forecast**: a simple rule worked out
-  in the app (rain pushes the river up; a high river drains slowly back). It is clearly marked
-  *Practice forecast · Not real predictions yet*. It appears **on the forecast card only**: it
-  never makes alerts, list arrows or station-page forecasts.
-- **Sample mode.** The made-up stations use a sample `forecast.json` in the model's format.
-- **Switching.** The live app first tries to download the real `forecast.json` from Supabase
-  Storage (`forecasts/forecast.json`). It falls back to practice only if that file is missing,
-  invalid or over 2 hours old. When the hourly model job starts uploading, every phone
-  switches on its next refresh, with no app release. The steps, quality gate and rollback are
-  in **[docs/forecast-switch-plan.md](docs/forecast-switch-plan.md)**.
+- **Live mode.** The app uses the real forecast when its signature is valid and it is under 3 hours old.
+  If not, the forecast card shows a **practice forecast**, which is a simple rule worked out in the app. It
+  is marked *Practice forecast · Not real predictions yet*, and it never makes alerts or list arrows.
+- **Sample mode.** The made-up stations use a sample `forecast.json`.
+- **Quality check.** A state's forecast is published only when the model beats "no change" there.
+- **Going back.** The checks and the steps to return to the practice forecast are in
+  [docs/forecast-switch-plan.md](docs/forecast-switch-plan.md).
 
 Run the model yourself on generated practice data (the numbers are **not results**):
 
@@ -431,7 +443,7 @@ logger/               Python JPS logger, daily archive, export to CSV for the mo
 supabase/             SQL (tables, RLS, views, cron), Edge Functions, database tests
 places/               Relief centres and resource points (CSV), uploaded to Supabase by CI
 data/                 Daily archive of logged readings (*.csv.gz), written by CI
-docs/                 Development log, daily updates, UI test plan, forecast switch plan
+docs/                 Staff login guide, development log, UI test plan, forecast switch plan
 .github/workflows/    log_jps, log_weather, log_jkr, archive_jps, places, test
 ```
 
@@ -439,189 +451,300 @@ docs/                 Development log, daily updates, UI test plan, forecast swi
 
 ## Install and run
 
-### Prerequisites
+Follow these steps on a Windows computer. If you only want to look at the app, use sample mode,
+because it needs no accounts or keys.
 
-- **Flutter 3.50 (stable) or newer.** It includes Dart; `pubspec.yaml` needs Dart SDK ≥ 3.14.
-  Follow https://docs.flutter.dev/get-started, choose *Android*, and install to a short path
-  with no spaces (e.g. `C:\dev\flutter`).
-- **Android Studio**, for the Android SDK, platform tools and the emulator. Run
-  `flutter doctor --android-licenses`.
-- **Git.** Optionally Python 3.13 (ML and logger) and Node.js 22.18+ (Supabase tests).
-- Keep the project **outside OneDrive** (e.g. `D:\dev\fyp-flood-system`), then run
-  `flutter doctor` and fix anything marked with a red cross.
+### Step 1. Install the programs
+
+| Program | Where to get it | Needed for |
+|---|---|---|
+| **Git** | https://git-scm.com/downloads | Downloading the project |
+| **Flutter 3.50 (stable) or newer** | https://docs.flutter.dev/get-started | Building the app. It includes Dart. |
+| **Android Studio** | https://developer.android.com/studio | Android tools and the phone emulator |
+| **VS Code** (optional) | https://code.visualstudio.com | Editing and running with one key |
+| **Node.js 22.18 or newer** (optional) | https://nodejs.org | Backend setup and database tests |
+| **Python 3.13** (optional) | https://www.python.org/downloads | The data logger and the AI model |
+
+1. Install Flutter in a short folder with no spaces, such as `C:\dev\flutter`.
+2. Open Android Studio once and let it finish its first setup.
+3. On the Android Studio welcome screen, click **More Actions > SDK Manager**, then the **SDK Tools**
+   tab. Tick **Android SDK Command-line Tools (latest)** and click **Apply**.
+4. Open **PowerShell** from the Start menu and run these two commands. Type `y` to accept each licence.
+
+   ```powershell
+   flutter doctor --android-licenses
+   flutter doctor
+   ```
+
+5. Fix anything that has a red cross. You can ignore the Visual Studio line unless you want the
+   Windows preview.
+
+### Step 2. Download the project
+
+Choose a folder **outside OneDrive**, because OneDrive can lock files during a build. In PowerShell, run
+these commands. If you have no `D:` drive, use another folder such as `C:\dev`.
 
 ```powershell
-git clone <this repository>
+mkdir D:\dev
+cd D:\dev
+git clone https://github.com/scenery9/fyp-flood-system.git
 cd fyp-flood-system\app
 flutter pub get
 ```
 
-### Sample mode or live mode
+### Step 3. Choose sample mode or live mode
 
-| Mode | When | What you see |
+| Mode | What you need | What you see |
 |---|---|---|
-| **Sample** | no `app/secrets.json`, or run without it | made-up stations, sample relief centres and sample forecast; push and in-app routes off; works offline |
-| **Live** | `app/secrets.json` present and passed to Flutter | real JPS stations (Klang river saved by default), real relief centres, push alerts, in-app routes, practice/real AI forecast |
+| **Sample** | Nothing | Made-up stations, relief centres and forecast. It works offline. Push alerts and routes in the app are off. |
+| **Live** | The file `app/secrets.json` | Real JPS stations, real relief centres, push alerts, routes and the AI forecast |
 
-For live mode, create `app/secrets.json`. It is in `.gitignore`, so never commit it:
+For sample mode, go to Step 4.
 
-```json
-{
-  "SUPABASE_URL": "https://YOUR-PROJECT-REF.supabase.co",
-  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_..."
-}
-```
+For live mode, you need two values from Supabase.
 
-Then add `--dart-define-from-file=secrets.json` to any `flutter run` or `flutter build` command.
-In VS Code, the included launch configuration (**Run → "Flood app"**, `app/.vscode/launch.json`)
-already does this.
+1. Go to https://supabase.com/dashboard and open your project. If you have no project yet, do the
+   [Backend setup](#backend-setup-live-mode) first.
+2. Click **Connect** at the top of the page and copy the **Project URL**.
+3. In the left menu, click **Project Settings > API Keys**. Copy the **Publishable key**, which starts
+   with `sb_publishable_`. Do not use the secret key here.
+4. In the `app` folder, create a file named `secrets.json`. Paste this in and put in your two values.
 
-### On an Android phone (recommended)
-
-1. On the phone: Settings → About phone → tap *Build number* 7 times. Then Developer options →
-   turn on **USB debugging**.
-2. Plug it in, accept the prompt, and check it is listed by `flutter devices`.
-3. Run:
-
-   ```powershell
-   cd app
-   flutter run --dart-define-from-file=secrets.json      # live
-   flutter run                                           # sample
+   ```json
+   {
+     "SUPABASE_URL": "https://YOUR-PROJECT-REF.supabase.co",
+     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_..."
+   }
    ```
 
-Requirements:
-- Android 7.0 (API 24) or newer. The package name is `com.scenery9.floodready`.
-- **Push notifications** also need `app/android/app/google-services.json` from your Firebase
-  project (in `.gitignore`). Without it the app runs normally with push turned off.
+Git ignores this file, so it is not uploaded. To use live mode, add
+`--dart-define-from-file=secrets.json` to every `flutter run` and `flutter build` command.
 
-Install a release build without a cable:
+### Step 4. Run the app
+
+Choose one of the options below. Run every command inside the `app` folder.
+
+#### Option A. On an Android phone (recommended)
+
+The phone needs Android 7.0 or newer. Menu names can differ a little between phone brands.
+
+1. On the phone, open **Settings > About phone** and tap **Build number** 7 times. On some phones it is
+   under **Software information**.
+2. Go back to Settings, open **Developer options** and turn on **USB debugging**.
+3. Connect the phone to the computer with a USB cable. Tap **Allow** on the phone.
+4. Run `flutter devices` and check that your phone is in the list.
+5. Run one of these commands.
+
+   ```powershell
+   flutter run --dart-define-from-file=secrets.json      # live mode
+   flutter run                                           # sample mode
+   ```
+
+Push alerts also need the file `app/android/app/google-services.json` from
+[Firebase](#step-5-set-up-push-alerts-firebase). Without it, the app still runs with push alerts off.
+
+#### Option B. Install an APK without a cable
+
+An APK is the file that installs an app on Android.
+
+1. Build it with this command.
+
+   ```powershell
+   flutter build apk --release --dart-define-from-file=secrets.json
+   ```
+
+2. Find the file at `app\build\app\outputs\flutter-apk\app-release.apk`.
+3. Send it to the phone, for example through Google Drive or a USB cable.
+4. Tap the file on the phone and tap **Install**. If the phone blocks it, tap **Settings**, turn on
+   **Allow from this source**, then go back and tap **Install** again.
+
+#### Option C. On the Android emulator
+
+An emulator is a phone that runs on your computer screen.
+
+1. In Android Studio, click **More Actions > Virtual Device Manager**, then create a device.
+2. Choose a Pixel phone and a system image with **Google Play** (API 34 or newer), because push alerts
+   need Google Play services. Finish the setup.
+3. Click the play button beside the new device and wait for it to start.
+4. Run the same `flutter run` command as in Option A.
+
+- **Set a location.** The emulator has no GPS. Click the three dots (**⋯**) beside it, open
+  **Location**, and set a point such as `3.0185, 101.5310` (Taman Sri Muda).
+- **Test the fingerprint lock.** In the emulator's **Settings > Security**, set a screen PIN and add a
+  fingerprint. When the app asks for it, click **⋯ > Fingerprint > Touch sensor**.
+
+#### Option D. In VS Code
+
+1. Open VS Code and click the **Extensions** icon on the left. Search for **Flutter** and install the one
+   by Dart Code.
+2. Click **File > Open Folder** and choose the `app` folder, not the main project folder.
+3. Click the device name at the bottom right and choose your phone or emulator.
+4. Press **F5**. This runs *Flood app* in live mode, so `secrets.json` must exist.
+
+#### Option E. In a web browser or on Windows (preview only)
 
 ```powershell
-flutter build apk --release --dart-define-from-file=secrets.json
-# app\build\app\outputs\flutter-apk\app-release.apk  -> copy to the phone and open it
-```
-
-### On the Android emulator
-
-1. Android Studio → *Device Manager* → **Create device**. A Pixel phone with a recent
-   **Google Play** system image (API 34+) works well, because push needs Google Play services.
-2. Start it, then check it appears in `flutter emulators` / `flutter devices`.
-3. Run it with `flutter run --dart-define-from-file=secrets.json` (or pick the emulator in
-   VS Code's device list and press F5).
-
-Emulator tips:
-- **Location.** The emulator has no GPS. Open *Extended controls (⋯) → Location* and set a
-  point, e.g. Taman Sri Muda 3.0185, 101.5310. If location is refused, the app uses a default
-  point and says so.
-- **Fingerprint lock.** First set a screen PIN in the emulator's Settings → Security and add
-  a fingerprint. When the app asks, touch the sensor from *Extended controls → Fingerprint*.
-
-### In a web browser (preview)
-
-```powershell
-cd app
 flutter run -d chrome --dart-define-from-file=secrets.json
-# or a static build:  flutter build web --dart-define-from-file=secrets.json   (output in app\build\web)
+flutter run -d windows --dart-define-from-file=secrets.json
 ```
 
-The web build is for quick previews and demos. Phone-only features are off or limited:
-- no push notifications;
-- no household lock (the page opens unlocked);
-- no contact picker;
-- location comes from the browser and needs `localhost` or HTTPS.
+- These have no push alerts, household lock or contact picker.
+- In Chrome, press **F12** and click the phone icon to see the phone layout.
+- For Windows, first install Visual Studio with **Desktop development with C++** ticked.
 
-The layout is designed for a phone, so use the browser's device toolbar (F12 → phone size).
+### If something goes wrong
 
-### Windows desktop (preview)
-
-`flutter run -d windows` works for previewing screens. It needs Visual Studio with the
-*Desktop development with C++* workload. Phone features are off, as on the web.
-
-### Troubleshooting
-
-- **Android build fails inside `.gradle\caches\...\transforms`.** The Gradle cache is damaged.
-  Close VS Code and Android Studio, end any `java` processes, delete that cache folder, run
-  `flutter clean`, then build again.
-- **Live mode shows sample stations.** `secrets.json` was not passed. Add
-  `--dart-define-from-file=secrets.json`, or use the VS Code launch configuration.
-- **"No forecast for this area right now".** The station is not a river station with
-  thresholds and a fresh reading (for example a rain gauge, or a sensor offline for over 2
-  hours).
+| Problem | What to do |
+|---|---|
+| `flutter` is not recognised | Add Flutter's `bin` folder to **Path** in the Windows environment variables, then open a new PowerShell window. |
+| The phone is not in `flutter devices` | Unlock it, check that **USB debugging** is on, and tap **Allow**. Try another cable, because some cables only charge. |
+| Live mode shows made-up stations | Build again with `--dart-define-from-file=secrets.json`. |
+| `secrets.json` is not found | Go into the `app` folder first, and check that the file is not named `secrets.json.txt`. |
+| The build fails inside `.gradle\caches\...\transforms` | Close VS Code and Android Studio, and end any `java` process in Task Manager. Delete that `transforms` folder, run `flutter clean`, then build again. |
+| "No forecast for this area right now" | The place is a rain gauge, or its river sensor has sent nothing for over 3 hours. Choose another river station. |
 
 ---
 
 ## Backend setup (live mode)
 
-You only need this to run your own live backend. Full details and history are in
-[docs/development-log.md](docs/development-log.md).
+Do this only if you are making your own Supabase project. If the project already exists, you only need
+its two values for [`secrets.json`](#step-3-choose-sample-mode-or-live-mode).
 
-1. **Supabase project (free plan).** In the SQL Editor run, in order:
-   1. `supabase/schema.sql`
-   2. `supabase/readings.sql`
-   3. `supabase/staff_districts.sql`
-   4. `supabase/alerts.sql`
-   5. `supabase/routing.sql`
-   6. `supabase/public_reports.sql`
-   7. `supabase/household_groups.sql`
-   8. `supabase/places.sql`
-   9. `supabase/sources.sql`
-   10. `supabase/reading_problems.sql`: lets the app say *why* a station has no usable level
-       (JPS shows the sensor offline, an estimated value, no value, an out-of-date time, or a
-       0.00 m glitch). Until it is run, the logger leaves these columns out, with a warning.
+Keep these secret values out of the app, the code, screenshots and chats. They are the Supabase secret
+key, the GitHub token, the Firebase service account file, `ALERTS_CRON_SECRET` and the forecast signing
+key.
 
-   Security pack. **First**, once, make the column encryption key in Vault (do not save it anywhere else):
-   `select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'column_encryption_key');`
-   Then run:
-   11. `supabase/security.sql`: pgcrypto encryption of headcount free text and staff phone numbers
-   12. `supabase/family.sql`: family roster, one shelter registration per family, encrypted live location
-   13. `supabase/shelter.sql`: capacity- and wheelchair-aware centre allocation, supplies needed vs stock
-   14. `supabase/report_triage.sql`: 3 reports/hour limit, credibility score, report clusters for staff
+### Step 1. Create the Supabase project
 
-   The app no longer has flood reports, so the report parts of `public_reports.sql` and `report_triage.sql`
-   are unused. They stay in the database because the headcount functions share `public_reports.sql`.
+1. Go to https://supabase.com/dashboard and sign in.
+2. Click **New project**. Type a name, create a database password and save it somewhere safe.
+3. Choose a region near Malaysia, such as Singapore, then click **Create new project**. Wait until it is
+   ready.
+4. In the left menu, click **Authentication > Sign In / Providers**. Turn on **Allow anonymous sign-ins**
+   and save. The app needs this, because the public uses it without an account.
 
-   Weather and incidents (public data, read by everyone, written only by the logger):
-   15. `supabase/weather.sql`: 3-day rain forecast (Open-Meteo, MET Malaysia) and the outlook
-   16. `supabase/jkr.sql`: JKR disaster incidents and the JPS gauges near each one
-   17. `supabase/flood_events.sql`: one row per flood spot from the JKR reports (view
-       `jkr_flood_spot`), the real floods the forecast is checked against
-   17b. `supabase/flood_status.sql`: ongoing vs settled floods (view `jkr_flood_event`) and the
-       JKR run log `jkr_run` (after `flood_events.sql`). The app lists Selangor and Melaka floods
-       only, and floods in other states are kept for model training.
-   18. `supabase/relief_supplies.sql`: the relief centre supply list (same ids as the app) and
-       supplies needed vs stock, with sanitary pads counted in pads (after `shelter.sql`)
-   19. `supabase/arrivals.sql`: a family's "We're coming" holds places at the centre for 6 hours
-       (Suwanno et al., 2023); staff check families in (added to occupancy) and out with
-       `confirm_headcount`; public view `centre_expected`; supplies needed are planned for everyone
-       registered and not marked as left, with the checked-in number beside it (Yin et al., 2023;
-       Zhang et al., 2026) (after `relief_supplies.sql`). Full APA entries and DOIs:
-       `docs/references.md`, refs 32-34.
-   20. `supabase/durations.sql`: how long a river has been at its JPS level (a dip under 1 hour does
-       not restart the clock) and how long it has been raining or dry, added to `jps_latest`
-       (1-hour dry gap: Molina-Sanchis et al., 2016, doi:10.1515/johh-2016-0024) (after
-       `reading_problems.sql`).
-   20b. `supabase/training.sql`: Kelantan, Terengganu, Pahang and Johor stations, readings and
-       station positions for model training only (after `readings.sql`). Positions come from the
-       JPS map feed, so JKR floods in these states are logged with the gauges within 15 km.
-   21. `supabase/input_safety.sql` (run last): refuses typed names and notes that hold hidden
-       control characters, text-direction tricks or `< >`, and caps staff-typed names at 80 letters
-       (OWASP Input Validation Cheat Sheet). The app blocks the same characters as you type.
+### Step 2. Create the tables
 
-   Then turn on Authentication → *Allow anonymous sign-ins*.
-2. **GitHub repository secrets:** `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. The secret key
-   can write to the database, so never put it in the app, in code or in screenshots. The
-   repository must be public for unlimited free Actions minutes. Run *Log JPS Selangor and
-   Melaka readings* once by hand.
-   **Logger schedule:** make a fine-grained GitHub token (this repository only, *Actions: Read
-   and write*), put it in `supabase/logger_schedule.sql` and run that file. Supabase then starts
-   the logger every 15 minutes. Do not commit the filled-in copy; renew the token before it expires.
-   Then run `supabase/jkr_schedule.sql` (no secret in it): Supabase also starts the JKR incident
-   logger every hour, using the same token. Then run `supabase/cron_cleanup.sql`: every Sunday it
-   deletes cron run-log entries older than 7 days (only the log, no data).
-3. **Firebase.** Add an Android app `com.scenery9.floodready` and put `google-services.json` in
-   `app/android/app/`. Generate a service-account key; it is a secret.
-4. **Edge Function secrets:** `ORS_API_KEY` (from account.heigit.org),
-   `FIREBASE_SERVICE_ACCOUNT` and `ALERTS_CRON_SECRET`. Then deploy:
+First, make the key that encrypts private details. Click **SQL Editor**, open a new query, paste this line
+and click **Run**. Do this **once only**, and do not save the key anywhere else.
+
+```sql
+select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'column_encryption_key');
+```
+
+Then run each file below **in this order**. For each one, open the file on your computer, copy everything,
+paste it into a new query and click **Run**. Wait for the success message before the next file. If you see
+an error, stop and fix it first, because later files depend on earlier ones.
+
+| No. | File in `supabase/` | What it adds |
+|---|---|---|
+| 1 | `schema.sql` | Main tables and access rules |
+| 2 | `readings.sql` | River and rain readings |
+| 3 | `staff_districts.sql` | Staff see only their own area |
+| 4 | `alerts.sql` | Push alert rules |
+| 5 | `routing.sql` | Limits on route requests |
+| 6 | `public_reports.sql` | "We're coming" headcounts. Its flood report part is no longer used. |
+| 7 | `household_groups.sql` | Age groups, pets and needs |
+| 8 | `places.sql` | Relief centres, stores and Melaka |
+| 9 | `sources.sql` | National station ids, for the second data source |
+| 10 | `reading_problems.sql` | Why a station has no usable level |
+| 11 | `security.sql` | Encryption of headcount notes and staff phone numbers |
+| 12 | `family.sql` | Family list and encrypted live location |
+| 13 | `shelter.sql` | Matching families to centres with space |
+| 14 | `report_triage.sql` | Report limits. The app no longer uses it, but later files are tested with it. |
+| 15 | `weather.sql` | 3-day rain forecast |
+| 16 | `jkr.sql` | JKR flood and road reports |
+| 17 | `flood_events.sql` | One row for each flooded spot |
+| 18 | `flood_status.sql` | Ongoing and settled floods |
+| 19 | `relief_supplies.sql` | Relief supply list |
+| 20 | `arrivals.sql` | Places held for 6 hours, and staff check-in |
+| 21 | `durations.sql` | How long a river has been high, and how long it has rained |
+| 22 | `training.sql` | Other states' readings, for model training only |
+| 23 | `input_safety.sql` | Refuses unsafe typed text |
+| 24 | `live_updates.sql` | Staff changes reach open apps at once |
+
+The other SQL files in the folder are used in later steps. Do **not** run `jkr_schedule.sql`, because JKR
+blocks Supabase and GitHub. Skip `melaka_duplicates_cleanup.sql` too, because it was a one-time fix for
+the original project.
+
+The studies behind these rules are listed in the first lines of each file.
+
+### Step 3. Start the data logger (GitHub)
+
+The logger reads JPS every 15 minutes and saves the readings in Supabase. It runs free on GitHub Actions
+when the repository is **public**.
+
+**3a. Add the two secrets**
+
+1. In Supabase, open **Project Settings > API Keys** and copy the **Secret key**, which starts with
+   `sb_secret_`.
+2. On GitHub, open your copy of the repository. Click **Settings > Secrets and variables > Actions**.
+3. Click **New repository secret**. In *Name* type `SUPABASE_URL`, paste your Project URL in *Secret*, and
+   click **Add secret**.
+4. Do the same for `SUPABASE_SECRET_KEY`, using the secret key.
+
+**3b. Run it once by hand**
+
+1. Click the **Actions** tab. If GitHub asks, allow workflows to run.
+2. On the left, click **Log JPS Selangor and Melaka readings**, then **Run workflow** twice.
+3. Wait for a green tick. In Supabase, open **Table Editor > jps_stations** and check that it has rows.
+
+**3c. Run it every 15 minutes**
+
+GitHub's own timer often runs late, so Supabase starts the logger instead.
+
+1. On GitHub, click your profile picture, then **Settings > Developer settings > Personal access tokens >
+   Fine-grained tokens > Generate new token**.
+2. Type a name and choose an expiry date. Note the date, because the logger falls back to GitHub's slow
+   timer when the token expires.
+3. Under **Repository access**, choose **Only select repositories** and pick this repository.
+4. Under **Permissions**, add **Actions** and set it to **Read and write**. Click **Generate token** and
+   copy it.
+5. Open `supabase/logger_schedule.sql` and copy it into the Supabase **SQL Editor**. In the editor, replace
+   `PASTE-YOUR-GITHUB-TOKEN-HERE` with your token. If your repository is not
+   `scenery9/fyp-flood-system`, change that part of the web address too. Click **Run**.
+6. Run `supabase/latest_snapshot.sql`, which makes the station list load quickly.
+7. Run `supabase/cron_cleanup.sql`, which deletes old timer logs every Sunday.
+
+Paste the token only in the SQL Editor. Do not save it in the file, because the file is on GitHub.
+
+### Step 4. Add the relief centres
+
+1. On GitHub, click **Actions > Upload relief centres and resource points > Run workflow**.
+2. Wait for the green tick, then check **Table Editor > evacuation_points** in Supabase.
+
+To change the list later, edit `places/centres.csv` and push it to GitHub. The rules for each column are in
+[places/README.md](places/README.md).
+
+### Step 5. Set up push alerts (Firebase)
+
+1. Go to https://console.firebase.google.com and create a project. The free plan is enough.
+2. Add an app and choose the **Android** icon. For the package name, type `com.scenery9.floodready`.
+3. Click **Download google-services.json** and put the file in `app/android/app/`.
+4. Click the gear icon, then **Project settings > Service accounts > Generate new private key**. A second
+   JSON file downloads. You need it in Step 6. It is a secret, so do not put it in the project folder.
+
+### Step 6. Set up routes and alert sending (Edge Functions)
+
+Edge Functions are small programs that run on Supabase, so their keys never reach the phone.
+
+1. Create a free account at https://account.heigit.org and copy your openrouteservice API key.
+2. Make a long random text by running this in PowerShell, then copy the result.
+
+   ```powershell
+   [guid]::NewGuid().ToString() + [guid]::NewGuid().ToString()
+   ```
+
+3. In Supabase, click **Edge Functions > Secrets** and add these three.
+
+   | Name | Value |
+   |---|---|
+   | `ORS_API_KEY` | The openrouteservice key |
+   | `FIREBASE_SERVICE_ACCOUNT` | Everything inside the service account JSON file from Step 5 |
+   | `ALERTS_CRON_SECRET` | The random text |
+
+4. In PowerShell, go to the main project folder and run these commands one at a time. Your project ref is
+   the part before `.supabase.co` in the Project URL.
 
    ```powershell
    npx supabase login
@@ -629,17 +752,98 @@ You only need this to run your own live backend. Full details and history are in
    npx supabase functions deploy route --no-verify-jwt
    npx supabase functions deploy send-alerts --no-verify-jwt
    ```
-5. **Alert schedule.** Fill in and run `supabase/alerts_schedule.sql`. Do not commit the
-   filled-in copy.
-6. **Relief centres.** Edit `places/*.csv` and push. The *places* workflow uploads them.
-7. **AI forecast.** See [docs/forecast-switch-plan.md](docs/forecast-switch-plan.md) (bucket
-   `forecasts`, hourly job).
+
+   `--no-verify-jwt` is correct here, because both functions do their own check.
+5. Copy `supabase/alerts_schedule.sql` into the **SQL Editor**. In the editor, replace the two values marked
+   `<<<` with your Project URL and the same random text, then click **Run**. Do not save them in the file.
+
+### Step 7. Turn on the AI forecast
+
+This needs about two weeks of readings first. Until then, the app shows a clearly marked practice forecast.
+
+1. In the **SQL Editor**, run this to make a public folder for the forecast file.
+
+   ```sql
+   insert into storage.buckets (id, name, public)
+   values ('forecasts', 'forecasts', true)
+   on conflict (id) do nothing;
+   ```
+
+2. Make a signing key, so phones can tell that a forecast is genuine. The steps are in
+   [forecast-switch-plan.md](docs/forecast-switch-plan.md), section 2b. Add `FORECAST_SIGNING_KEY` and
+   `FORECAST_KEY_ID` on GitHub the same way as in Step 3a, then build the app again.
+3. On GitHub, click **Actions > Publish AI forecast > Run workflow** and wait for the green tick.
+4. Run `supabase/forecast_schedule.sql` in the SQL Editor, so the forecast runs every hour. It uses the
+   token from Step 3c. If your repository has a different name, change it in the web address first.
+
+### Step 8. Log JKR floods (optional)
+
+JKR's website blocks cloud servers, so this part runs on a Windows computer in Malaysia.
+
+1. In the `logger` folder, run `pip install -r requirements.txt`.
+2. In the same folder, create a file named `.env` with these two lines. Git ignores this file.
+
+   ```
+   SUPABASE_URL=https://YOUR-PROJECT-REF.supabase.co
+   SUPABASE_SECRET_KEY=sb_secret_...
+   ```
+
+3. Open `logger/run_jkr_local.ps1` and change the `$python` line to where Python is on your computer. Run
+   `where.exe python` to find it.
+4. Test it with `powershell -ExecutionPolicy Bypass -File run_jkr_local.ps1`, then look at the end of
+   `jkr_local.log` for errors.
+5. Open **Task Scheduler** from the Start menu and click **Create Basic Task**. Choose **Daily** at 12:30,
+   then **Start a program**. In *Program* type `powershell`. In *Arguments* type
+   `-ExecutionPolicy Bypass -File "FULL-PATH\logger\run_jkr_local.ps1"` with your own path. Make a second
+   task for 21:30.
+
+### Step 9. Create a staff login
+
+Staff need a login to change relief centres. Create a **Super Admin** first, because this role can manage
+every centre. The example uses the username `admin1`.
+
+**Create the login**
+
+1. In Supabase, click **Authentication > Users > Add user > Create new user**.
+2. In **Email**, type `admin1@staff.floodready.invalid`. You can change `admin1`, but keep the part after
+   `@` exactly as it is. Use 3 to 30 small letters, numbers, dots or underscores.
+3. Type a password with at least 8 characters. Include a capital letter, a small letter, a number and a
+   symbol.
+4. Tick **Auto Confirm User** and click **Create user**.
+
+**Give it a role**
+
+5. Click **SQL Editor**, open a new query, paste this and click **Run**.
+
+   ```sql
+   insert into public.staff_profiles (id, full_name, username, role)
+   select id, 'Main Admin', 'admin1', 'super_admin'
+   from auth.users
+   where email = 'admin1@staff.floodready.invalid'
+   returning username, role;
+   ```
+
+6. Check that you see one row. If you see no rows, the email does not match the one in step 2.
+
+**Sign in and test**
+
+7. Build the live app and install it on two phones ([Option B](#option-b-install-an-apk-without-a-cable)).
+8. On one phone, tap **More**, then tap **Relief centre staff** 5 times quickly.
+9. Type `admin1` (without the `@` part) and the password, then tap **Sign in**.
+10. Open the same relief centre on both phones and change its people count on the staff phone. The other
+    phone should change within a few seconds without a refresh. Tap **Undo** afterwards, because this is
+    real data.
+
+The [staff login guide](docs/staff-login-guide.md) also shows how to add a Coordinator or Field Officer,
+switch off a login, and fix sign-in problems.
 
 ---
 
 ## Tests
 
-All of these run on every push in `.github/workflows/test.yml`.
+GitHub runs all of these on every push (`.github/workflows/test.yml`). To run one yourself, open PowerShell
+in the main project folder and paste its command. For the Python parts, first run
+`pip install -r requirements.txt` in the same folder.
 
 | Part | Command |
 |---|---|
@@ -659,10 +863,11 @@ checks are in [docs/ui_test_plan.md](docs/ui_test_plan.md).
 ## Limitations
 
 **AI forecast**
-- The live AI forecast is still a **practice rule**, not the trained model, until enough real
-  readings have been logged (logging began 17 Nov 2026). Model results printed from practice
-  data are not findings.
-- The real model is trained on, and forecasts, all 143 stations in `ml/stations_training.json`.
+- The model has learned from only a few weeks of readings (logging began 17 Nov 2026), so treat its
+  forecasts as early results. Results printed from practice data are not findings.
+- The real model is trained on, and forecasts, every station in `ml/stations_training.json` (170 on 28 Dec 2026).
+  A daily job (`logger/jps_logger/station_list.py`) adds and removes stations by itself, see
+  [docs/stations-without-forecast.md](docs/stations-without-forecast.md).
   Only Taman Sri Muda (`BKLG0002L`) has upstream links (Puchong Drop and USJ 1), and those
   still need to be checked on a map. Isolated faulty readings (e.g. 32.8 → 16.0 → 32.7 m)
   are left out of training, but a wrong value that holds (BPTL0006L at 34.2 m, normal 14.6 m)
@@ -679,10 +884,10 @@ checks are in [docs/ui_test_plan.md](docs/ui_test_plan.md).
   always stating the average rate (Brier skill 0.07); Alert is better (skill 0.15); Danger is barely better than the
   average rate (skill 0.01), so it is shown small. Treat all three as rough until more days
   are logged; the check is in `docs/rain-forecast-evidence.md`, section 3b.
-- If a sensor is offline for **over 2 hours**, that station gets no forecast. Missing rain
+- If a sensor is offline for **over 3 hours**, that station gets no forecast. Missing rain
   gauges are not replaced by nearby ones yet.
-- The forecast file is signed (Ed25519, `ml/flood_ml/sign.py`), but the app trusts no key until
-  the real one is added, so it shows the practice forecast for now.
+- The forecast file is signed (Ed25519, `ml/flood_ml/sign.py`). The app refuses a file with a missing or
+  wrong signature and shows the practice forecast instead.
 - Inputs are chosen on the newest training days, each predicted by a model trained only on
   earlier days (`train.choose_inputs`), judged first on high-water hours and new Alert crossings
   (`scoring.py`). Candidates: measured level + rain, + rain history (continuous rain, antecedent
@@ -708,12 +913,12 @@ checks are in [docs/ui_test_plan.md](docs/ui_test_plan.md).
 - Web and Windows are previews without phone features.
 
 **Backend**
-- The relief centre admin dashboard runs on practice data only: staff sign-in and saving to
-  Supabase are not wired into the app yet. Tapping 5 times only hides it; it is not a lock.
+- Tapping 5 times only hides the staff page. The sign-in and the database rules are the lock.
 - Each phone is an anonymous Supabase user, and reinstalling creates a new one.
 - Free-plan limits:
-  - Supabase becomes read-only at 500 MB, and the logger keeps it near 150 MB.
+  - Supabase becomes read-only at 500 MB, so the logger moves readings older than 14 days into `data/`.
   - Supabase pauses after 7 days idle; the logger's writes keep it active.
+  - Supabase Realtime allows about 200 open apps at once; the rest update every 15 minutes.
   - openrouteservice allows about 2,000 routes a day, shared by every user.
   - GitHub disables scheduled workflows after 60 days without a commit.
 
@@ -721,10 +926,12 @@ checks are in [docs/ui_test_plan.md](docs/ui_test_plan.md).
 
 ## More documents
 
+- [docs/staff-login-guide.md](docs/staff-login-guide.md): how to create, test and switch off a staff login.
 - [docs/forecast-switch-plan.md](docs/forecast-switch-plan.md): moving the AI forecast from
   practice to the real model.
 - [docs/development-log.md](docs/development-log.md): the build history (rounds 1–8), detailed
   setup notes and every test-plan table.
-- [docs/daily-updates.md](docs/daily-updates.md): progress notes.
+- `docs/daily-updates.md`, `docs/references.md` and `docs/literature.md`: private notes that are kept on the
+  owner's computer, so links to them do not open on GitHub.
 - [docs/ui_test_plan.md](docs/ui_test_plan.md): manual UI test plan.
 - [places/README.md](places/README.md): relief centre and resource point files.

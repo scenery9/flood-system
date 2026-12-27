@@ -94,6 +94,8 @@ Future<void> main() async {
     contacts: kIsWeb ? null : DeviceContactPicker(),
     // JPS logs every 15 minutes
     refreshEvery: const Duration(minutes: 15),
+    centreChanges: live ? centreChanges(supabaseConfig) : null,
+    staff: live ? LiveStaff(supabaseConfig, deviceHttp) : null,
     floodHistory: () => rootBundle.loadString('assets/flood_history.json'),
   ));
   runApp(FloodApp(controller: controller));

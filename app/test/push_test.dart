@@ -87,8 +87,8 @@ void main() {
       expect(find.byKey(const ValueKey('height-field')), findsNothing, reason: 'nothing to type');
       await tapIt(tester, find.byKey(const ValueKey('level-warning')));
       expect(app.controller.heights, {'JHR-BULOH': 8.2});
-      expect(find.text('River-level alert: Warning (8.20 m)'), findsOneWidget);
       await waitForSnackBar(tester);
+      expect(find.textContaining('Warning (8.20 m)'), findsOneWidget);
       expect(server.lastRules.last, {'station_code': 'JHR-BULOH', 'kind': 'level', 'level_m': 8.2});
 
       await tapIt(tester, find.byKey(const ValueKey('height-alert')));

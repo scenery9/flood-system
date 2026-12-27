@@ -15,19 +15,16 @@ Future<TestApp> openAlerts(WidgetTester tester) async {
 
 void main() {
   group('TP116 Alerts list', () {
-    testWidgets('swipe left asks first; Cancel keeps it, Remove hides it, and it can be brought back', (tester) async {
+    testWidgets('swipe left removes at once; Undo brings it back, OK keeps it removed, and it can be restored', (tester) async {
       final app = await openAlerts(tester);
       final row = find.byKey(const ValueKey('alert-JHR-SEGKECIL'));
       await tester.drag(row, const Offset(-500, 0));
       await tester.pumpAndSettle();
-      expect(find.text('Remove this alert?'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+      await tapIt(tester, find.byKey(const ValueKey('result-undo')));
+      await closeResult(tester);
       expect(row, findsOneWidget);
 
       await tester.drag(row, const Offset(-500, 0));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('alert-remove-confirm')));
       await tester.pumpAndSettle();
       expect(find.text('Alert removed.'), findsOneWidget);
       await closeResult(tester);

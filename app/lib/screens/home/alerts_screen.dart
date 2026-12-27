@@ -35,7 +35,13 @@ class AlertsScreen extends StatelessWidget {
     final now = app.alertsNow;
     final level = app.settings.notificationThreshold;
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('Alerts', 'Amaran', '警报'))),
+      appBar: AppBar(title: Text(context.tr('Alerts', 'Amaran', '警报')), actions: [
+        HelpButton(context.tr(
+            'No setup needed. You get alerts for your saved areas, the station nearest you and stations within 10 km, from ${context.levelName(level)} level. River level alerts you set on any station show here too.',
+            'Tiada tetapan diperlukan. Anda menerima amaran untuk kawasan disimpan, stesen paling dekat dan stesen dalam 10 km, mulai tahap ${context.levelName(level)}. Amaran paras sungai yang anda tetapkan pada mana-mana stesen juga dipaparkan di sini.',
+            '无需设置。您会收到已保存地区、离您最近的测站及 10 公里内测站的警报（${context.levelName(level)}及以上）。您在任何测站设的河水位警报也会显示在这里。')),
+        const SizedBox(width: 4),
+      ]),
       body: SafeArea(
         top: false,
         child: RefreshIndicator(
@@ -43,10 +49,6 @@ class AlertsScreen extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.only(bottom: 32),
             children: [
-              NoteText(context.tr(
-                  'No setup needed. You get alerts for your saved areas, the station nearest you and stations within 10 km, from ${context.levelName(level)} level. River level alerts you set on any station show here too.',
-                  'Tiada tetapan diperlukan. Anda menerima amaran untuk kawasan disimpan, stesen paling dekat dan stesen dalam 10 km, mulai tahap ${context.levelName(level)}. Amaran paras sungai yang anda tetapkan pada mana-mana stesen juga dipaparkan di sini.',
-                  '无需设置。您会收到已保存地区、离您最近的测站及 10 公里内测站的警报（${context.levelName(level)}及以上）。您在任何测站设的河水位警报也会显示在这里。')),
               if (app.locationIssue != null)
                 NoteText(context.tr('Location is off, so only your saved areas are checked.',
                     'Lokasi dimatikan, jadi hanya kawasan disimpan anda disemak.', '定位已关闭，因此只检查已保存地区。')),

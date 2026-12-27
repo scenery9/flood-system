@@ -4,6 +4,7 @@ import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/choices.dart';
 import '../../widgets/common.dart';
+import '../../widgets/result_dialog.dart';
 import 'centres_screen.dart';
 
 /// "See all" from the Centres tab: every centre within 150 km, nearest
@@ -24,14 +25,14 @@ class _AllCentresScreenState extends State<AllCentresScreen> {
     final app = AppScope.of(context);
     final list = [for (final c in app.centresInReach) if (!_openOnly || c.point.isAvailable) c];
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('All relief centres', 'Semua pusat pemindahan', '所有疏散中心'))),
+      appBar: AppBar(title: Text(context.tr('All relief centres', 'Semua pusat pemindahan', '所有疏散中心')), actions: [
+        HelpButton(context.tr('Within 150 km, nearest first. Tap one to see it on the map.',
+            'Dalam 150 km, paling dekat dahulu. Ketik untuk lihat pada peta.', '150 公里内，由近到远。点击可在地图上查看。')),
+        const SizedBox(width: 4),
+      ]),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(kMargin, kGap, kMargin, 24),
         children: [
-          Text(context.tr('Within 150 km, nearest first. Tap one to see it on the map.',
-              'Dalam 150 km, paling dekat dahulu. Ketik untuk lihat pada peta.', '150 公里内，由近到远。点击可在地图上查看。'),
-              style: context.text.bodyLarge),
-          const SizedBox(height: kGap),
           ChoiceBoxes<bool>(
             keyPrefix: 'open-only',
             multiple: true,

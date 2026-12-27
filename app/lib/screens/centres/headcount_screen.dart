@@ -394,7 +394,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
           padding: const EdgeInsets.symmetric(horizontal: kMargin),
           child: TextButton(onPressed: () => setState(() => _editing = false), child: Text(context.tr('Cancel', 'Batal', '取消'))),
         ),
-      NoteText(context.tr('Only relief staff for this centre see it. Your location is used to choose a centre if needed, and is not stored. One headcount per phone; sending again replaces it.',
+      MoreInfo(context.tr('Only relief staff for this centre see it. Your location is used to choose a centre if needed, and is not stored. One headcount per phone; sending again replaces it.',
           'Hanya kakitangan bantuan pusat ini yang melihatnya. Lokasi anda digunakan untuk memilih pusat jika perlu dan tidak disimpan. Satu kiraan bagi setiap telefon; menghantar semula menggantikannya.',
           '只有此中心的救援人员能看到。必要时会用您的位置选择中心，但不会保存。每部手机只有一份登记，重新发送会替换旧的。')),
     ];

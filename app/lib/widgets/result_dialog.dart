@@ -218,3 +218,93 @@ class _ResultState extends State<_Result> {
     );
   }
 }
+
+/// A small link in place of a long note: the note opens in the centre pop-up only when the user asks
+class MoreInfo extends StatelessWidget {
+  const MoreInfo(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = context.tr('More about this', 'Lagi tentang ini', '了解更多');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const ValueKey('more-info'),
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: () => showHelp(context, text, title: context.tr('About this', 'Tentang ini', '关于此内容')),
+          icon: const Icon(Icons.info_outline, size: 20),
+          label: Text(label),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// App bar help icon: the page's how-to text opens in a centre pop-up instead of filling the top of the page
+class HelpButton extends StatelessWidget {
+  const HelpButton(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        key: const ValueKey('page-help'),
+        tooltip: context.tr('How this page works', 'Cara halaman ini berfungsi', '此页面的用法'),
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        icon: const Icon(Icons.help_outline, size: 26),
+        onPressed: () => showHelp(context, text),
+      );
+}
+
+Future<void> showHelp(BuildContext context, String text, {String? title}) {
+  final heading = title ?? context.tr('How this page works', 'Cara halaman ini berfungsi', '此页面的用法');
+  final ok = context.tr('OK', 'OK', '好');
+  final close = context.tr('Close', 'Tutup', '关闭');
+  return showDialog<void>(
+    context: context,
+    builder: (d) {
+      final t = Theme.of(d).textTheme;
+      return Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 4, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Align(
+              alignment: Alignment.topRight,
+              child: IconButton(
+                key: const ValueKey('help-close'),
+                tooltip: close,
+                iconSize: 28,
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: () => Navigator.of(d).pop(),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Icon(Icons.help_outline, size: 44, color: Theme.of(d).colorScheme.primary),
+                const SizedBox(height: 12),
+                Text(heading, textAlign: TextAlign.center, style: t.titleLarge),
+                const SizedBox(height: 12),
+                // Long text scrolls inside the pop-up on small phones or large text sizes
+                Flexible(child: SingleChildScrollView(child: Text(text, key: const ValueKey('help-text'), style: t.bodyLarge))),
+                const SizedBox(height: 24),
+                FilledButton(
+                  key: const ValueKey('help-ok'),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                  onPressed: () => Navigator.of(d).pop(),
+                  child: Text(ok),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      );
+    },
+  );
+}

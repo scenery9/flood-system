@@ -92,7 +92,10 @@ void main() {
       await app.start(tester);
       expect(order(app), ['JHR-AWAT', 'JHR-BULOH', 'SGR-KAJANG']);
       await tapIt(tester, editAreaButton());
+      // The how-to text now opens from the help icon
+      await tapIt(tester, find.byKey(const ValueKey('page-help')));
       expect(find.textContaining('nearest to you first'), findsOneWidget);
+      await tapIt(tester, find.byKey(const ValueKey('help-ok')));
       // drag Kajang's handle from the bottom row to the top, like moving a card
       final handle = find.byKey(const ValueKey('drag-SGR-KAJANG'));
       await reveal(tester, handle);

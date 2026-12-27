@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/result_dialog.dart';
 import 'station_detail_screen.dart';
 
 enum _Show { ongoing, settled }
@@ -93,7 +94,7 @@ class _FloodEventsScreenState extends State<FloodEventsScreen> {
                         for (var i = 0; i < list.length; i++) _EventRow(event: list[i], last: i == list.length - 1),
                       ]),
                   ],
-                  NoteText(context.tr(
+                  MoreInfo(context.tr(
                       'From JKR\'s road disaster reports (bencana.jkr.gov.my), checked about twice a day. A flood counts as settled when JKR marks it completed or takes the notice down, or 8 days after the rivers nearby fall back to Alert or lower.',
                       'Daripada laporan bencana jalan JKR (bencana.jkr.gov.my), disemak kira-kira dua kali sehari. Banjir dikira selesai apabila JKR menandakannya selesai atau menurunkan notis, atau 8 hari selepas sungai berdekatan turun ke Waspada atau lebih rendah.',
                       '来自 JKR 道路灾害报告（bencana.jkr.gov.my），大约每天检查两次。当 JKR 标记完成或撤下通告，或附近河流回落到警戒或以下 8 天后，水灾视为已结束。')),
@@ -227,7 +228,7 @@ class FloodEventScreen extends StatelessWidget {
           GroupCard(children: [
             for (var i = 0; i < e.rivers.length; i++) _RiverRow(river: e.rivers[i], last: i == e.rivers.length - 1),
           ]),
-        NoteText(context.tr(
+        MoreInfo(context.tr(
             'Settled 8 days after the rivers nearby fall back to Alert or lower: floods last about 8 days at the middle of the range, longer in the tropics (Campo et al. 2026, doi:10.1029/2025RG000885), and water can stay on the land after the river drops (Tull & Passalacqua 2025, doi:10.1029/2024WR038582).',
             'Selesai 8 hari selepas sungai berdekatan turun ke Waspada atau lebih rendah: banjir biasanya berlangsung kira-kira 8 hari, lebih lama di kawasan tropika (Campo et al. 2026, doi:10.1029/2025RG000885), dan air boleh kekal di darat selepas paras sungai turun (Tull & Passalacqua 2025, doi:10.1029/2024WR038582).',
             '附近河流回落到警戒或以下 8 天后视为结束：水灾一般持续约 8 天，热带地区更久（Campo 等 2026，doi:10.1029/2025RG000885），河水回落后地面仍可能积水（Tull & Passalacqua 2025，doi:10.1029/2024WR038582）。')),

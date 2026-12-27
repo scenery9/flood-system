@@ -6,6 +6,7 @@ import '../app/platform.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_map.dart';
 import '../widgets/common.dart';
+import '../widgets/result_dialog.dart';
 
 /// Lets the user pick a place on the map to use instead of GPS, or switch back to GPS.
 class ChooseLocationScreen extends StatefulWidget {
@@ -101,7 +102,7 @@ class _ChooseLocationScreenState extends State<ChooseLocationScreen> {
                   child: Text(context.tr('Show the place I chose before', 'Tunjuk tempat yang saya pilih dahulu', '显示我之前选的地点')),
                 ),
               ],
-              NoteText(context.tr(
+              MoreInfo(context.tr(
                   'A chosen place is used for the forecast, nearby stations, alerts and as the start of routes. Headcounts, family check-ins and SOS texts still use your phone\'s real location.',
                   'Tempat dipilih digunakan untuk ramalan, stesen berdekatan, amaran dan sebagai permulaan laluan. Kiraan, daftar keluarga dan SMS SOS masih menggunakan lokasi sebenar telefon anda.',
                   '所选地点用于预测、附近测站、警报以及路线起点。人数登记、家人报到和 SOS 短信仍使用手机的真实位置。')),

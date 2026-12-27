@@ -5,6 +5,7 @@ import '../../app/app_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/choices.dart';
 import '../../widgets/common.dart';
+import '../../widgets/result_dialog.dart';
 import 'family_screen.dart';
 
 /// Only the invite code goes to the server, the family key stays on the phone.
@@ -259,7 +260,7 @@ class _JoinFamilyScreenState extends State<JoinFamilyScreen> {
           child: Text(context.tr('Join ${p.familyName}', 'Sertai ${p.familyName}', '加入${p.familyName}')),
         ),
       ),
-      NoteText(context.tr(
+      MoreInfo(context.tr(
           'No account needed: this phone is your sign-in. Your location is never shared until you turn it on and choose who sees it.',
           'Tiada akaun diperlukan: telefon ini ialah log masuk anda. Lokasi anda tidak dikongsi sehingga anda menghidupkannya dan memilih siapa yang melihat.',
           '无需账号：这部手机就是您的登录。在您开启并选择可见的人之前，您的位置不会被分享。')),

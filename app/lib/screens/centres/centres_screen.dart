@@ -253,10 +253,6 @@ class _CentresScreenState extends State<CentresScreen> {
             const SizedBox(height: kGap),
             Padding(padding: const EdgeInsets.symmetric(horizontal: kMargin), child: _SelectedCentre(item: sel)),
           ],
-          NoteText(context.tr(
-              'The list shows open centres within 30 km with room for all $n of you, so your family stays together. If none is that close, it looks up to 150 km. "Less crowded, safer" also weighs how full each centre is and the river near it. Places are held only after you tell the centre you are coming.',
-              'Senarai menunjukkan pusat dibuka dalam 30 km yang muat kesemua $n orang, supaya keluarga anda bersama. Jika tiada yang sedekat itu, ia mencari sehingga 150 km. "Kurang sesak, lebih selamat" juga mengambil kira kepadatan pusat dan sungai berhampiran. Tempat hanya ditahan selepas anda memberitahu pusat anda akan datang.',
-              '列表显示30公里内开放且能容纳您全部 $n 人的中心，让家人在一起。若附近没有，会搜索到150公里。“较不拥挤，更安全”还会考虑中心的拥挤程度和附近河流。告知中心您将前往后，位置才会保留。')),
         ],
         if (_layer == MapLayer.rain) ...[
           const SizedBox(height: kGap),
@@ -270,7 +266,13 @@ class _CentresScreenState extends State<CentresScreen> {
               padding: const EdgeInsets.symmetric(horizontal: kMargin),
               child: _RiverList(statuses: app.statuses, sort: sort, withinKm: hasLocation ? _radiusKm : null)),
         ],
-        NoteText(app.deps.liveData
+        // One link for the whole page: how the list is chosen (centres view) and where the centres come from
+        MoreInfo([
+          if (_layer == MapLayer.centres) context.tr(
+              'The list shows open centres within 30 km with room for all $n of you, so your family stays together. If none is that close, it looks up to 150 km. "Less crowded, safer" also weighs how full each centre is and the river near it. Places are held only after you tell the centre you are coming.',
+              'Senarai menunjukkan pusat dibuka dalam 30 km yang muat kesemua $n orang, supaya keluarga anda bersama. Jika tiada yang sedekat itu, ia mencari sehingga 150 km. "Kurang sesak, lebih selamat" juga mengambil kira kepadatan pusat dan sungai berhampiran. Tempat hanya ditahan selepas anda memberitahu pusat anda akan datang.',
+              '列表显示30公里内开放且能容纳您全部 $n 人的中心，让家人在一起。若附近没有，会搜索到150公里。“较不拥挤，更安全”还会考虑中心的拥挤程度和附近河流。告知中心您将前往后，位置才会保留。'),
+          app.deps.liveData
             ? context.tr(
                 'Relief centres from the FloodReady list; a centre opens only when the district calls for it. "Route not loaded yet" and a dotted line on the map mean the road route is not loaded; Show route gives the road route and steps. Centres over ${maxRouteKm.toStringAsFixed(0)} km away are "too far" for a route in the app.',
                 'Pusat pemindahan daripada senarai FloodReady; pusat dibuka hanya apabila diarahkan oleh daerah. "Laluan belum dimuatkan" dan garis bertitik pada peta bermaksud laluan jalan belum dimuatkan; Tunjuk laluan memberi laluan jalan dan langkah. Pusat lebih ${maxRouteKm.toStringAsFixed(0)} km "terlalu jauh" untuk laluan dalam aplikasi.',
@@ -278,7 +280,8 @@ class _CentresScreenState extends State<CentresScreen> {
             : context.tr(
                 'Sample relief centres. "Route not loaded yet" and a dotted line on the map mean the road route is not loaded; Show route gives the road route and steps. Centres over ${maxRouteKm.toStringAsFixed(0)} km away are "too far" for a route in the app.',
                 'Pusat pemindahan contoh. "Laluan belum dimuatkan" dan garis bertitik pada peta bermaksud laluan jalan belum dimuatkan; Tunjuk laluan memberi laluan jalan dan langkah. Pusat lebih ${maxRouteKm.toStringAsFixed(0)} km "terlalu jauh" untuk laluan dalam aplikasi.',
-                '示例疏散中心。“路线尚未载入”和地图上的虚线表示道路路线尚未载入；“显示路线”会给出道路路线和步骤。超过 ${maxRouteKm.toStringAsFixed(0)} 公里的中心“太远”，应用不提供路线。')),
+                '示例疏散中心。“路线尚未载入”和地图上的虚线表示道路路线尚未载入；“显示路线”会给出道路路线和步骤。超过 ${maxRouteKm.toStringAsFixed(0)} 公里的中心“太远”，应用不提供路线。'),
+        ].join('\n\n')),
       ],
     );
   }

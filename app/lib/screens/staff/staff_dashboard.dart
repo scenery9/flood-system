@@ -1593,9 +1593,10 @@ class _SupplySourcesScreenState extends State<SupplySourcesScreen> {
   @override
   Widget build(BuildContext context) => SubPage(
         title: context.tr('Studies behind the supply list', 'Kajian di sebalik senarai bekalan'),
+        help: context.tr('Flood and shelter studies from 2023-2026, plus the Sphere Handbook for water and energy. Tap a study to copy its DOI link.',
+            'Kajian banjir dan pusat pemindahan 2023-2026, serta Buku Panduan Sphere untuk air dan tenaga. Ketik kajian untuk menyalin pautan DOI.'),
         children: [
-          NoteText(context.tr('Flood and shelter studies from 2023-2026, plus the Sphere Handbook for water and energy. Tap a study to copy its DOI.',
-              'Kajian banjir dan pusat pemindahan 2023-2026, serta Buku Panduan Sphere untuk air dan tenaga. Ketik kajian untuk menyalin DOI.')),
+          const SizedBox(height: 4),
           for (final e in ReliefSupplies.evidence)
             Padding(
               padding: const EdgeInsets.fromLTRB(kMargin, kGap, kMargin, 0),

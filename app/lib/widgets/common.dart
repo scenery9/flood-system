@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/app_controller.dart';
 import '../theme/app_theme.dart';
+import 'result_dialog.dart';
 
 const double kGap = 12;
 const double kMargin = 16;
@@ -332,14 +333,19 @@ class RiskLegend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(spacing: 16, runSpacing: 8, children: [
-      for (final l in [RiskLevel.danger, RiskLevel.warning, RiskLevel.alert, RiskLevel.normal])
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          ExcludeSemantics(child: RiskDot(l, label: '', size: 24)),
-          const SizedBox(width: 6),
+    // One row always: on narrow phones or big text it shrinks a little instead of wrapping
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(children: [
+        for (final (i, l) in [RiskLevel.danger, RiskLevel.warning, RiskLevel.alert, RiskLevel.normal].indexed) ...[
+          if (i > 0) const SizedBox(width: 14),
+          ExcludeSemantics(child: RiskDot(l, label: '', size: 20)),
+          const SizedBox(width: 5),
           Text(context.levelName(l), style: context.text.bodyMedium!.copyWith(color: RiskStyle.of(l).onTint, fontWeight: FontWeight.w600)),
-        ]),
-    ]);
+        ],
+      ]),
+    );
   }
 }
 
@@ -505,13 +511,16 @@ class NoteText extends StatelessWidget {
 }
 
 class SubPage extends StatelessWidget {
-  const SubPage({super.key, required this.title, required this.children});
+  const SubPage({super.key, required this.title, required this.children, this.help});
   final String title;
   final List<Widget> children;
 
+  /// How-to text, shown from a help icon beside the title
+  final String? help;
+
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(title)),
+        appBar: AppBar(title: Text(title), actions: [if (help != null) HelpButton(help!), const SizedBox(width: 4)]),
         body: SafeArea(
           top: false,
           child: ListView(

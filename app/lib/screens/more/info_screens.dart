@@ -17,10 +17,10 @@ class NotifyLevelScreen extends StatelessWidget {
     final options = [RiskLevel.alert, RiskLevel.warning, RiskLevel.danger];
     return SubPage(
       title: context.tr('Notify me from', 'Beritahu saya mulai'),
+      help: context.tr('Choose the lowest level that should alert you. It covers your saved areas and the station nearest you. Nothing else to set up.',
+          'Pilih tahap paling rendah untuk memberi amaran. Ia meliputi kawasan disimpan dan stesen paling dekat dengan anda. Tiada tetapan lain.',
+          '选择提醒您的最低等级。适用于已保存地区和离您最近的测站，无需其他设置。'),
       children: [
-        NoteText(context.tr('Choose the lowest level that should alert you. It covers your saved areas and the station nearest you; nothing else to set up.',
-            'Pilih tahap paling rendah untuk memberi amaran. Ia meliputi kawasan disimpan dan stesen paling dekat dengan anda; tiada tetapan lain.',
-            '选择提醒您的最低等级。适用于已保存地区和离您最近的测站，无需其他设置。')),
         const SizedBox(height: 12),
         GroupCard(children: [
           for (var i = 0; i < options.length; i++)

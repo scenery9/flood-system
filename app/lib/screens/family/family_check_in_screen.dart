@@ -171,7 +171,7 @@ class _FamilyCheckInScreenState extends State<FamilyCheckInScreen> {
                   '${c.distanceKm.toStringAsFixed(1)} km · ${c.point.spacesLeft} tempat lagi',
                   '${c.distanceKm.toStringAsFixed(1)} 公里 · 剩 ${c.point.spacesLeft} 个位置')),
       ]),
-      NoteText(context.tr(
+      MoreInfo(context.tr(
           'Everyone ticked goes to the same centre. A centre is only used if it has room for all of you; places are held for 6 hours, until staff check you in.',
           'Semua yang ditanda ke pusat yang sama. Pusat hanya digunakan jika muat kesemua anda; tempat ditahan selama 6 jam sehingga petugas mendaftar masuk anda.',
           '所有勾选的人去同一个中心。只有能容纳全部人的中心才会被选；位置保留6小时，直到工作人员为您登记入住。')),

@@ -16,17 +16,19 @@ class SavedAreasScreen extends StatelessWidget {
     final areas = app.areas;
     return SubPage(
       title: context.tr('Saved areas', 'Kawasan disimpan'),
-      children: [
-        NoteText(context.tr('Tap an area to show it on Home. You can save up to ${FollowedAreasService.maxAreas}.',
-            'Ketik kawasan untuk dipaparkan di Utama. Anda boleh simpan sehingga ${FollowedAreasService.maxAreas}.', '点按地区即可在首页显示。最多可保存 ${FollowedAreasService.maxAreas} 个。')),
+      help: [
+        context.tr('Tap an area to show it on Home. You can save up to ${FollowedAreasService.maxAreas}.',
+            'Ketik kawasan untuk dipaparkan di Utama. Anda boleh simpan sehingga ${FollowedAreasService.maxAreas}.', '点按地区即可在首页显示。最多可保存 ${FollowedAreasService.maxAreas} 个。'),
         if (areas.length > 1)
-          NoteText(app.areasArranged
+          app.areasArranged
               ? context.tr('Home shows them in your order, top one first. Drag an area by its handle (or press and hold it) to move it.',
                   'Utama memaparkannya mengikut susunan anda, yang teratas dahulu. Seret kawasan pada pemegangnya (atau tekan lama) untuk mengalihnya.',
                   '首页按您的顺序显示，最上面的在最前。拖动地区的把手（或长按）即可移动。')
               : context.tr('Home shows the area nearest to you first. Drag an area by its handle (or press and hold it) to choose your own order.',
                   'Utama memaparkan kawasan paling dekat dengan anda dahulu. Seret kawasan pada pemegangnya (atau tekan lama) untuk memilih susunan sendiri.',
-                  '首页先显示离您最近的地区。拖动地区的把手（或长按）可自定顺序。')),
+                  '首页先显示离您最近的地区。拖动地区的把手（或长按）可自定顺序。'),
+      ].join('\n\n'),
+      children: [
         const SizedBox(height: 12),
         if (areas.isEmpty)
           NoteText(context.tr('No saved areas yet.', 'Tiada kawasan disimpan.'))
@@ -216,11 +218,11 @@ class _AddAreaScreenState extends State<AddAreaScreen> {
       });
     return SubPage(
       title: context.tr('Add an area', 'Tambah kawasan'),
+      help: app.locationIssue == null
+          ? context.tr('Nearest stations first. Tap Add on the one closest to your home.',
+              'Stesen paling dekat dahulu. Tekan Tambah pada stesen paling dekat dengan rumah anda.', '最近的测站在最前面。点击离您家最近测站的“添加”。')
+          : context.tr('Choose your state and district, then tap Add.', 'Pilih negeri dan daerah anda, kemudian tekan Tambah.', '选择您的州和县区，然后点击“添加”。'),
       children: [
-        NoteText(app.locationIssue == null
-            ? context.tr('Nearest stations first. Tap Add on the one closest to your home.',
-                'Stesen paling dekat dahulu. Tekan Tambah pada stesen paling dekat dengan rumah anda.', '最近的测站在最前面。点击离您家最近测站的“添加”。')
-            : context.tr('Choose your state and district, then tap Add.', 'Pilih negeri dan daerah anda, kemudian tekan Tambah.', '选择您的州和县区，然后点击“添加”。')),
         Padding(
           padding: const EdgeInsets.fromLTRB(kMargin, 12, kMargin, 0),
           child: _Dropdown(

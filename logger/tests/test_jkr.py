@@ -80,7 +80,7 @@ def test_incident_points_for_the_weather_forecast(raw):
 
 def test_collect_writes_incidents_and_gauges(raw, tmp_path, monkeypatch):
     monkeypatch.setattr(jkr, "fetch", lambda session=None: raw)
-    monkeypatch.setattr(jkr, "live_gauges", lambda now, problems=None: [
+    monkeypatch.setattr(jkr, "live_gauges", lambda now, problems=None, training_states=(): [
         {"kind": "river", "code": "BKLT0001L", "name": "BUKIT CHANGGANG", "lat": 2.825, "lon": 101.655,
          "level_m": 3.92, "alert": 3.3, "warning": 3.8, "danger": 4.2}])
     msgs = []
@@ -96,7 +96,7 @@ def test_collect_writes_incidents_and_gauges(raw, tmp_path, monkeypatch):
 
 def test_collect_records_the_run_last(raw, monkeypatch):
     monkeypatch.setattr(jkr, "fetch", lambda session=None: raw)
-    monkeypatch.setattr(jkr, "live_gauges", lambda now, problems=None: [])
+    monkeypatch.setattr(jkr, "live_gauges", lambda now, problems=None, training_states=(): [])
     calls = []
 
     class Rec:
@@ -148,3 +148,25 @@ def test_archive_rebuilds_the_day_files_from_supabase(raw, tmp_path):
     assert flood["district"] == "Kuala Langat" and flood["situation"] == "Water Rising"
     assert (tmp_path / "jkr_gauges" / "2026" / "11" / "2026-11-27.csv.gz").exists()
     assert msgs and "2 sightings" in msgs[0]
+
+
+def test_training_state_floods_get_nearby_gauges_from_the_map_feed():
+    from conftest import FIX
+
+    def fetch_page(url):
+        if "latestreadingstrend" in url:
+            return (FIX / "pib_map_feed.json").read_text()
+        return (FIX / ("pib_sel_wl.html" if "aras-air" in url else "pib_sel_rf.html")).read_text()
+    gauges = list(jkr.training_gauges(NOW, ("Kelantan",), [], {}, fetch_page).values())
+    assert {(g["kind"], g["code"]) for g in gauges} == {("river", "3516423"), ("rain", "0240571RF")}
+    flood = {"incident_id": 1, "seen_at": SEEN, "lat": 3.52, "lon": 101.6}
+    near = jkr.gauge_rows([flood], gauges)
+    assert [(n["kind"], n["station_code"]) for n in near] == [("river", "3516423")]
+
+
+def test_collect_reads_training_gauges_only_for_states_with_incidents(raw, monkeypatch):
+    asked = []
+    monkeypatch.setattr(jkr, "fetch", lambda session=None: raw + [dict(raw[0], id=99, state_name="Kelantan")])
+    monkeypatch.setattr(jkr, "live_gauges", lambda now, problems=None, training_states=(): asked.append(training_states) or [])
+    jkr.collect(NOW, out=lambda m: None)
+    assert asked == [["Kelantan"]]

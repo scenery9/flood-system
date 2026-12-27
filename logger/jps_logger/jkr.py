@@ -121,7 +121,30 @@ def gauge_rows(incidents, gauges):
     return out
 
 
-def live_gauges(now, problems=None):
+def _add_gauge(gauges, kind, s, r):
+    if (kind, s["station_code"]) in gauges or s.get("lat") is None or s.get("lon") is None:
+        return
+    gauges[(kind, s["station_code"])] = {
+        "kind": kind, "code": s["station_code"], "name": s.get("name"), "lat": s["lat"], "lon": s["lon"],
+        "observed_at": r.get("observed_at"), "level_m": r.get("level_m"),
+        "alert": s.get("wl_alert"), "warning": s.get("wl_warning"), "danger": s.get("wl_danger"),
+        "hourly_mm": r.get("hourly_mm"), "today_mm": r.get("today_mm")}
+
+
+def training_gauges(now, states, problems, gauges, fetch_page=None):
+    """Gauges in the training states, so their floods are logged with nearby readings too."""
+    from .collect import get_page, read_training
+    levels, rain, stations, _ = read_training(fetch_page or get_page, now, problems, states)
+    for kind, readings in (("river", levels), ("rain", rain)):
+        flag = "has_river_level" if kind == "river" else "has_rainfall"
+        latest = {r["station_code"]: r for r in readings}
+        for s in stations:
+            if s.get(flag):
+                _add_gauge(gauges, kind, s, latest.get(s["station_code"], {}))
+    return gauges
+
+
+def live_gauges(now, problems=None, training_states=()):
     from . import jps
     from .collect import SOURCES, _Run, get_page
     problems = [] if problems is None else problems
@@ -133,18 +156,11 @@ def live_gauges(now, problems=None):
                 part = run.read(state, kind, source)
                 flag = "has_river_level" if kind == "river" else "has_rainfall"
                 pos = {s["station_code"]: s for s in part.stations if s.get(flag, True)}
-                latest = {}
-                for r in part.readings:
-                    latest[r["station_code"]] = r
+                latest = {r["station_code"]: r for r in part.readings}
                 for code, s in pos.items():
-                    if (kind, code) in gauges or s.get("lat") is None:
-                        continue
-                    r = latest.get(code, {})
-                    gauges[(kind, code)] = {
-                        "kind": kind, "code": code, "name": s.get("name"), "lat": s["lat"], "lon": s["lon"],
-                        "observed_at": r.get("observed_at"), "level_m": r.get("level_m"),
-                        "alert": s.get("wl_alert"), "warning": s.get("wl_warning"), "danger": s.get("wl_danger"),
-                        "hourly_mm": r.get("hourly_mm"), "today_mm": r.get("today_mm")}
+                    _add_gauge(gauges, kind, s, latest.get(code, {}))
+    if training_states:
+        training_gauges(now, training_states, problems, gauges)
     return list(gauges.values())
 
 
@@ -171,7 +187,9 @@ def collect(now, store=None, files_root=None, session=None, out=print):
     incidents = [clean(r, seen_at) for r in raw]
     problems = []
     try:
-        gauges = live_gauges(now, problems)
+        from .collect import TRAINING_STATES
+        here = {(i.get("state") or "").strip().upper() for i in incidents}
+        gauges = live_gauges(now, problems, [s for s in TRAINING_STATES if s.upper() in here])
     except Exception as e:  # noqa: BLE001 - incidents are still worth storing
         gauges = []
         out(f"::warning::JPS gauges could not be read: {e}")

@@ -6,6 +6,8 @@ create table public.training_stations (
   name            text not null,
   district        text,
   river_basin     text,
+  lat             double precision check (lat between -90 and 90),
+  lon             double precision check (lon between -180 and 180),
   has_river_level boolean not null default false,
   has_rainfall    boolean not null default false,
   wl_normal       double precision,
@@ -37,3 +39,6 @@ alter table public.training_rainfall enable row level security;
 revoke all on public.training_stations, public.training_river_levels, public.training_rainfall from anon, authenticated;
 grant select, insert, update on public.training_stations to service_role;
 grant select, insert, delete on public.training_river_levels, public.training_rainfall to service_role;
+-- Already ran this file before positions were added? Run only these two lines.
+alter table public.training_stations add column if not exists lat double precision check (lat between -90 and 90);
+alter table public.training_stations add column if not exists lon double precision check (lon between -180 and 180);

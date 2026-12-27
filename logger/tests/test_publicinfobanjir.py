@@ -223,6 +223,8 @@ def training_pages(down=()):
     def fetch_page(url):
         if any(d in url for d in down):
             raise ConnectionError("down")
+        if url == pib.MAP_FEED_URL:
+            return page("pib_map_feed.json")
         return page("pib_sel_wl.html" if "aras-air" in url else "pib_sel_rf.html")
     return fetch_page
 
@@ -233,9 +235,29 @@ def test_training_states_go_to_the_training_tables_only():
     tables = {t for t, *_ in store.calls}
     assert tables == {"training_stations", "training_river_levels", "training_rainfall"}
     stations = store.rows("training_stations")
-    assert stations and all(s["state"] == "Johor" and "lat" not in s and "jps_wl_id" not in s for s in stations)
+    assert stations and all(s["state"] == "Johor" and "jps_wl_id" not in s for s in stations)
     assert store.rows("training_river_levels") and store.rows("training_rainfall")
     assert msgs[-1].startswith("Training states: Johor ")
+
+
+def test_training_stations_get_positions_from_the_map_feed():
+    store, msgs = FakeStore(), []
+    collect.log_training(training_pages(), store, NOW, msgs.append, states=("Johor",))
+    at = {s["station_code"]: (s["lat"], s["lon"]) for s in store.rows("training_stations")}
+    assert at["3516423"] == (3.5, 101.6) and at["0240571RF"] == (2.9, 101.7)
+    assert at["3014495"] == (None, None)  # outside Malaysia, so dropped
+    assert msgs[-1].endswith("; 2/5 stations placed on the map")
+
+
+def test_a_missing_map_feed_still_stores_the_readings():
+    store, msgs = FakeStore(), []
+    collect.log_training(training_pages(down=("latestreadingstrend",)), store, NOW, msgs.append, states=("Johor",))
+    assert any("JPS map feed" in m for m in msgs)
+    assert all(s["lat"] is None for s in store.rows("training_stations")) and store.rows("training_river_levels")
+
+
+def test_map_feed_rows_without_an_id_or_position_are_skipped():
+    assert pib.map_positions(page("pib_map_feed.json")) == {"27591": (3.5, 101.6), "0240571RF_": (2.9, 101.7)}
 
 
 def test_a_failing_training_state_is_only_a_warning():

@@ -586,7 +586,8 @@ You only need this to run your own live backend. Full details and history are in
    17. `supabase/flood_events.sql`: one row per flood spot from the JKR reports (view
        `jkr_flood_spot`), the real floods the forecast is checked against
    17b. `supabase/flood_status.sql`: ongoing vs settled floods (view `jkr_flood_event`) and the
-       JKR run log `jkr_run` (after `flood_events.sql`)
+       JKR run log `jkr_run` (after `flood_events.sql`). The app lists Selangor and Melaka floods
+       only, and floods in other states are kept for model training.
    18. `supabase/relief_supplies.sql`: the relief centre supply list (same ids as the app) and
        supplies needed vs stock, with sanitary pads counted in pads (after `shelter.sql`)
    19. `supabase/arrivals.sql`: a family's "We're coming" holds places at the centre for 6 hours
@@ -599,6 +600,9 @@ You only need this to run your own live backend. Full details and history are in
        not restart the clock) and how long it has been raining or dry, added to `jps_latest`
        (1-hour dry gap: Molina-Sanchis et al., 2016, doi:10.1515/johh-2016-0024) (after
        `reading_problems.sql`).
+   20b. `supabase/training.sql`: Kelantan, Terengganu, Pahang and Johor stations, readings and
+       station positions for model training only (after `readings.sql`). Positions come from the
+       JPS map feed, so JKR floods in these states are logged with the gauges within 15 km.
    21. `supabase/input_safety.sql` (run last): refuses typed names and notes that hold hidden
        control characters, text-direction tricks or `< >`, and caps staff-typed names at 80 letters
        (OWASP Input Validation Cheat Sheet). The app blocks the same characters as you type.

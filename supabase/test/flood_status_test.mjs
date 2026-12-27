@@ -44,14 +44,15 @@ await db.exec(`
   -- S6: high 29 and 25 days ago (4 days apart), then quiet, then high again 10 days ago (a new flood)
   insert into public.jps_river_levels values
     ('S6', ${ago(29)}, 4.5), ('S6', ${ago(25)}, 4.2), ('S6', ${ago(20)}, 2.0), ('S6', ${ago(10)}, 4.8);
-  insert into public.jkr_incident (incident_id, type, type_ms, occurred_at, lat, lon, district, route_name, status, situation, updated_at, last_seen_at) values
-    (1, 'Flood', 'Banjir', ${ago(20)}, 2.80, 101.60, 'Kuala Langat', 'JALAN A', 'In Progress', 'Water Receding', ${ago(1)}, now()),
-    (2, 'Flood', 'Banjir', ${ago(20)}, 2.90, 101.70, 'Kuala Langat', 'JALAN B', 'In Progress', 'Water Receding', ${ago(1)}, now()),
-    (3, 'Flood', 'Banjir', ${ago(2)},  3.00, 101.50, 'Klang', 'JALAN C', 'In Progress', 'Water Rising', ${ago(2)}, ${ago(1)}),
-    (4, 'Flood', 'Banjir', ${ago(2)},  3.10, 101.50, 'Klang', 'JALAN D', 'Completed', 'Water Receding', ${ago(0.5)}, now()),
-    (5, 'Flood', 'Banjir', ${ago(3)},  3.20, 101.50, 'Petaling', 'JALAN E', 'In Progress', 'Water Rising', ${ago(3)}, now()),
-    (6, 'Flood', 'Banjir', ${ago(30)}, 3.30, 101.50, 'Petaling', 'JALAN F', 'In Progress', 'Water Rising', ${ago(30)}, now()),
-    (7, 'Landslide', 'Tanah Runtuh', ${ago(2)}, 3.40, 101.50, 'Petaling', 'JALAN G', 'In Progress', null, ${ago(2)}, now());
+  insert into public.jkr_incident (incident_id, type, type_ms, occurred_at, lat, lon, state, district, route_name, status, situation, updated_at, last_seen_at) values
+    (1, 'Flood', 'Banjir', ${ago(20)}, 2.80, 101.60, 'Selangor', 'Kuala Langat', 'JALAN A', 'In Progress', 'Water Receding', ${ago(1)}, now()),
+    (2, 'Flood', 'Banjir', ${ago(20)}, 2.90, 101.70, 'Selangor', 'Kuala Langat', 'JALAN B', 'In Progress', 'Water Receding', ${ago(1)}, now()),
+    (3, 'Flood', 'Banjir', ${ago(2)},  3.00, 101.50, 'Selangor', 'Klang', 'JALAN C', 'In Progress', 'Water Rising', ${ago(2)}, ${ago(1)}),
+    (4, 'Flood', 'Banjir', ${ago(2)},  3.10, 101.50, 'Selangor', 'Klang', 'JALAN D', 'Completed', 'Water Receding', ${ago(0.5)}, now()),
+    (5, 'Flood', 'Banjir', ${ago(3)},  3.20, 101.50, 'Selangor', 'Petaling', 'JALAN E', 'In Progress', 'Water Rising', ${ago(3)}, now()),
+    (6, 'Flood', 'Banjir', ${ago(30)}, 3.30, 101.50, 'Selangor', 'Petaling', 'JALAN F', 'In Progress', 'Water Rising', ${ago(30)}, now()),
+    (8, 'Flood', 'Banjir', ${ago(2)}, 6.10, 102.20, 'Kelantan', 'Kota Bharu', 'JALAN H', 'In Progress', 'Water Rising', ${ago(2)}, now()),
+    (7, 'Landslide', 'Tanah Runtuh', ${ago(2)}, 3.40, 101.50, 'Selangor', 'Petaling', 'JALAN G', 'In Progress', null, ${ago(2)}, now());
   insert into public.jkr_incident_gauges (incident_id, seen_at, kind, rank, station_code, station_name, distance_km, level_m, alert_m, warning_m, danger_m) values
     (1, ${ago(19)}, 'river', 1, 'S1', 'Sungai Satu', 2.1, 5.2, 3, 4, 5),
     (2, ${ago(15)}, 'river', 1, 'S2', 'Sungai Dua', 4.0, 5.9, 3, 4, 5),
@@ -88,6 +89,7 @@ check('taken down by JKR (missing from a later run that worked): settled',
   ev[3]?.status === 'settled' && ev[3]?.settled_reason === 'jkr_removed' && near(ev[3]?.settled_days, 1), ev[3]);
 check('marked Completed by JKR: settled', ev[4]?.status === 'settled' && ev[4]?.settled_reason === 'jkr_completed', ev[4]);
 check('a landslide is not a flood event', !ev[7], Object.keys(ev));
+check('a flood outside Selangor and Melaka is kept for training but not shown in the app', !ev[8], Object.keys(ev));
 
 // FS4 nearby rivers with their highest level during the flood
 const s2 = ev[2]?.rivers?.[0];

@@ -17,7 +17,8 @@ grant select, insert, delete on public.jkr_run to service_role;
 create or replace view public.jkr_flood_event
 with (security_invoker = true) as
 with spot as (
-  select * from public.jkr_flood_spot
+  -- The app covers Selangor and Melaka, other states are logged for model training only
+  select * from public.jkr_flood_spot where upper(trim(state)) in ('SELANGOR', 'MELAKA', 'MALACCA')
 ),
 inc as (
   select s.spot_id, i.* from spot s join public.jkr_incident i on i.incident_id = any (s.incident_ids)

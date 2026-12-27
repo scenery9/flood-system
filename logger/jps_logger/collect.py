@@ -335,21 +335,37 @@ def run(fetch, store, now, out=print, fetch_page=None, sources=None):
     return 0
 
 
-def log_training(fetch_page, store, now, out=print, states=TRAINING_STATES):
-    problems = []
-    r = _Run(None, fetch_page, store, now, problems)
+def _map_positions(fetch_page, problems):
+    try:
+        return pib.map_positions(fetch_page(pib.MAP_FEED_URL))
+    except Exception as e:  # noqa: BLE001 - readings are still worth storing without positions
+        problems.append(f"JPS map feed (station positions): {type(e).__name__}")
+        return {}
+
+
+def read_training(fetch_page, now, problems, states=TRAINING_STATES):
+    """Training-state stations with positions, and their river and rain readings."""
+    r = _Run(None, fetch_page, None, now, problems)
+    positions = _map_positions(fetch_page, problems)
     levels, rain, stations, counts = [], [], [], []
     for state in states:
         found = {}
         for kind in KINDS:
             url, parse = ((pib.river_url(state), pib.river_stations) if kind == "river"
                           else (pib.rain_url(state), pib.rain_stations))
-            found[kind] = r._page(state, kind, "publicinfobanjir", url, parse) or []
+            found[kind] = pib.add_positions(r._page(state, kind, "publicinfobanjir", url, parse) or [], positions)
         levels += r._readings("river", found["river"], now)
         rain += r._readings("rain", found["rain"], now)
-        stations += [{k: v for k, v in s.items() if k not in _NO_POSITION}
+        stations += [{k: v for k, v in s.items() if k not in ID_COLUMNS.values()}
                      for s in melaka.station_rows(found["river"], found["rain"], now, state=state)]
         counts.append(f"{state} {len(found['river'])} river, {len(found['rain'])} rain")
+    return levels, rain, stations, counts
+
+
+def log_training(fetch_page, store, now, out=print, states=TRAINING_STATES):
+    problems = []
+    levels, rain, stations, counts = read_training(fetch_page, now, problems, states)
+    placed = sum(s["lat"] is not None for s in stations)
     levels, _ = drop_zero_glitches(_unique_readings(levels), {})
     rain = _unique_readings(rain)
     total = len(levels) + len(rain)
@@ -358,7 +374,7 @@ def log_training(fetch_page, store, now, out=print, states=TRAINING_STATES):
                                    for k, cap in (("hourly_mm", 1000), ("today_mm", 2000)))]
     for p in problems:
         out(f"::warning::Training states: could not read {p}")
-    out("Training states: " + "; ".join(counts))
+    out("Training states: " + "; ".join(counts) + f"; {placed}/{len(stations)} stations placed on the map")
     if len(levels) + len(rain) < total:
         out(f"Training states: {total - len(levels) - len(rain)} out-of-range readings dropped")
     if store is None:

@@ -26,7 +26,7 @@ TABLES = {"level": ("jps_river_levels", "station_code,observed_at,level_m"),
 TRAINING_DIR = DATA_DIR / "training"
 TRAINING_TABLES = {"level": ("training_river_levels", "station_code,observed_at,level_m"),
                    "rain": ("training_rainfall", "station_code,observed_at,hourly_mm,today_mm")}
-TRAINING_STATIONS = ("training_stations", "station_code,state,name,district,river_basin,has_river_level,has_rainfall,"
+TRAINING_STATIONS = ("training_stations", "station_code,state,name,district,river_basin,lat,lon,has_river_level,has_rainfall,"
                      "wl_normal,wl_alert,wl_warning,wl_danger")
 
 

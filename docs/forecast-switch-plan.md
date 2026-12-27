@@ -33,7 +33,7 @@ On every refresh (every 15 minutes and on pull-to-refresh), the app first downlo
 
 - the download answers 2xx,
 - the file passes `parseForecast` (schema 1, horizon 1–24 h, finite numbers, low ≤ predicted ≤ high),
-- `generated_at` is at most 2 hours old and at most 10 minutes in the future.
+- `generated_at` is at most 3 hours old and at most 10 minutes in the future.
 
 Otherwise the app uses the practice forecast. One file or the other is used, never a mix of the two.
 
@@ -55,8 +55,8 @@ Code:
 
 ### 1. Wait for enough real readings
 
-The model is trained on all 143 stations in `ml/stations_training.json` and forecasts every
-one of them that has a reading in the last 2 hours. It needs at least **200 training rows and
+The model is trained on all 170 stations in `ml/stations_training.json` and forecasts every
+one of them that has a reading in the last 3 hours. It needs at least **200 training rows and
 50 test rows** (hourly rows, after cleaning), or `run.py` stops with "Not enough data to
 train". With all stations this was reached on 28 Nov 2026 (5,693 test hours). That is roughly 11–12
 days of clean logging from 17 Nov 2026. A model worth trusting needs much longer, ideally
@@ -143,8 +143,8 @@ Upload the two files together. If only one is new, the signature does not match 
 shows practice until both are there (at its next refresh).
 
 Then open the live app and pull to refresh. The station cards (for example Taman Sri Muda,
-BKLG0002L) should show the model's numbers **without** the practice badge. The file is only used within 2 hours of
-`generated_at`, so a hand upload stops being used after 2 hours and the app falls back to
+BKLG0002L) should show the model's numbers **without** the practice badge. The file is only used within 3 hours of
+`generated_at`, so a hand upload stops being used after 3 hours and the app falls back to
 practice. That is expected; step 5 keeps the file fresh.
 
 > The two-header form works for the new `sb_secret_...` keys on current Supabase. If the
@@ -176,7 +176,7 @@ jobs:
       - uses: actions/checkout@v6          # brings the data/ archive
       - uses: actions/setup-python@v6
         with: { python-version: '3.13' }
-      - run: pip install -r logger/requirements.txt -r ml/requirements.txt
+      - run: pip install --require-hashes -r ml/requirements.lock
       - name: Export readings
         working-directory: logger
         run: python -m jps_logger.export --since 2026-11-17 --stations ../ml/stations_training.json --out ../ml/readings.csv
@@ -215,7 +215,7 @@ jobs:
 
 Notes:
 - If any step fails (not enough data, quality gate, upload), nothing new is uploaded. After
-  2 hours the old file is too old and every phone falls back to practice. GitHub emails you
+  3 hours the old file is too old and every phone falls back to practice. GitHub emails you
   about the failed run.
 - Retraining every hour is fine while the data is small (seconds). Later, retrain daily, save
   `model.json`, and run only the prediction hourly.
@@ -231,13 +231,13 @@ Notes:
 
 ## What changes for users after the switch
 
-- Every station in `ml/stations_training.json` (143 in Selangor and Melaka) with a reading in
-  the last 2 hours shows the real model's forecast and its reasons (136 on 28 Nov 2026).
-- **Any other station's card shows "No forecast for this area right now"**, including one
-  whose reading is over 2 hours old. The app uses one file only, so stations that are not in
+- Every station in `ml/stations_training.json` (170 in Selangor and Melaka) with a reading in
+  the last 3 hours shows the real model's forecast and its reasons (136 of 143 on 28 Nov 2026).
+- **A station not in the file's `covered` list shows a grey "No AI forecast here" badge if it sends readings**. A covered one
+  whose reading is over 3 hours old shows "JPS has yet to update its latest readings". The app uses one file only, so stations that are not in
   the real file no longer get a practice forecast. This is deliberate: a phone never shows
   real and made-up forecasts side by side. Covering more stations means adding them to the
-  stations file (`python -m jps_logger.stations_file`, see README).
+  stations file, which the daily job does by itself (`logger/jps_logger/station_list.py`).
 - "Expected to reach Warning/Danger" alerts become possible for those stations, in the app only.
   Push alerts are still sent for official JPS levels only.
 

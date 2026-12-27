@@ -16,13 +16,13 @@ concurrency:
 jobs:
   forecast:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20  # a run gets about 0.1 minutes longer each day
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - run: pip install -r logger/requirements.txt -r ml/requirements.txt
+      - run: pip install --require-hashes -r ml/requirements.lock
       - name: Export readings
         working-directory: logger
         run: python -m jps_logger.export --since 2026-11-17 --stations ../ml/stations_training.json --out ../ml/readings.csv

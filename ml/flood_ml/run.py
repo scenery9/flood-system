@@ -22,7 +22,7 @@ from .weather import load_weather
 HERE = Path(__file__).resolve().parent.parent
 
 
-def run(raw, stations, now, out_dir, is_practice_data, weather=None):
+def run(raw, stations, now, out_dir, is_practice_data, weather=None, not_covered=None):
     validate_stations(stations)
     clean = clean_readings(raw)
     feats = build_features(clean, stations, weather=weather)
@@ -59,7 +59,7 @@ def run(raw, stations, now, out_dir, is_practice_data, weather=None):
     preds.to_csv(Path(out_dir) / "test_predictions.csv", index=False)
     forecast = make_forecast(model, clean, published, now, band, is_practice_data,
                              weather=weather, input_set=input_set, chance_model=chance, chance_model_3h=chance3,
-                             next_hour=(model1, band1))
+                             next_hour=(model1, band1), not_covered=not_covered)
     write_forecast(forecast, Path(out_dir) / "forecast.json")
     return metrics, forecast
 
@@ -96,7 +96,8 @@ def main():
     now = pd.Timestamp(a.now, tz="UTC") if a.now else pd.Timestamp.now(tz="UTC")
     raw = make_practice_readings(stations, end=now) if a.practice else pd.read_csv(a.readings)
     weather = load_weather(a.weather) if a.weather else None
-    metrics, forecast = run(raw, stations, now, a.out, is_practice_data=a.practice, weather=weather)
+    metrics, forecast = run(raw, stations, now, a.out, is_practice_data=a.practice, weather=weather,
+                            not_covered=json.loads((HERE / "stations_not_covered.json").read_text(encoding="utf-8")))
     sp = metrics["cleaning"]
     print(f"Cleaning: {sp['removed']} isolated spikes >= {sp['fail_m']} m removed from the training copy "
           f"({len(sp['removed_by_station'])} stations); {sp['suspect_kept']} suspect spikes "

@@ -9,7 +9,7 @@ from .features import HORIZON_H, build_features
 from .probability import chance_entries
 from .weather import FORECAST_FEATURES
 
-MAX_READING_AGE_H = 2
+MAX_READING_AGE_H = 3  # the app drops older ones too
 
 
 OUTLOOK = {
@@ -48,7 +48,8 @@ def _coverage(band):
 
 
 def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_version="1", weather=None,
-                  input_set=None, chance_model=None, next_hour=None, chance_model_3h=None):
+                  input_set=None, chance_model=None, next_hour=None, chance_model_3h=None,
+                  not_covered=None):
     now = pd.Timestamp(now).tz_convert("UTC")
     feats = build_features(clean, stations, with_target=False, weather=weather)
     features = list(getattr(model, "features", None) or [])
@@ -113,6 +114,8 @@ def make_forecast(model, clean, stations, now, band_m, is_practice_data, model_v
                    "correction_alpha": getattr(model, "alpha", None)},
         "chance_model": None if chance_model is None else _chance_summary(chance_model.describe()),
         "chance_model_3h": None if chance_model_3h is None else _chance_summary(chance_model_3h.describe()),
+        "covered": [s["id"] for s in stations],  # lets the app tell late readings from no AI cover
+        "not_covered": not_covered or {},  # reason per station left out of the list
         "stations": entries,
     }
 

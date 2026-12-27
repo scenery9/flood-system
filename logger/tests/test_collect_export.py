@@ -222,6 +222,7 @@ def test_supabase_is_read_only_after_the_newest_archive_day(tmp_path):
         f = tmp_path / "2026" / "11" / f"{day}.csv.gz"
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(b"")
-    assert database_since(since, tmp_path) == pd.Timestamp("2026-11-29", tz="UTC")
+    # the 28 Nov file ends at Malaysian midnight, 16:00 UTC
+    assert database_since(since, tmp_path) == pd.Timestamp("2026-11-28T16:00", tz="UTC")
     later = pd.Timestamp("2026-11-30T05:00", tz="UTC")
     assert database_since(later, tmp_path) == later

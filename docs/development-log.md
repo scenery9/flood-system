@@ -238,7 +238,7 @@ Method choices to confirm with your supervisor:
   events and false alarms for Alert-or-above, for the model and both baselines.
 - The likely range is plus or minus the error that 80% of test forecasts stayed within.
 
-The app refuses a forecast that is over 2 hours old, dated in the future, based on old
+The app refuses a forecast that is over 3 hours old, dated in the future, based on old
 readings, or absurd (over 5 m change), and shows nothing instead.
 
 Not built yet: the scheduled job that runs the model hourly on the logged data and
@@ -1678,3 +1678,44 @@ Chosen cut-offs: X = 10%, Y = 20 mm, Z = 50 mm.
 | Kemuning | 1.5 h | 18.6 | 38.5 |
 
 Across the 24 other Danger crossings with 10 mm or more rain nearby, the longest spell was 4.2 h, and most were under 2 h. Floods in these 32 days followed short, intense afternoon storms, not long steady rain. Long rain matters more in monsoon floods on the east coast, which these Selangor and Melaka stations did not see in the logged period. The hourly model already uses rain over the last 6, 24 and 72 hours, which covers long wet spells.
+
+## 28 December 2026: 27 more stations in the AI's list
+
+The list grew from 143 to 170 stations. A station was added when it passed the usual checks in `stations_file.py`, had at least 300 readings since 12 December, and moved by at least 5 cm in that time. Batu Hampar was left out in November because its sensor was sending error values.
+
+Both lists were trained on the same archive readings (17 November to 26 December) without the weather forecast files. The table compares the same stations at the same hours over 9 test days.
+
+| Average error on the same rows | 143 stations | 170 stations | 95% range of the difference |
+|---|---|---|---|
+| 3 hours, all rows (22,340) | 0.1525 m | 0.1530 m | -0.0020 to 0.0032 m |
+| 3 hours, river at Alert or above (870) | 0.3304 m | 0.3144 m | -0.0474 to 0.0036 m |
+| 3 hours, Melaka (3,724) | 0.1541 m | 0.1563 m | -0.0007 to 0.0053 m |
+| 1 hour, all rows (22,712) | 0.0730 m | 0.0724 m | -0.0013 to -0.0001 m |
+
+Accuracy did not drop by more than normal day-to-day variation. The 3-hour forecast beat "no change" at 14 of the 27 new stations, including Batu Hampar (0.093 m against 0.117 m). At the other 13 it was up to 3.5 cm worse, mostly on rivers that hardly move.
+
+A forecast is now kept for up to 3 hours instead of 2, because late JPS readings made it disappear before the next one arrived.
+
+## 28 December 2026: the station list updates itself, and forecast job fixes
+
+- **Station list.** `logger/jps_logger/station_list.py` runs in the daily archive job. The rules are in `docs/stations-without-forecast.md`. A trial on live data gave the same 16 reasons that were worked out by hand, and removed 10 stations that sent no reading for 14 days.
+- **Morning gap.** Archive files end at Malaysian midnight (16:00 UTC), but the hourly export read the database only from 00:00 UTC. After each archive, 8 hours of readings were missing, so forecasts disappeared for most of the morning. The export now starts where the archive ends.
+- **Packages.** The jobs install fixed versions with checksums from `requirements.lock`. After changing a `requirements.txt`, make the lock files again in the project folder.
+
+```
+uv pip compile --universal --python-version 3.13 --generate-hashes logger/requirements.txt -o logger/requirements.lock
+uv pip compile --universal --python-version 3.13 --generate-hashes ml/requirements.txt logger/requirements.txt -o ml/requirements.lock
+```
+
+Two changes were tested against the 170-station list with all 40 days, on the same stations and hours.
+
+| Average error | All 40 days | Last 30 days | Without the 10 silent stations |
+|---|---|---|---|
+| 3 hours, all rows | 0.153 m, 0.154 m | 0.157 m | 0.152 m |
+| 3 hours, river at Alert or above | 0.305 m, 0.325 m | 0.295 m | 0.331 m |
+| 1 hour, all rows | 0.072 m, 0.072 m | 0.076 m | 0.071 m |
+
+The "All 40 days" column shows two values because each test shares slightly different rows with it. The first belongs to the 30-day test.
+
+- Removing the silent stations did not make the average error worse.
+- Training on 30 days made it slightly worse, and a 60-day limit cannot be tested before late January. All readings are kept for now and the job's time limit went from 10 to 20 minutes, which should last until about April or May 2027. Test a 60-day limit again in February.

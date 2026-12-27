@@ -1,5 +1,6 @@
 import json
 import math
+from pathlib import Path
 
 import numpy as np
 
@@ -83,7 +84,18 @@ def test_station_with_old_readings_gets_no_forecast(trained, clean, stations):
     old = clean[~((clean["station_id"] == "JHR-AWAT") & (clean["time"] > NOW - pd.Timedelta(hours=5)))]
     f = make_forecast(trained["model"], old, stations, NOW, 0.1, True)
     assert "JHR-AWAT" not in {e["station_id"] for e in f["stations"]}
+    assert "JHR-AWAT" in f["covered"]
     assert len(f["stations"]) == len(stations) - 1
+
+
+def test_left_out_reasons_match_the_station_list(trained, clean, stations):
+    root = Path(__file__).resolve().parent.parent
+    left_out = json.loads((root / "stations_not_covered.json").read_text(encoding="utf-8"))
+    listed = {s["id"] for s in json.loads((root / "stations_training.json").read_text(encoding="utf-8"))}
+    assert not listed & set(left_out)
+    assert set(left_out.values()) <= {"stuck_sensor", "wrong_flood_levels", "few_readings"}
+    f = make_forecast(trained["model"], clean, stations, NOW, 0.1, True, not_covered=left_out)
+    assert f["not_covered"] == left_out
 
 
 def test_forecast_never_uses_readings_after_now(trained, clean, stations):
@@ -305,3 +317,4 @@ def test_only_passing_states_get_forecasts(raw, stations, tmp_path, monkeypatch)
     assert metrics["published_states"] == ["Selangor"]
     ids = {e["station_id"] for e in forecast["stations"]}
     assert ids and not any(i.startswith("MLK") for i in ids)
+    assert not any(i.startswith("MLK") for i in forecast["covered"])

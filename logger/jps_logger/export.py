@@ -5,12 +5,12 @@
 """
 import argparse
 import json
-from datetime import timedelta
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
 
-from .archive import DATA_DIR, TRAINING_DIR, TRAINING_TABLES, TABLES, read_archive
+from .archive import DATA_DIR, TRAINING_DIR, TRAINING_TABLES, TABLES, day_bounds, read_archive
 from .rain import increments
 
 COLUMNS = ["station_id", "time", "rainfall_mm", "river_level_m"]
@@ -25,8 +25,9 @@ def codes_from_stations_file(path):
 
 
 def database_since(since_ts, root):
-    days = [pd.Timestamp(p.name[:10], tz="UTC") for p in Path(root).glob("*/*/*.csv.gz")]
-    return since_ts if not days else max(since_ts, max(days) + timedelta(days=1))
+    """Archive files hold Malaysian days, so the database takes over at Malaysian midnight."""
+    days = [date.fromisoformat(p.name[:10]) for p in Path(root).glob("*/*/*.csv.gz")]
+    return since_ts if not days else max(since_ts, pd.Timestamp(day_bounds(max(days))[1]))
 
 
 def to_model_csv(levels, rain):

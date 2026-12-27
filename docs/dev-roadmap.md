@@ -54,11 +54,11 @@ python -m flood_ml.run --stations stations_training.json --readings readings.csv
 
 - Results go to `ml\output\` (`metrics.json`, `forecast.json`, `model\`). Check the printed MAE
   against the "no-change" and "straight-line trend" numbers: the model must beat both.
-- `stations_training.json` is all 143 Selangor and Melaka stations: one model is trained on all
-  of them, and every station with a reading in the last 2 hours gets a forecast. For Taman Sri
+- `stations_training.json` is all 170 Selangor and Melaka stations: one model is trained on all
+  of them, and every station with a reading in the last 3 hours gets a forecast. For Taman Sri
   Muda and its two upstream stations only, use `stations_klang.json` (in both commands).
 - Time on this laptop: export about 50 s, train and forecast about 55 s.
-- **"0 station forecasts written"** means the newest reading is more than 2 hours old.
+- **"0 station forecasts written"** means the newest reading is more than 3 hours old.
   Training still worked, but there is nothing current to forecast. Run `git pull` and set the
   Supabase variables so the export includes today's readings.
 - **"Not enough data to train"** means fewer than 200 training or 50 test hours. Wait for more

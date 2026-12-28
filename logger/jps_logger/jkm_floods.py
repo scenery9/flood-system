@@ -1,13 +1,11 @@
 """Saves the flood relief centres that JKM has open now, for model training. JKM shows no past list.
 
-    python -m jps_logger.jkm_floods [--out ../data/incidents/jkm | --csv jkm.csv]
+    python -m jps_logger.jkm_floods [--out ../data/incidents/jkm]
 """
 import argparse
 import sys
 from datetime import datetime, timezone
-from pathlib import Path
 
-import pandas as pd
 import requests
 
 from .archive import DATA_DIR
@@ -64,14 +62,9 @@ def fetch(now, get=None, out=print):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", default=str(JKM_DIR))
-    p.add_argument("--csv", help="write one plain file instead, for run_files.py")
     a = p.parse_args()
     rows, failed = fetch(datetime.now(timezone.utc))
-    if a.csv:
-        Path(a.csv).parent.mkdir(parents=True, exist_ok=True)
-        pd.DataFrame(rows, columns=COLUMNS).to_csv(a.csv, index=False)
-    else:
-        write_table(a.out, rows, COLUMNS, "seen_at", KEY)
+    write_table(a.out, rows, COLUMNS, "seen_at", KEY)
     sys.exit(1 if len(failed) == len(STATE_IDS) else 0)
 
 

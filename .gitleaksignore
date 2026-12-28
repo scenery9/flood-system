@@ -1,2 +1,4 @@
 # A made-up value in a test, not a real key
 5e58af6d30d023a4008f940c437948c4f2b30b2f:supabase/functions/tests/send_alerts.test.ts:generic-api-key:9
+# Public fingerprint of the Android test certificate, not a secret
+4981b220f49115dd73b4a31a0a287186c47260fe:docs/fyp2-security-steps.md:generic-api-key:209

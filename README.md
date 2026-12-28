@@ -215,7 +215,7 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
     flood chance or send an alert.
   - `--since DATE --until DATE`, by hand: finds news near a river that reached Danger and saves the links in
     `data/incidents/news/`. A person confirms each match. Add `--training` for the four training states.
-- **Open relief centres from JKM** (`logger/jps_logger/jkm_floods.py`, every 3 hours): saved in `data/incidents/jkm/`
+- **Open relief centres from JKM** (`logger/jps_logger/jkm_floods.py`, by the same PC job as JKR): saved in `data/incidents/jkm/`
   as evidence of real floods in six states.
 - **Flood labels** (`python -m jps_logger.flood_labels`): marks each high river as `flood` or `unknown`, and quiet days
   as `no_flood`, in `data/training/flood_labels.csv`. For a later training test only.
@@ -817,7 +817,7 @@ GitHub's own timer often runs late, so Supabase starts the logger instead.
    `scenery9/fyp-flood-system`, change that part of the web address too. Click **Run**.
 6. Run `supabase/latest_snapshot.sql`, which makes the station list load quickly.
 7. Run `supabase/cron_cleanup.sql`, which deletes old timer logs every Sunday.
-8. Run `supabase/flood_news_schedule.sql`, which looks for flood news and open relief centres every 3 hours. It
+8. Run `supabase/flood_news_schedule.sql`, which looks for flood news every 3 hours. It
    uses the same token.
 
 Paste the token only in the SQL Editor. Do not save it in the file, because the file is on GitHub.

@@ -1,6 +1,6 @@
-name: Log flood news and relief centres
+name: Log flood news
 
-# Every 3 hours. Selangor and Melaka news goes to Supabase for the app. JKM centres stay on GitHub, for model training.
+# Every 3 hours. Selangor and Melaka news goes to Supabase for the app.
 on:
   schedule:
     - cron: '47 */3 * * *'
@@ -30,18 +30,6 @@ jobs:
           cache: pip
           cache-dependency-path: logger/requirements.lock
       - run: pip install --require-hashes -r requirements.lock
-      - name: Save the flood relief centres that are open now
-        id: jkm
-        # JKM may block GitHub. The news must still be collected then
-        continue-on-error: true
-        run: python -m jps_logger.jkm_floods --csv "$RUNNER_TEMP/jkm/jkm.csv"
-      - name: Keep them as a file for the nightly archive job
-        if: steps.jkm.outcome == 'success'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: jkm-centres
-          path: ${{ runner.temp }}/jkm/
-          retention-days: 5
       - name: Collect flood news for the app
         run: python -m jps_logger.news --live
         env:

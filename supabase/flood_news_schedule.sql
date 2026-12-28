@@ -1,4 +1,4 @@
--- Starts the "Log flood news and relief centres" job on GitHub every 3 hours. Run after flood_news.sql and logger_schedule.sql.
+-- Starts the "Log flood news" job on GitHub every 3 hours. Run after flood_news.sql and logger_schedule.sql.
 
 select cron.schedule(
   'run-flood-news',

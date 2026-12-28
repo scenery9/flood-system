@@ -11,10 +11,9 @@ from pathlib import Path
 import pandas as pd
 
 from .archive import COLUMNS, DATA_DIR, TRAINING_STATIONS, archive_path, day_of, read_day
-from .jkm_floods import COLUMNS as JKM_COLUMNS, KEY as JKM_KEY
 from .weather import write_table
 
-READINGS, STATIONS, JKM = "readings.csv", "stations.json", "jkm.csv"
+READINGS, STATIONS = "readings.csv", "stations.json"
 KEY = ["kind", "station_code", "observed_at"]
 STATION_COLUMNS = TRAINING_STATIONS[1].split(",")
 LIMITS = {"level_m": (-100, 1000), "hourly_mm": (0, 1000), "today_mm": (0, 2000)}
@@ -30,24 +29,21 @@ def write_run(folder, levels, rain, stations):
 
 
 def read_runs(folder, out=print):
-    """Readings, stations and JKM rows from every run file. A damaged file is skipped, not guessed."""
-    readings, jkm, stations = [], [], {}
+    """Readings and stations from every run file. A damaged file is skipped, not guessed."""
+    readings, stations = [], {}
     for path in sorted(Path(folder).glob("*.zip"), key=lambda p: (len(p.stem), p.stem)):  # run order, newest last
         try:
             with zipfile.ZipFile(path) as z:
                 names = set(z.namelist())
                 if READINGS in names:
                     readings.append(pd.read_csv(io.BytesIO(z.read(READINGS)), dtype={"station_code": str})[COLUMNS])
-                if JKM in names:
-                    jkm.append(pd.read_csv(io.BytesIO(z.read(JKM)))[JKM_COLUMNS])
                 if STATIONS in names:
                     for s in json.loads(z.read(STATIONS)):
                         old = stations.setdefault(s["station_code"], {})
                         old.update({c: s[c] for c in STATION_COLUMNS if s.get(c) is not None})
         except (zipfile.BadZipFile, OSError, ValueError, KeyError, TypeError) as e:
             out(f"::warning::{path.name} could not be read: {type(e).__name__}")
-    return (pd.concat(readings, ignore_index=True) if readings else pd.DataFrame(columns=COLUMNS), stations,
-            pd.concat(jkm, ignore_index=True) if jkm else pd.DataFrame(columns=JKM_COLUMNS))
+    return (pd.concat(readings, ignore_index=True) if readings else pd.DataFrame(columns=COLUMNS)), stations
 
 
 def good_readings(df):
@@ -90,12 +86,10 @@ def main():
     p.add_argument("folder")
     p.add_argument("--data", default=str(DATA_DIR))
     a = p.parse_args()
-    readings, stations, jkm = read_runs(a.folder)
+    readings, stations = read_runs(a.folder)
     root = Path(a.data)
     merge_readings(readings, root / "training")
     print(f"{merge_stations(stations, root / 'training')} training stations")
-    print(f"{len(jkm)} JKM centre rows, "
-          f"{write_table(root / 'incidents' / 'jkm', jkm.to_dict('records'), JKM_COLUMNS, 'seen_at', JKM_KEY)} day file(s) changed")
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ def run_zip(folder, n, levels, stations=(), rain=()):
 
 
 def merge(folder, root, msgs):
-    readings, stations, _ = run_files.read_runs(folder, msgs.append)
+    readings, stations = run_files.read_runs(folder, msgs.append)
     run_files.merge_readings(readings, root, msgs.append)
     run_files.merge_stations(stations, root)
 

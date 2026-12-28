@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from .flood_labels import summary
 from .archive import TRAINING_DIR, read_archive
 from .stations_file import thresholds_ok
 
@@ -66,6 +67,9 @@ def main():
     levels, _ = read_archive(a.data, date.min)
     for line in report(levels, stations)[0]:
         print(line)
+    labels = Path(a.data) / "flood_labels.csv"  # written by flood_labels.py
+    if labels.exists():
+        print("\n".join(summary(pd.read_csv(labels))))
 
 
 if __name__ == "__main__":

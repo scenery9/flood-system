@@ -1,4 +1,7 @@
+from datetime import datetime, timezone
+
 import pandas as pd
+import pytest
 
 from jps_logger import news
 
@@ -73,3 +76,62 @@ def test_list_links_keeps_flood_links_and_follows_new_lists():
                 def raise_for_status(self): pass
             return R()
     assert news.list_links(["i"], "2026-11-17", Web()) == ["/a/flash-floods-klang"]
+
+
+def shown(text, title="Banjir di Meru", at="2026-12-02 10:00"):
+    a = {**article(text, at), "title": title, "url": "https://www.kosmo.com.my/a"}
+    return news.live_rows([a], ST, news.place_index([("Meru", 3.14, 101.45)], ST))
+
+
+def test_the_app_gets_a_headline_with_its_place_and_station():
+    row = shown("KLANG: Banjir melanda kawasan Meru petang tadi.", "Banjir di Meru | Awani")[0]
+    assert (row["title"], row["place"], row["state"], row["station_code"]) == ("Banjir di Meru", "Meru", "Selangor", "A")
+    assert (row["site"], row["published_at"]) == ("kosmo.com.my", "2026-12-02T02:00:00Z")
+
+
+def test_the_app_never_gets_news_that_is_not_a_flood_near_a_station():
+    assert not shown("KLANG: Pasar di Meru dibuka. Banjir melanda Kapar.")  # flood in another sentence
+    assert not shown("KLANG: Banjir di Meru.", "Projek tebatan banjir Meru")  # about a project
+    assert not shown("KLANG: Banjir dimaklumkan kepada Balai Bomba Meru.")  # a fire station
+    assert not shown("Perak: Banjir melanda Meru petang tadi, kata Selangor.")  # another state
+    assert not shown("Banjir melanda Meru petang tadi.")  # no district or state
+
+
+class FakeStore:
+    def __init__(self):
+        self.calls = []
+
+    def insert(self, table, rows, conflict, update_existing=False):
+        self.calls.append(("insert", table, len(rows)))
+
+    def delete(self, table, filters):
+        self.calls.append(("delete", table, filters[0][1]))
+
+
+def test_a_run_saves_the_check_time_even_without_flood_news():
+    store, now = FakeStore(), datetime(2026, 12, 20, tzinfo=timezone.utc)
+    assert news.run_live(store, now, lambda _: None, [article("Pasar Meru dibuka.")]) == []
+    assert store.calls == [("insert", "news_run", 1), ("delete", "news_reports", "lt.2026-12-06T00:00:00Z")]
+
+
+def test_no_check_time_is_saved_when_no_site_could_be_read():
+    store = FakeStore()
+    with pytest.raises(SystemExit):
+        news.run_live(store, datetime(2026, 12, 20, tzinfo=timezone.utc), lambda _: None, [])
+    assert store.calls == []
+
+
+def test_list_links_skips_pages_that_have_not_changed():
+    class Web:
+        def get(self, url, **_):
+            class R:
+                text = ("<loc>/a/banjir-new</loc><lastmod>2026-12-01T00:00</lastmod>"
+                        "<loc>/a/banjir-old</loc><lastmod>2026-10-01T00:00</lastmod>")
+                def raise_for_status(self): pass
+            return R()
+    assert news.list_links(["i"], "2026-11-17", Web()) == ["/a/banjir-new"]
+
+
+def test_training_states_keep_their_own_links():
+    assert news.skip_words(news.APP_STATES).search("/a/floods-in-kelantan")
+    assert not news.skip_words(news.TRAINING_STATES).search("/a/floods-in-kelantan")

@@ -15,10 +15,11 @@ import requests
 
 from . import metmalaysia as met
 from . import openmeteo as om
-from .archive import DATA_DIR, KEEP_DAYS, day_bounds, today_myt
+from .archive import DATA_DIR, day_bounds, today_myt
 from .outlook import outlooks
 
 FORECAST_DIR = DATA_DIR / "forecast"
+KEEP_FORECAST_DAYS = 3  # the app reads weather_outlook, and every day stays in data/forecast
 # name: (table, columns, time column, key columns)
 KINDS = {
     "openmeteo": ("weather_forecast", om.COLUMNS, "issued_at", ["station_code", "issued_at", "valid_at"]),
@@ -154,7 +155,7 @@ def run_archive(store, root, today, out=print):
 
 
 def run_cleanup(store, root, today, out=print):
-    keep_from = today - timedelta(days=KEEP_DAYS)
+    keep_from = today - timedelta(days=KEEP_FORECAST_DAYS)
     for kind, (table, _, tcol, _) in KINDS.items():
         first = store.select(table, [("select", tcol), ("order", f"{tcol}.asc"), ("limit", 1)])
         if not first:

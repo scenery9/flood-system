@@ -186,7 +186,7 @@ void main() {
 
   group('Shared warnings', () {
     Future<void> show(WidgetTester tester, String card, Map<String, String> keys) async {
-      final t = TestApp(cardKeys: keys);
+      final t = TestApp(cardKeys: keys, inviteTapToJoin: true);
       await t.start(tester);
       Navigator.of(tester.element(find.byType(Scaffold).first)).push(MaterialPageRoute<void>(builder: (_) => WarningCardScreen(card: card)));
       await tester.pumpAndSettle();
@@ -223,6 +223,7 @@ void main() {
       expect(find.byKey(const ValueKey('saved-warning-OLD')), findsNothing);
       await tapIt(tester, find.byKey(const ValueKey('saved-warning-JHR-AWAT')));
       expect(find.byKey(const ValueKey('warning-real')), findsOneWidget);
+      expect(find.byKey(const ValueKey('warning-pass-on')), findsNothing, reason: 'the website is not online');
     });
   });
 

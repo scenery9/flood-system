@@ -137,6 +137,9 @@ only the rain *forecast* has not yet earned a place.
   so one quiet day cannot push every chance down. The **3-hour
   chance of reaching Danger** is the main alert (alert at 50%); its Warning % and the 24-hour chance
   are not shown in the app, because they missed every real flash flood tested (section 7b).
+- **Known problem with one reason (found 29 Dec 2026, not fixed yet).** The app can say that 3-day rain "lowers the
+  chance". The rain does not do this. The 3-day total was missing in about 69% of the training rows, and the model
+  gives those rows a slightly higher chance, so almost any recorded total gets a small negative share, even 0 mm.
 - **Rain outlook** for the next 3 days, as the model saw it.
 - **Digital signature** (Ed25519, `sign.py`). The app ignores an unsigned or altered file.
 

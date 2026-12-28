@@ -13,7 +13,8 @@ from (values
   (19, 'relief_supplies.sql', 'headcounts.pad_users'), (20, 'arrivals.sql', 'headcounts.arrived_people'),
   (21, 'durations.sql', 'rain_spell()'), (22, 'training.sql', 'training_rainfall'),
   (23, 'input_safety.sql', 'is_safe_text()'), (24, 'live_updates.sql', 'transfer_stock()'),
-  (25, 'security_2.sql', 'delete_my_data()'), (26, 'staff_changes.sql', 'staff_changes')
+  (25, 'security_2.sql', 'delete_my_data()'), (26, 'staff_changes.sql', 'staff_changes'),
+  (27, 'flood_news.sql', 'news_reports')
 ) as t(n, file, adds)
 where not case
   when adds like '%.%' then exists (select 1 from information_schema.columns

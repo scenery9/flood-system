@@ -58,6 +58,7 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
 - **Ongoing floods:** floods JKR reported on roads, ongoing and settled shown apart, each with the
   nearby rivers' highest and current level. Settled when JKR marks it completed or takes the notice
   down, or 8 days after the nearby rivers fall back to Alert or lower (docs/references.md, 29-31).
+  News headlines from the last 3 days are listed below, marked as not confirmed.
   The page shows when the JKR list was last checked, and warns when that is over 24 hours ago or never.
   *Weather* shows MET Malaysia's latest rain radar picture. It opens on the user's side of
   Malaysia (Peninsular or Sabah & Sarawak, or all of Malaysia when the real location is unknown),
@@ -172,7 +173,10 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
   and rainfall station in Selangor (about 330) and Melaka, and stores new readings in Supabase.
   JPS only shows each station's latest value, so this log is what builds the history the
   model needs. A daily job moves finished days into compressed CSV files in `data/`, so
-  Supabase keeps only the last 14 days and stays within the free plan.
+  Supabase keeps only the last 14 days (3 days of hourly rain forecasts) and stays within the free plan.
+  - **Kelantan, Terengganu, Pahang and Johor** are logged for model training only and never reach the app. Each run
+    keeps its readings as a GitHub file for 5 days, and the nightly job merges them into `data/training/`
+    (`logger/jps_logger/run_files.py`). While `TRAINING_IN_SUPABASE` in `archive.py` is `True`, a second copy goes to Supabase.
   - **Two sources per state.** Selangor is read from the Selangor API first; if it fails, finds
     nothing, or a district fails, the national pages (publicinfobanjir.water.gov.my) fill in.
     Melaka is read from the JPS Melaka pages first, and publicinfobanjir is always read too:
@@ -205,9 +209,16 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
   [docs/rain-forecast-evidence.md](docs/rain-forecast-evidence.md). Plan to the W10 performance
   analysis and panel demo: [docs/roadmap.md](docs/roadmap.md); progress by day:
   [docs/daily-updates.md](docs/daily-updates.md).
-- **News check of floods** (`logger/jps_logger/news.py`, run by hand): finds news reports near a river that
-  reached Danger and saves the links in `data/incidents/news/`. A person confirms each match. Place names are
-  from OpenStreetMap contributors (ODbL).
+- **News reports of floods** (`logger/jps_logger/news.py`). Place names are from OpenStreetMap contributors (ODbL).
+  - `--live`, every 3 hours (`log_floods.yml`): sends new Selangor and Melaka headlines to `news_reports`
+    (`supabase/flood_news.sql`). The app lists them on *Ongoing floods* as not confirmed. They never change the
+    flood chance or send an alert.
+  - `--since DATE --until DATE`, by hand: finds news near a river that reached Danger and saves the links in
+    `data/incidents/news/`. A person confirms each match. Add `--training` for the four training states.
+- **Open relief centres from JKM** (`logger/jps_logger/jkm_floods.py`, every 3 hours): saved in `data/incidents/jkm/`
+  as evidence of real floods in six states.
+- **Flood labels** (`python -m jps_logger.flood_labels`): marks each high river as `flood` or `unknown`, and quiet days
+  as `no_flood`, in `data/training/flood_labels.csv`. For a later training test only.
 - **Reported incidents from JKR** (`logger/jps_logger/jkr.py`, twice a day on a PC in Malaysia, `logger/run_jkr_local.ps1`): the
   current floods, landslides and road collapses on JKR's public portal (bencana.jkr.gov.my),
   with position, district, status (e.g. "Water Rising"), road status and flood depth, plus the
@@ -452,7 +463,7 @@ supabase/             SQL (tables, RLS, views, cron), Edge Functions, database t
 places/               Relief centres and resource points (CSV), uploaded to Supabase by CI
 data/                 Daily archive of logged readings (*.csv.gz), written by CI
 docs/                 Staff login guide, development log, UI test plan, forecast switch plan
-.github/workflows/    log_jps, log_weather, log_jkr, archive_jps, places, test
+.github/workflows/    log_jps, log_weather, log_jkr, log_floods, archive_jps, places, test
 ```
 
 ---
@@ -757,6 +768,7 @@ an error, stop and fix it first, because later files depend on earlier ones.
 | 24 | `live_updates.sql` | Staff changes reach open apps at once |
 | 25 | `security_2.sql` | Limit on unconfirmed sign-ups, robot check, new invite link after a removal, and *Delete my data* |
 | 26 | `staff_changes.sql` | Record of what staff changed |
+| 27 | `flood_news.sql` | News headlines of floods in Selangor and Melaka |
 
 To see which files a database is still missing, run `check_files.sql`. It changes nothing.
 
@@ -805,6 +817,8 @@ GitHub's own timer often runs late, so Supabase starts the logger instead.
    `scenery9/fyp-flood-system`, change that part of the web address too. Click **Run**.
 6. Run `supabase/latest_snapshot.sql`, which makes the station list load quickly.
 7. Run `supabase/cron_cleanup.sql`, which deletes old timer logs every Sunday.
+8. Run `supabase/flood_news_schedule.sql`, which looks for flood news and open relief centres every 3 hours. It
+   uses the same token.
 
 Paste the token only in the SQL Editor. Do not save it in the file, because the file is on GitHub.
 
@@ -1021,6 +1035,7 @@ checks are in [docs/ui_test_plan.md](docs/ui_test_plan.md).
   setup steps are in [docs/fyp2-security-steps.md](docs/fyp2-security-steps.md).
 - Free-plan limits:
   - Supabase becomes read-only at 500 MB, so the logger moves readings older than 14 days into `data/`.
+    `supabase/storage_check.sql` shows the size of each table and gives back empty space.
   - Supabase pauses after 7 days idle; the logger's writes keep it active.
   - Supabase Realtime allows about 200 open apps at once; the rest update every 15 minutes.
   - openrouteservice allows about 2,000 routes a day, shared by every user.

@@ -632,7 +632,7 @@ String formatAge(BuildContext context, Duration? d) {
   if (d.inMinutes < 1) return context.tr('just now', 'sebentar tadi');
   if (d.inHours < 1) return context.tr('${d.inMinutes} min ago', '${d.inMinutes} min lalu', '${d.inMinutes} 分钟前');
   if (d.inDays < 1) return context.tr('${d.inHours} h ago', '${d.inHours} jam lalu', '${d.inHours} 小时前');
-  return context.tr('${d.inDays} days ago', '${d.inDays} hari lalu', '${d.inDays} 天前');
+  return context.tr(d.inDays == 1 ? '1 day ago' : '${d.inDays} days ago', '${d.inDays} hari lalu', '${d.inDays} 天前');
 }
 
 /// "5 hours", "at least 3 days": under 2 days in hours, then in days.

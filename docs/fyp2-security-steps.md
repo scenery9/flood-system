@@ -224,13 +224,16 @@ the person in. If a staff phone is lost, switch off that login straight away wit
 
 ## Other ideas for FYP2
 
-These two ideas have no code yet, so they need a plan first.
+These three ideas have no code yet, so they need a plan first.
 
 - **Public proof of each forecast.** GitHub records which code made each forecast file, so anyone can check
   it. It uses [actions/attest](https://github.com/actions/attest) and is a small job.
 - **Family keys that change by themselves.** The family gets a new secret key whenever someone leaves. It uses
   the MLS standard through [openmls](https://github.com/openmls/openmls). This is a large job, and it suits
   the location sharing work.
+- **"See live river level" button on the Shared warning page.** It opens the live station page
+  (`StationDetailScreen` with the card's `stationId`). It mainly helps relatives who are away and do not
+  follow that station. This is a small job, and it is useful only after the website is online.
 
 ## Reminders
 

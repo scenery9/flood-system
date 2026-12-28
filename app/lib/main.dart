@@ -67,6 +67,7 @@ Future<void> main() async {
     rainHistory: api == null ? null : LiveRainHistorySource(api),
     readingHistory: api == null ? null : LiveReadingHistory(api),
     floodEvents: api == null ? SampleFloodEventSource() : LiveFloodEventSource(api),
+    newsReports: api == null ? null : LiveNewsReportSource(api),
     // Created once per start, so an unlock lasts until the app closes
     lock: HouseholdLockService(PhoneSettingsStore('household_lock')),
     phone: DevicePhoneLockChecker(),

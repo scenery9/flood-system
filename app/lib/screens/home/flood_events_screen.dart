@@ -6,6 +6,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/skeleton.dart';
 import '../../widgets/result_dialog.dart';
+import 'news_reports_section.dart';
 import 'station_detail_screen.dart';
 
 enum _Show { ongoing, settled }
@@ -28,17 +29,21 @@ class FloodEventsScreen extends StatefulWidget {
 
 class _FloodEventsScreenState extends State<FloodEventsScreen> {
   Future<_Floods>? _load;
+  Future<NewsList>? _news;
   _Show _show = _Show.ongoing;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _load ??= _read(AppScope.of(context).deps.floodEvents);
+    final deps = AppScope.of(context).deps;
+    _load ??= _read(deps.floodEvents);
+    _news ??= deps.newsReports?.latest();
   }
 
   Future<void> _reload() async {
-    final f = _read(AppScope.of(context).deps.floodEvents);
-    setState(() { _load = f; });
+    final deps = AppScope.of(context).deps;
+    final f = _read(deps.floodEvents), n = deps.newsReports?.latest();
+    setState(() { _load = f; _news = n; });
     try {
       await f;
     } catch (_) {} // shown by the FutureBuilder
@@ -119,10 +124,11 @@ class _FloodEventsScreenState extends State<FloodEventsScreen> {
                               ],
                             ]),
                     ),
+                  if (_news case final news? when _show == _Show.ongoing) NewsReportsSection(news: news),
                   MoreInfo(context.tr(
-                      'From JKR\'s road disaster reports (bencana.jkr.gov.my), checked about twice a day. A flood counts as settled when JKR marks it completed or takes the notice down, or 8 days after the rivers nearby fall back to Alert or lower.',
-                      'Daripada laporan bencana jalan JKR (bencana.jkr.gov.my), disemak kira-kira dua kali sehari. Banjir dikira selesai apabila JKR menandakannya selesai atau menurunkan notis, atau 8 hari selepas sungai berdekatan turun ke Waspada atau lebih rendah.',
-                      '来自 JKR 道路灾害报告（bencana.jkr.gov.my），大约每天检查两次。当 JKR 标记完成或撤下通告，或附近河流回落到警戒或以下 8 天后，水灾视为已结束。')),
+                      'From JKR\'s road disaster reports (bencana.jkr.gov.my), checked about twice a day. A flood counts as settled when JKR marks it completed or takes the notice down, or 8 days after the rivers nearby fall back to Alert or lower. News reports are found by a script about every 3 hours. It looks for floods within 5 km of a river station in Selangor and Melaka, so it can miss a flood or show an older one.',
+                      'Daripada laporan bencana jalan JKR (bencana.jkr.gov.my), disemak kira-kira dua kali sehari. Banjir dikira selesai apabila JKR menandakannya selesai atau menurunkan notis, atau 8 hari selepas sungai berdekatan turun ke Waspada atau lebih rendah. Laporan berita dicari oleh skrip kira-kira setiap 3 jam. Skrip mencari banjir dalam 5 km dari stesen sungai di Selangor dan Melaka, jadi ia mungkin terlepas banjir atau memaparkan banjir lama.',
+                      '来自 JKR 道路灾害报告（bencana.jkr.gov.my），大约每天检查两次。当 JKR 标记完成或撤下通告，或附近河流回落到警戒或以下 8 天后，水灾视为已结束。新闻报道由程序约每 3 小时查找一次，范围是雪兰莪和马六甲河流站 5 公里内的水灾，因此可能遗漏水灾或显示较早的水灾。')),
                   if (!app.deps.liveData && app.deps.floodEvents != null)
                     NoteText(context.tr('Practice examples: this version is not connected to live data.',
                         'Contoh latihan: versi ini tidak disambungkan ke data langsung.', '练习示例：此版本未连接实时数据。')),

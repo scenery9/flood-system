@@ -49,6 +49,7 @@ class AppDeps {
     this.rainHistory,
     this.readingHistory,
     this.floodEvents,
+    this.newsReports,
     this.family,
     this.inviteTapToJoin = false,
   })  : heights = heights ?? HeightAlertStore(InMemorySettingsStore()),
@@ -74,6 +75,9 @@ class AppDeps {
   final ReadingHistorySource? readingHistory;
 
   final FloodEventSource? floodEvents;
+
+  /// Null without Supabase, so no made-up news is ever shown
+  final NewsReportSource? newsReports;
   final HouseholdLockService lock;
   final PhoneLockChecker phone;
   final UrlOpener opener;

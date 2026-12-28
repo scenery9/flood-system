@@ -92,15 +92,17 @@ class _WarningCardScreenState extends State<WarningCardScreen> {
         ),
       ),
       const SizedBox(height: 16),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: kMargin),
-        child: FilledButton.icon(
-          key: const ValueKey('warning-pass-on'),
-          onPressed: () => showWarningShare(context, c),
-          icon: const Icon(Icons.qr_code),
-          label: Text(context.tr('Pass it on', 'Sampaikan kepada orang lain', '转告他人')),
+      // The QR code needs the website to be online
+      if (AppScope.of(context).deps.inviteTapToJoin)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: kMargin),
+          child: FilledButton.icon(
+            key: const ValueKey('warning-pass-on'),
+            onPressed: () => showWarningShare(context, c),
+            icon: const Icon(Icons.qr_code),
+            label: Text(context.tr('Pass it on', 'Sampaikan kepada orang lain', '转告他人')),
+          ),
         ),
-      ),
       NoteText(context.tr('AI forecasts are not official warnings. Follow JPS and NADMA.', 'Ramalan AI bukan amaran rasmi. Ikut JPS dan NADMA.',
           'AI预测不是官方警报。请听从JPS和NADMA。')),
     ];

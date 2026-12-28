@@ -58,6 +58,7 @@ export 'src/services/push_alert_service.dart';
 export 'src/services/alert_guide.dart';
 export 'src/services/alert_list.dart';
 export 'src/services/reading_history.dart';
+export 'src/services/news_reports.dart';
 export 'src/services/rain_source.dart';
 export 'src/services/river_source.dart';
 export 'src/services/public_reports_service.dart';

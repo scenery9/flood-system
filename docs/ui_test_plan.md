@@ -49,6 +49,7 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | TP110 | Ongoing floods from JKR (ongoing and settled apart) | app/test/flood_events_test.dart | 1 | 110.1-110.4 |
 | TP114 | Choose a place on the map instead of GPS | app/test/choose_location_test.dart | 5 | 114.1-114.5, M34 |
 | TP116 | Alerts list: your order, swipe to remove, View all | app/test/alerts_list_test.dart, packages/flood_core/test/alert_list_test.dart | 2 + 5 | 116.1-116.6 |
+| TP118 | News reports on Ongoing floods: opens the article, not confirmed, empty, failed, loading, large text | app/test/news_reports_test.dart, packages/flood_core/test/news_reports_test.dart | 7 + 2 | M35 |
 | TP117 | Why the AI says this: help pop-up and reading detail pages | app/test/forecast_reason_test.dart, packages/flood_core/test/reading_history_test.dart | 4 + 4 | 117.1-117.5 |
 
 ## Cases
@@ -413,4 +414,5 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | M32 | Home > Weather in your own town, then Next 3 hours | Each opens zoomed in with your town near the middle; pinching out shows the whole picture | |
 | M33 | Note the time on the picture; wait 20 min with the page open; then tap Refresh, and also close and reopen Weather | Picture stays the same while open; Refresh and reopening both show a newer MET time | |
 | M30 | Largest text size > Home > Weather | Region buttons stay readable; picture still fits on screen | |
+| M35 | Live build, after `flood_news.sql` and the first run of *Log flood news*: Home > Ongoing floods; tap a headline | News reports section with "Not confirmed"; the article opens in the browser | |
 | M34 | Fresh install > Allow location > pick "Approximate"; then Home > location icon > Change location > choose a place > Centres > Show route | Approximate gives distances close to the real ones; the route starts at the chosen place and the step list does not move with GPS | |

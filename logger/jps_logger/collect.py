@@ -1,7 +1,7 @@
 """One logging run for Selangor and Melaka, plus the training states. Each state falls back to its second source
 when the first fails.
 
-    python -m jps_logger.collect [--dry-run]
+    python -m jps_logger.collect [--dry-run] [--training-files FOLDER]
 """
 import argparse
 import functools
@@ -362,7 +362,7 @@ def read_training(fetch_page, now, problems, states=TRAINING_STATES):
     return levels, rain, stations, counts
 
 
-def log_training(fetch_page, store, now, out=print, states=TRAINING_STATES):
+def log_training(fetch_page, store, now, out=print, states=TRAINING_STATES, files=None):
     problems = []
     levels, rain, stations, counts = read_training(fetch_page, now, problems, states)
     placed = sum(s["lat"] is not None for s in stations)
@@ -377,7 +377,11 @@ def log_training(fetch_page, store, now, out=print, states=TRAINING_STATES):
     out("Training states: " + "; ".join(counts) + f"; {placed}/{len(stations)} stations placed on the map")
     if len(levels) + len(rain) < total:
         out(f"Training states: {total - len(levels) - len(rain)} out-of-range readings dropped")
-    if store is None:
+    if files is not None:
+        from .run_files import write_run
+        write_run(files, levels, rain, _merge_stations(stations))
+    from .archive import TRAINING_IN_SUPABASE
+    if store is None or not TRAINING_IN_SUPABASE:
         return
     try:
         for table, rows, update in ((TRAINING_TABLES["stations"], _merge_stations(stations), True),
@@ -400,6 +404,7 @@ def get_page(url, session=None):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--training-files", help="also save the training states' readings in this folder")
     a = p.parse_args()
     session = requests.Session()
     store = None
@@ -409,7 +414,7 @@ def main():
     now = datetime.now(timezone.utc)
     page = functools.partial(get_page, session=session)
     code = run(lambda path: jps.get_json(path, session), store, now, fetch_page=page)
-    log_training(page, store, now)
+    log_training(page, store, now, files=a.training_files)
     sys.exit(code)
 
 

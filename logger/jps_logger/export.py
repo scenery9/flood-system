@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from .archive import DATA_DIR, TRAINING_DIR, TRAINING_TABLES, TABLES, day_bounds, read_archive
+from .archive import (DATA_DIR, TABLES, TRAINING_DIR, TRAINING_IN_SUPABASE, TRAINING_TABLES, day_bounds,
+                      read_archive)
 from .rain import increments
 
 COLUMNS = ["station_id", "time", "rainfall_mm", "river_level_m"]
@@ -71,7 +72,7 @@ def main():
     levels, rain = read_archive(root, (since_ts - pd.Timedelta(days=1)).date())
     keep = lambda r: (codes is None or r["station_code"] in codes) and pd.Timestamp(r["observed_at"]) >= since_ts
     levels, rain = [r for r in levels if keep(r)], [r for r in rain if keep(r)]
-    if not a.no_database:
+    if not a.no_database and (TRAINING_IN_SUPABASE or not a.training):
         from .store import Store
         store = Store()
         db_since = database_since(since_ts, root).strftime("%Y-%m-%dT%H:%M:%SZ")

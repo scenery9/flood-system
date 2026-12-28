@@ -16,6 +16,8 @@ from .jps import MYT
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 KEEP_DAYS = 14
+# Set to False once the GitHub run files match the Supabase copy for two nights (run_files.py)
+TRAINING_IN_SUPABASE = True
 # The last OPEN_DAYS days are rewritten each run, because readings up to 24 h old can still arrive
 ARCHIVE_FROM_DAYS_AGO = 1
 OPEN_DAYS = 2
@@ -147,6 +149,8 @@ def write_training_stations(store, root):
 
 
 def run_training(step, store, root, today, out=print):
+    if not TRAINING_IN_SUPABASE:
+        return
     try:
         if step == "archive":
             run_archive(store, root, today, out, TRAINING_TABLES)

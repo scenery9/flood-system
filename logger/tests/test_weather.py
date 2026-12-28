@@ -1,5 +1,5 @@
 """Open-Meteo, MET Malaysia and the combined outlook, from responses captured 27 Nov 2026."""
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 import pytest
@@ -192,3 +192,23 @@ def test_collect_keeps_going_when_one_source_fails(monkeypatch):
     assert code == 0
     assert any("Open-Meteo could not be read" in m for m in msgs)
     assert any(m.startswith("met: ") for m in msgs)
+
+
+def test_forecasts_older_than_3_days_leave_supabase_only_with_a_saved_copy(tmp_path):
+    deleted = []
+
+    class Forecasts:
+        def select(self, table, params):
+            return [{"issued_at": "2026-12-24T17:00:00Z"}] if table == "weather_forecast" else []
+
+        def delete(self, table, filters):
+            deleted.append(filters[0][1])
+    today = date(2026, 12, 29)
+    weather.write_rows(tmp_path, "openmeteo", [dict.fromkeys(weather.om.COLUMNS) | {
+        "station_code": "A", "issued_at": "2026-12-24T17:00:00Z", "valid_at": "2026-12-24T18:00:00Z"}])
+    msgs = []
+    weather.run_cleanup(Forecasts(), tmp_path, today, msgs.append)
+    assert deleted == ["gte.2026-12-24T16:00:00Z"]
+    assert msgs == []
+    weather.run_cleanup(Forecasts(), tmp_path / "empty", today, msgs.append)
+    assert len(deleted) == 1 and "no archive file" in msgs[0]

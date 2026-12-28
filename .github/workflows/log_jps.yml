@@ -30,7 +30,15 @@ jobs:
           cache: pip
           cache-dependency-path: logger/requirements.lock
       - run: pip install --require-hashes -r requirements.lock
-      - run: python -m jps_logger.collect
+      - run: python -m jps_logger.collect --training-files "$RUNNER_TEMP/training"
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      # Kelantan, Terengganu, Pahang and Johor. The nightly archive job merges these files into data/training/
+      - name: Keep the training states' readings as a file
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: training-readings
+          path: ${{ runner.temp }}/training/
+          retention-days: 5

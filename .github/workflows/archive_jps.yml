@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: read  # to download the run files
 
 concurrency:
   group: archive-jps
@@ -43,6 +44,24 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      - name: Merge the run files of the last 3 days (training states and JKM centres)
+        # A problem here must never stop the archive from being saved
+        continue-on-error: true
+        working-directory: logger
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="$RUNNER_TEMP/runs"
+          mkdir -p "$runs"
+          since=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          # Only files made by this repository's own main branch
+          for name in training-readings jkm-centres; do
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" --jq \
+              ".artifacts[] | select((.expired | not) and .created_at > \"$since\" and .workflow_run.head_branch == \"main\" and .workflow_run.head_repository_id == .workflow_run.repository_id) | .id"
+          done > "$RUNNER_TEMP/ids.txt"
+          export runs
+          xargs -P 8 -I{} sh -c 'gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/{}/zip" > "$runs/{}.zip" || echo "::warning::run file {} not downloaded"' < "$RUNNER_TEMP/ids.txt"
+          python -m jps_logger.run_files "$runs"
       - name: Update the AI station list
         # A problem here must never stop the archive from being saved
         continue-on-error: true
@@ -75,7 +94,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-      - name: Remove archived weather forecast days older than 14 days from Supabase
+      - name: Remove archived weather forecast days older than 3 days from Supabase
         working-directory: logger
         run: python -m jps_logger.weather cleanup
         env:

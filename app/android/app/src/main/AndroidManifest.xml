@@ -11,7 +11,9 @@
     <application
         android:label="FloodReady"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules">
         <!-- Push alerts use Firebase Installation IDs (Firebase's replacement for registration tokens). -->
         <meta-data android:name="firebase_messaging_installation_id_enabled" android:value="true" />
         <activity
@@ -44,6 +46,8 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="scenery9.github.io" android:pathPrefix="/join"/>
+                <!-- A shared flood warning. Its signature is checked in the app. -->
+                <data android:scheme="https" android:host="scenery9.github.io" android:pathPrefix="/warning"/>
             </intent-filter>
             <!-- The same invite handed over from the web page's "Open in app" button. -->
             <intent-filter>
@@ -51,6 +55,12 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="floodready" android:host="family" android:pathPrefix="/join"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="floodready" android:host="warning"/>
             </intent-filter>
         </activity>
         <!-- Links go to app_links (the join screen), not to Flutter's own router. -->

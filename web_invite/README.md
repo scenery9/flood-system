@@ -15,6 +15,8 @@ What a tapped family invite link opens. Links look like
 - Everything after `#` stays on the phone. Browsers never send it to the site, and this page loads
   nothing from anywhere else.
 
+The page in `warning/` does the same for a shared flood warning. The app checks the warning, not the page.
+
 ## Put it online (once, free)
 
 1. On GitHub, create a **public** repository named exactly `scenery9.github.io`.
@@ -27,7 +29,7 @@ What a tapped family invite link opens. Links look like
 ## When the signing key changes
 
 `sha256_cert_fingerprints` must match the key the app is signed with. It is the debug key of this
-computer for now, which release builds also use (see `android/app/build.gradle.kts`). To read it:
+computer for now. To make and add your own key, follow `docs/release-signing-key.md`. To read the debug key:
 
     keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android
 

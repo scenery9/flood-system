@@ -53,7 +53,7 @@ Future<bool> saveAndShow(
   return await _open(nav, _Result(words: text, title: done, detail: detail, undo: undo)) != _Close.undone;
 }
 
-/// For changes that cannot be taken back once sent. Nothing is sent until the pop-up closes, so Undo just cancels.
+/// For changes that cannot be taken back once sent. Nothing is sent until the user taps OK. Undo, X and the back button cancel.
 /// Returns true when the change was sent.
 Future<bool> holdAndShow(
   BuildContext context, {
@@ -81,7 +81,7 @@ enum _Close { ok, undone, retry }
 Future<_Close> _open(NavigatorState nav, _Result body) async {
   HapticFeedback.lightImpact();
   // Closes only on its own buttons, so a stray tap outside never sends or cancels anything
-  return await showDialog<_Close>(context: nav.context, barrierDismissible: false, builder: (_) => body) ?? _Close.ok;
+  return await showDialog<_Close>(context: nav.context, barrierDismissible: false, builder: (_) => body) ?? (body.held ? _Close.undone : _Close.ok);
 }
 
 class _Words {
@@ -128,96 +128,183 @@ class _ResultState extends State<_Result> {
     }
   }
 
+  /// X or back: a held change is dropped, anything already saved stays
+  void _dismiss() => _close(widget.held ? _Close.undone : _Close.ok);
+
   void _close(_Close how) => Navigator.of(context).pop(_undone ? _Close.undone : how);
 
   @override
   Widget build(BuildContext context) {
     final w = widget.words;
-    final color = widget.error || _undoFailed ? _bad : _good;
+    // A held change has not happened yet, so it gets no green tick
+    final waiting = widget.held && !_undone;
+    final color = widget.error || _undoFailed ? _bad : (waiting ? Theme.of(context).colorScheme.primary : _good);
     final title = _undone ? (widget.held ? w.cancelled : w.changedBack) : widget.title;
     final detail = _undone ? null : (_undoFailed ? w.undoFailed : widget.detail);
-    final icon = widget.error ? Icons.error_outline : (_undone ? Icons.undo : Icons.check_circle_outline);
+    final icon = widget.error ? Icons.error_outline : (_undone ? Icons.undo : (waiting ? Icons.info_outline : Icons.check_circle_outline));
     final text = Theme.of(context).textTheme;
-    const tall = Size.fromHeight(52);
+    final ok = PopupAction(w.ok, _busy ? null : () => _close(_Close.ok), key: const ValueKey('result-ok'));
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && !_busy) _close(_Close.ok);
+        if (!popped && !_busy) _dismiss();
       },
-      child: Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kCardRadius)),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 4, 20),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Align(
-              alignment: Alignment.topRight,
-              child: IconButton(
-                key: const ValueKey('result-close'),
-                tooltip: w.close,
-                iconSize: 28,
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: _busy ? null : () => _close(_Close.ok),
-                icon: const Icon(Icons.close),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Icon(icon, size: 52, color: color),
-                const SizedBox(height: 12),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(title, key: const ValueKey('result-title'), textAlign: TextAlign.center, style: text.titleLarge),
-                ),
-                if (detail != null) ...[
-                  const SizedBox(height: 8),
-                  Text(detail, textAlign: TextAlign.center, style: text.bodyLarge!.copyWith(color: _undoFailed ? _bad : null)),
-                ],
-                const SizedBox(height: 24),
-                if (widget.undo != null && !_undone) ...[
-                  OutlinedButton.icon(
-                    key: const ValueKey('result-undo'),
-                    style: OutlinedButton.styleFrom(minimumSize: tall),
-                    onPressed: _busy ? null : _undo,
-                    icon: _busy
-                        ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
-                        : const Icon(Icons.undo),
-                    label: Text(w.undo),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (widget.retry) ...[
-                  FilledButton.icon(
-                    key: const ValueKey('result-retry'),
-                    style: FilledButton.styleFrom(minimumSize: tall, backgroundColor: _bad),
-                    onPressed: () => _close(_Close.retry),
-                    icon: const Icon(Icons.refresh),
-                    label: Text(w.retry),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (widget.retry)
-                  TextButton(
-                    key: const ValueKey('result-ok'),
-                    style: TextButton.styleFrom(minimumSize: tall),
-                    onPressed: () => _close(_Close.ok),
-                    child: Text(w.ok),
-                  )
-                else
-                  FilledButton(
-                    key: const ValueKey('result-ok'),
-                    style: FilledButton.styleFrom(minimumSize: tall),
-                    onPressed: _busy ? null : () => _close(_Close.ok),
-                    child: Text(w.ok),
-                  ),
-              ]),
-            ),
-          ]),
-        ),
+      child: PopupFrame(
+        icon: icon,
+        color: color,
+        title: title,
+        titleKey: const ValueKey('result-title'),
+        closeKey: const ValueKey('result-close'),
+        closeLabel: w.close,
+        onClose: _busy ? null : _dismiss,
+        body: detail == null
+            ? null
+            : Text(detail, textAlign: TextAlign.center, style: text.bodyLarge!.copyWith(color: _undoFailed ? _bad : null)),
+        primary: widget.retry ? PopupAction(w.retry, () => _close(_Close.retry), key: const ValueKey('result-retry')) : ok,
+        secondary: widget.retry
+            ? PopupAction(w.close, ok.onPressed, key: ok.key)
+            : widget.undo != null && !_undone
+                ? PopupAction(w.undo, _busy ? null : _undo, key: const ValueKey('result-undo'), busy: _busy)
+                : null,
       ),
     );
   }
+}
+
+class PopupAction {
+  const PopupAction(this.label, this.onPressed, {this.key, this.busy = false});
+  final String label;
+  final VoidCallback? onPressed;
+  final Key? key;
+  final bool busy;
+}
+
+/// The one layout for every centre pop-up: 24 all round, icon, title, text, then the buttons.
+class PopupFrame extends StatelessWidget {
+  const PopupFrame(
+      {super.key,
+      this.icon,
+      this.color,
+      required this.title,
+      this.titleKey,
+      this.body,
+      required this.primary,
+      this.secondary,
+      this.onClose,
+      this.closeKey,
+      this.closeLabel});
+  final IconData? icon;
+  final Color? color;
+  final String title;
+  final Key? titleKey;
+  final Widget? body;
+  final PopupAction primary;
+  final PopupAction? secondary;
+  final VoidCallback? onClose;
+  final Key? closeKey;
+
+  /// No label means no X, for pop-ups whose second button already closes them
+  final String? closeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Dialog(
+      insetPadding: const EdgeInsets.all(24),
+      constraints: const BoxConstraints(minWidth: 280, maxWidth: 400),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kCardRadius)),
+      child: Stack(children: [
+        Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (icon != null) ...[
+              Icon(icon, size: 48, color: color ?? Theme.of(context).colorScheme.primary),
+              const SizedBox(height: 16),
+            ],
+            // Long text scrolls so the buttons always stay on screen
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(title, key: titleKey, textAlign: TextAlign.center, style: text.titleLarge),
+                  ),
+                  if (body != null) ...[const SizedBox(height: 8), body!],
+                ]),
+              ),
+            ),
+            const SizedBox(height: 24),
+            _buttons(context),
+          ]),
+        ),
+        if (closeLabel != null)
+          Positioned(
+            top: 4,
+            right: 4,
+            child: IconButton(
+              key: closeKey,
+              tooltip: closeLabel,
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              onPressed: onClose,
+              icon: const Icon(Icons.close, size: 24),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Widget _buttons(BuildContext context) {
+    final text = Theme.of(context).textTheme.labelLarge;
+    const size = Size(kMinTap, 52), pad = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
+    final main = FilledButton(
+        key: primary.key,
+        style: FilledButton.styleFrom(minimumSize: size, padding: pad, textStyle: text),
+        onPressed: primary.onPressed,
+        child: Text(primary.label, textAlign: TextAlign.center));
+    final s = secondary;
+    if (s == null) return SizedBox(width: double.infinity, child: main);
+    final other = OutlinedButton(
+        key: s.key,
+        style: OutlinedButton.styleFrom(minimumSize: size, padding: pad, textStyle: text),
+        onPressed: s.onPressed,
+        child: s.busy
+            ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5))
+            : Text(s.label, textAlign: TextAlign.center));
+    return LayoutBuilder(builder: (context, box) {
+      final half = (box.maxWidth - 12) / 2 - pad.horizontal - 4;
+      final sideBySide = [primary.label, s.label].every((l) => _width(context, l) <= half);
+      return sideBySide
+          ? Row(children: [Expanded(child: other), const SizedBox(width: 12), Expanded(child: main)])
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [main, const SizedBox(height: 12), other]);
+    });
+  }
+
+  static double _width(BuildContext context, String label) {
+    final p = TextPainter(
+        text: TextSpan(text: label, style: Theme.of(context).textTheme.labelLarge),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context))
+      ..layout();
+    final w = p.width;
+    p.dispose();
+    return w;
+  }
+}
+
+/// Asks before an action. True only when the user taps [yes].
+Future<bool> askFirst(BuildContext context, String title, String body, String yes) async {
+  final cancel = context.tr('Cancel', 'Batal', '取消');
+  return await showDialog<bool>(
+        context: context,
+        builder: (d) => PopupFrame(
+          icon: Icons.help_outline,
+          title: title,
+          body: Text(body, textAlign: TextAlign.center, style: Theme.of(d).textTheme.bodyLarge),
+          primary: PopupAction(yes, () => Navigator.of(d).pop(true), key: const ValueKey('confirm-yes')),
+          secondary: PopupAction(cancel, () => Navigator.of(d).pop(false)),
+        ),
+      ) ??
+      false;
 }
 
 /// A small link in place of a long note: the note opens in the centre pop-up only when the user asks
@@ -266,46 +353,14 @@ Future<void> showHelp(BuildContext context, String text, {String? title}) {
   final close = context.tr('Close', 'Tutup', '关闭');
   return showDialog<void>(
     context: context,
-    builder: (d) {
-      final t = Theme.of(d).textTheme;
-      return Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(kCardRadius)),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 4, 20),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Align(
-              alignment: Alignment.topRight,
-              child: IconButton(
-                key: const ValueKey('help-close'),
-                tooltip: close,
-                iconSize: 28,
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: () => Navigator.of(d).pop(),
-                icon: const Icon(Icons.close),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Icon(Icons.help_outline, size: 44, color: Theme.of(d).colorScheme.primary),
-                const SizedBox(height: 12),
-                Text(heading, textAlign: TextAlign.center, style: t.titleLarge),
-                const SizedBox(height: 12),
-                // Long text scrolls inside the pop-up on small phones or large text sizes
-                Flexible(child: SingleChildScrollView(child: Text(text, key: const ValueKey('help-text'), style: t.bodyLarge))),
-                const SizedBox(height: 24),
-                FilledButton(
-                  key: const ValueKey('help-ok'),
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                  onPressed: () => Navigator.of(d).pop(),
-                  child: Text(ok),
-                ),
-              ]),
-            ),
-          ]),
-        ),
-      );
-    },
+    builder: (d) => PopupFrame(
+      icon: Icons.help_outline,
+      title: heading,
+      closeKey: const ValueKey('help-close'),
+      closeLabel: close,
+      onClose: () => Navigator.of(d).pop(),
+      body: Text(text, key: const ValueKey('help-text'), style: Theme.of(d).textTheme.bodyLarge),
+      primary: PopupAction(ok, () => Navigator.of(d).pop(), key: const ValueKey('help-ok')),
+    ),
   );
 }

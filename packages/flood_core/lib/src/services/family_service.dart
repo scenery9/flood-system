@@ -2,6 +2,7 @@ import '../errors.dart';
 import '../models/family.dart';
 import '../security/family_location_crypto.dart';
 import '../util/geo.dart';
+import 'robot_check.dart';
 import 'settings_service.dart';
 
 /// Calls a database function as this phone (SupabaseApi.rpc).
@@ -143,6 +144,8 @@ class FamilyService {
     await _saveKey(null);
   }
 
+  Future<void> forgetKey() => _saveKey(null);
+
   /// Null when this phone has no current key, e.g. after a reinstall
   Uri? inviteLink(Family f) =>
       f.inviteCode == null || !keyOk(f) ? null : FamilyInvite(f.inviteCode!, _key!).toUri(web: web);
@@ -254,6 +257,7 @@ class FamilyService {
       GeoPoint? from,
       bool replaceOther = false}) async {
     if (memberIds.length + extraPeople < 1) throw ValidationException('Choose who is coming');
+    final robot = await solveRobotCheck(rpc);
     final r = await rpc('submit_family_headcount', {
       'p': {
         'member_ids': memberIds,
@@ -263,6 +267,7 @@ class FamilyService {
         if (from?.lat != null) 'lat': from?.lat,
         if (from?.lon != null) 'lon': from?.lon,
         'force_update': replaceOther,
+        if (robot != null) 'robot': robot,
       }
     });
     if (r is! Map) throw ValidationException('Unexpected reply from the server');

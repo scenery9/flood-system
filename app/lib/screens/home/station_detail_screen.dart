@@ -123,6 +123,22 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
     return level == null ? metres(m) : '${context.levelName(level)} (${metres(m)})';
   }
 
+  /// At Alert or above the share sheet carries a signed QR code that others can check
+  Future<void> _share(StationStatus s, String? card) async {
+    final app = AppScope.read(context);
+    final text = const ShareFormatter().statusText(s);
+    WarningCard? signed;
+    if (card != null && app.deps.inviteTapToJoin) {
+      try {
+        signed = await app.openCard(card);
+      } on WarningCardException {
+        // Too old to share as a warning, so only the text is shared
+      }
+    }
+    if (!mounted) return;
+    await (signed == null ? showShareSheet(context, text) : showWarningShare(context, signed, text: text));
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -155,7 +171,7 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
           tooltip: context.tr('Share status', 'Kongsi status', '分享状态'),
           color: context.colors.primary,
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          onPressed: () => showShareSheet(context, const ShareFormatter().statusText(s)),
+          onPressed: () => _share(s, f?.card),
           icon: const Icon(Icons.share),
         ),
       ],
@@ -218,6 +234,11 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
                   Text(forecastSummary(context, f), style: context.text.titleLarge),
                   const SizedBox(height: 4),
                   Text(forecastForTime(context, f), style: context.text.bodySmall!.copyWith(color: context.colors.textMuted)),
+                  if (f.nextHour case final n?) ...[
+                    const SizedBox(height: 8),
+                    Text(nextHourText(context, n),
+                        key: const ValueKey('station-next-hour'), style: context.text.bodyLarge!.copyWith(fontFeatures: AppText.tabular)),
+                  ],
                 ] else
                   NoForecastNote(s.station.id, key: const ValueKey('no-forecast')),
                 if (chance != null) const SizedBox(height: 16),

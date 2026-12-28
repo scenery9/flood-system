@@ -19,6 +19,7 @@ import 'area_chance.dart';
 import 'feature_grid.dart';
 import 'forecast_why_screen.dart';
 import 'station_detail_screen.dart';
+import 'warning_card_screen.dart';
 
 /// Hidden for now, the Prepare tab still has it.
 const bool kShowChecklistOnHome = false;
@@ -47,6 +48,21 @@ class HomeScreen extends StatelessWidget {
                     child: _LoadError(noData: app.homeData == null)),
           ),
           // Pages carry their own side margin, so cards slide out to the screen edge
+          if (app.savedWarnings.isNotEmpty) ...[
+            SectionHeader(context.tr('Last warnings on this phone', 'Amaran terakhir pada telefon ini', '此手机上的最近警报')),
+            GroupCard(children: [
+              for (final (i, w) in app.savedWarnings.indexed)
+                LinkRow(
+                  key: ValueKey('saved-warning-${w.stationId}'),
+                  icon: RiskStyle.of(w.worst).icon,
+                  label: '${context.levelName(w.worst)}: ${w.stationName}',
+                  subtitle: context.tr('Measured at ${clock24(w.measuredAt)}', 'Diukur pada ${clock24(w.measuredAt)}', '测量于 ${clock24(w.measuredAt)}'),
+                  last: i == app.savedWarnings.length - 1,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WarningCardScreen(card: w.text))),
+                ),
+            ]),
+            const SizedBox(height: kGap),
+          ],
           if (app.homeData != null) const AreaCarousel(),
           AppearSwitcher(
             child: app.dangerRain == null

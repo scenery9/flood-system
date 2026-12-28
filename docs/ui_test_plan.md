@@ -129,11 +129,12 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 ### TP51 AI forecast and explanation
 | ID | Steps | Expected |
 |---|---|---|
-| 51.1 | Home forecast card | Answers only: the 3-hour sentence, the 24-hour %, practice label, Read aloud, *Why does the AI say this?* No gauge, range or source lines |
+| 51.1 | Home forecast card | Answers only: the 3-hour sentence, "Chance of flood near (river) in the next 3 hours" with its % and "Flood here means the river reaching the JPS Danger level", practice label, Read aloud, *Why does the AI say this?* No gauge, range or source lines |
 | 51.2 | Why does the AI say this? > How the prediction works | Switch *Next 3 hours* / *Next 24 hours*; reasons with up/down meaning; explanation page |
 | 51.4 | Why screen, *Next 3 hours* | Gauge (now vs in 3 hours, next hour), "19.90 – 20.18 m", the 3-hour flood chance (Warning headline, Alert and Danger beside it) |
 | 51.5 | Why screen, *Next 24 hours* | Full 24-hour block (river, distance, "From N past hours...", higher river nearby), 24-hour flood chance, rain forecast and reasons |
 | 51.6 | River at Normal, Why screen > *Next 24 hours* | Heading reads "What could change the risk here" (not "Why this area is at risk"); card names the station, district and state; Open-Meteo lines say "at (station)", MET lines say "(district) district" |
+| 51.7 | Station page > AI forecast | "In 1 hour (time), about 19.99 m" under the 3-hour forecast. No line when there is no 1-hour forecast |
 | 51.3 | Area with old data and no forecast | "No recent data"; "No forecast for this area right now" |
 
 ### TP52 Station detail
@@ -370,6 +371,18 @@ from family or neighbour (no own car). Saved areas: Kg. Awat (Danger), Buloh Kas
 | M-INV1 | After web_invite/ is on GitHub Pages and the app is built with `INVITE_SITE_LIVE=true`: send an invite by WhatsApp, tap it on a phone with the app | The app opens on *Join a family* (no browser) | |
 | M-INV2 | Same link on a phone without the app | The invite page: "Open in FloodReady" and "Copy invite"; nothing loads from other sites | |
 | M-INV3 | Scan the QR code with the phone camera | Same as M-INV1 | |
+| M-SEC1 | Update from the old app without uninstalling it (same signing key) | The family, household details and emergency contact are still there | |
+| M-SEC2 | Tap "We're coming" on the slowest phone you have | It is sent after a short wait. Note the seconds | |
+| M-SEC3 | Remove a person from the family, then open the old invite link on their phone | The old link is refused, and a new invite link works | |
+| M-SEC4 | Staff pages, leave the phone for 15 minutes, then return | The lock page shows, and the fingerprint or PIN opens it | |
+| M-SEC5 | Website online, passkeys on in Supabase: sign in with the password, tap *Use fingerprint next time*, close the app, open Staff sign-in | One touch signs in | |
+| M-SEC6 | A station at Alert or above: tap the share icon, put a second phone in airplane mode, scan the QR code with its camera | The app opens and shows the warning as real, with its level | |
+| M-SEC7 | Open the same QR code more than 3 hours after the reading | The app says that the warning is out of date | |
+| M-SEC8 | More > Delete my data > confirm | The app is like new, and the rest of the family is still on their phones | |
+| M-LOC1 | One phone and one emulator with the same live APK. Create a family on the phone, then paste its invite link on the emulator under Family > *Join with an invite link* | Both people are on the family list | |
+| M-LOC2 | Set a place on the emulator. On both, allow location, turn on *Share my location* and choose the other person, then open *View family map* | Each map shows the other person's pin within about a minute | |
+| M-LOC3 | Turn sharing off on one device | Its pin disappears from the other map within about a minute | |
+| M-JKR1 | Home > *Ongoing floods* when the JKR logger has not run for over 24 hours | Warning icon with the last check time, and no "No floods" message | |
 | M3 | Phone with no screen lock; lock turned on | Set-up message explains Settings > Security | |
 | M4 | TalkBack on: swipe through Home and the menu | Each tab read as "Home, selected", etc.; risk word and icon read; SOS read with its hint | |
 | M5 | Station detail > Share status > WhatsApp | WhatsApp opens with the status text, then pick a chat | |

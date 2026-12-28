@@ -10,3 +10,5 @@ dev_dependencies:
   test: ^1.25.0
 dependencies:
   cryptography: ^2.9.0
+  # Solves the hidden robot check (proof-of-work puzzle)
+  altcha_lib: ^1.0.0

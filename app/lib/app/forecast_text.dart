@@ -1,6 +1,7 @@
 import 'package:flood_core/flood_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/common.dart' show metres;
 import '../widgets/river_gauge.dart';
 import 'app_controller.dart';
 
@@ -67,6 +68,12 @@ String forecastFailedText(BuildContext c, String? reason, {bool canPull = false}
 
 String forecastForTime(BuildContext c, StationForecast f) =>
     c.tr('Forecast for about ${forecastTime(c, f)}', 'Ramalan untuk kira-kira ${forecastTime(c, f)}', '预测时间约 ${forecastTime(c, f)}');
+
+String nextHourText(BuildContext c, NextHourForecast n) {
+  final t = clockText(c, n.validAt);
+  final m = metres(n.predictedLevelM);
+  return c.tr('In 1 hour ($t), about $m', 'Dalam 1 jam ($t), kira-kira $m', '1小时后（$t），约 $m');
+}
 
 String _shortSummary(BuildContext c, StationForecast f) {
   final p = f.predictedRisk, now = f.currentRisk;
@@ -312,8 +319,8 @@ String floodHeadline(BuildContext c, FloodExplanation e) {
       '未来 $h 小时内水灾概率$b：$p');
 }
 
-String floodMeaning(BuildContext c, FloodChance fc) {
-  final lv = c.levelName(fc.headlineLevel);
+String floodMeaning(BuildContext c, RiskLevel level) {
+  final lv = c.levelName(level);
   return c.tr('Flood here means the river reaching the JPS $lv level',
       'Banjir di sini bermaksud sungai mencapai tahap $lv JPS', '此处的水灾指河流达到 JPS “$lv”级别');
 }

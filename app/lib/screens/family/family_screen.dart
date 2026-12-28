@@ -30,26 +30,12 @@ Future<bool> runFamily(BuildContext context, Future<void> Function() action, {St
       action: action, done: done, detail: detail, undo: undo, problem: (_) => app.familyError ?? 'Something went wrong. Try again.');
 }
 
-/// For family changes that cannot be taken back once sent: nothing is sent until the pop-up closes
+/// For family changes that cannot be taken back once sent: nothing is sent until the user taps OK
 Future<bool> holdFamily(BuildContext context, Future<void> Function() send, {required String done, String? detail}) {
   final app = AppScope.read(context);
   return holdAndShow(context,
       send: send, done: done, detail: detail, problem: (_) => app.familyError ?? 'Something went wrong. Try again.');
 }
-
-Future<bool> confirm(BuildContext context, String title, String body, String yes) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(d).pop(false), child: Text(context.tr('Cancel', 'Batal', '取消'))),
-          FilledButton(key: const ValueKey('confirm-yes'), onPressed: () => Navigator.of(d).pop(true), child: Text(yes)),
-        ],
-      ),
-    ) ??
-    false;
 
 /// No account, the phone's anonymous sign-in is used.
 class FamilyScreen extends StatelessWidget {
@@ -138,9 +124,9 @@ class _NoFamily extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 context.tr(
-                  'List up to 10 people, including those without a phone. Register everyone at one relief centre in one go, and share your location with the people you choose, for up to 24 hours.',
-                  'Senaraikan sehingga 10 orang, termasuk yang tiada telefon. Daftar semua orang di satu pusat pemindahan sekali gus, dan kongsi lokasi anda dengan orang yang anda pilih, sehingga 24 jam.',
-                  '最多列出10人，包括没有手机的家人。一次为所有人登记同一个疏散中心，并与您选择的人分享位置，最长24小时。',
+                  'Register up to 10 people at one relief centre, even those without a phone. Share your location only with people you choose.',
+                  'Daftar sehingga 10 orang di satu pusat pemindahan, termasuk yang tiada telefon. Kongsi lokasi hanya dengan orang yang anda pilih.',
+                  '最多为10人登记同一个疏散中心，没有手机也可以。只与您选择的人分享位置。',
                 ),
                 style: context.text.bodyLarge,
               ),
@@ -172,7 +158,7 @@ class _NoFamily extends StatelessWidget {
           ),
         ),
       ),
-      NoteText(context.tr('No account or password needed.', 'Tiada akaun atau kata laluan diperlukan.', '无需账号或密码。')),
+      NoteText(context.tr('No account needed.', 'Tiada akaun diperlukan.', '无需账号。')),
     ],
   );
 }

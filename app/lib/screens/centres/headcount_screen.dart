@@ -258,6 +258,7 @@ class _HeadcountBodyState extends State<_HeadcountBody> {
                       'Your places were held for 6 hours and have been given back. Send again if you are still coming.',
                       'Tempat anda telah ditahan selama 6 jam dan kini dilepaskan. Hantar semula jika anda masih akan datang.',
                       '您的位置已保留 6 小时，现已释放。如仍要前往，请重新发送。'),
+                  HeadcountStatus.onTheWay when h.crowded => crowdedText(context),
                   HeadcountStatus.onTheWay => context.tr(
                       'Your places are held for $hoursLeft more ${hoursLeft == 1 ? 'hour' : 'hours'}. Staff will check you in when you arrive.',
                       'Tempat anda ditahan selama $hoursLeft jam lagi. Kakitangan akan mendaftar masuk anda apabila tiba.',

@@ -4,6 +4,7 @@ import '../data/supabase_api.dart';
 import '../errors.dart';
 import '../models/headcount.dart';
 import '../util/geo.dart';
+import 'robot_check.dart';
 import 'settings_service.dart';
 
 // Same rules as supabase/public_reports.sql, which is what counts live.
@@ -112,6 +113,7 @@ class MyHeadcount {
     this.centreId,
     this.centreName,
     this.padUsers = 0,
+    this.crowded = false,
   });
   final int total;
   final int babies;
@@ -132,6 +134,9 @@ class MyHeadcount {
   final DateTime expiresAt;
   final String? centreId;
   final String? centreName;
+
+  /// More people are on the way than the centre can promise places to
+  final bool crowded;
 
   bool isCurrent(DateTime now) => status != HeadcountStatus.left && now.isBefore(expiresAt);
 
@@ -182,7 +187,8 @@ class MyHeadcount {
           expiresAt: DateTime.parse('${m['expires_at']}').toLocal(),
           centreId: centre == null ? null : '$centre',
           centreName: name is String && name.isNotEmpty ? name : null,
-          padUsers: opt('pad_users'));
+          padUsers: opt('pad_users'),
+          crowded: m['crowded'] == true);
     } catch (_) {
       return null;
     }
@@ -262,8 +268,12 @@ class SupabaseReportsBackend implements PublicReportsBackend {
       MyHeadcount.fromJson(r) ?? (throw SupabaseException('Unexpected reply from the server'));
 
   @override
-  Future<MyHeadcount> submitHeadcount(HeadcountDraft d) async =>
-      _one(await api.rpc('submit_headcount', {'p': d.toJson()}));
+  Future<MyHeadcount> submitHeadcount(HeadcountDraft d) async {
+    final robot = await solveRobotCheck(api.rpc);
+    return _one(await api.rpc('submit_headcount', {
+      'p': {...d.toJson(), if (robot != null) 'robot': robot}
+    }));
+  }
 
   @override
   Future<MyHeadcount?> myHeadcount() async {

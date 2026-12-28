@@ -623,6 +623,10 @@ class SubPage extends StatelessWidget {
       );
 }
 
+/// Shown with a check-in when more people are on the way than the centre can promise places to
+String crowdedText(BuildContext context) => context.tr('Many people are coming here. Your place is confirmed when staff check you in.',
+    'Ramai orang akan datang ke sini. Tempat anda disahkan apabila petugas mendaftar masuk anda.', '很多人正前往这里。工作人员为您登记后，您的位置才算确定。');
+
 String formatAge(BuildContext context, Duration? d) {
   if (d == null) return context.tr('no readings', 'tiada bacaan');
   if (d.inMinutes < 1) return context.tr('just now', 'sebentar tadi');

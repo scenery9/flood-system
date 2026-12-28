@@ -158,6 +158,9 @@ class FloodEventRiver {
 
 abstract class FloodEventSource {
   Future<List<FloodEvent>> events();
+
+  /// When the JKR list was last read in full, null when never
+  Future<DateTime?> lastChecked();
 }
 
 class LiveFloodEventSource implements FloodEventSource {
@@ -170,11 +173,20 @@ class LiveFloodEventSource implements FloodEventSource {
     final rows = await api.select('jkr_flood_event', {'select': '*', 'order': 'occurred_at.desc', 'limit': '$limit'});
     return [for (final r in rows) FloodEvent.fromRow(r)];
   }
+
+  @override
+  Future<DateTime?> lastChecked() async {
+    final rows = await api.select('jkr_run', {'select': 'ran_at', 'order': 'ran_at.desc', 'limit': '1'});
+    return rows.isEmpty ? null : DateTime.tryParse('${rows.first['ran_at']}')?.toUtc();
+  }
 }
 
 class SampleFloodEventSource implements FloodEventSource {
   SampleFloodEventSource({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
   final DateTime Function() _clock;
+
+  @override
+  Future<DateTime?> lastChecked() async => _clock().toUtc();
 
   @override
   Future<List<FloodEvent>> events() async {

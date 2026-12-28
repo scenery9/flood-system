@@ -176,6 +176,8 @@ class MoreScreen extends StatelessWidget {
           const StaffEntryRow(),
           LinkRow(label: context.tr('About this app', 'Tentang aplikasi ini'), last: true, onTap: () => _push(context, const AboutScreen())),
         ]),
+        const SizedBox(height: kGroupGap),
+        const GroupCard(children: [DeleteMyDataRow()]),
         Padding(
           padding: const EdgeInsets.fromLTRB(kMargin + 16, 24, kMargin + 16, 0),
           child: Text(
@@ -188,6 +190,32 @@ class MoreScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+class DeleteMyDataRow extends StatelessWidget {
+  const DeleteMyDataRow({super.key});
+
+  Future<void> _delete(BuildContext context) async {
+    final app = AppScope.read(context);
+    final host = dialogHost(context);
+    final gone = context.tr('Your data is deleted.', 'Data anda telah dipadam.', '您的数据已删除。');
+    final sent = await holdAndShow(context,
+        send: app.deleteMyData,
+        done: context.tr('Your data will be deleted for good.', 'Data anda akan dipadam selama-lamanya.', '您的数据将被永久删除。'),
+        detail: context.tr(
+            'This removes your household, saved areas, emergency contact and relief centre check-in, and takes you out of your family. Your family stays for the others. Tap Undo to keep everything.',
+            'Ini membuang isi rumah, kawasan disimpan, nombor kecemasan dan pendaftaran pusat pemindahan anda, serta mengeluarkan anda daripada keluarga. Keluarga anda kekal untuk yang lain. Ketik Batal semula untuk menyimpan semuanya.',
+            '这会删除您的家庭资料、已保存地区、紧急联系人和疏散中心登记，并让您退出家庭。其他家人不受影响。点撤销可保留全部。'));
+    if (sent && host.mounted) await saveAndShow(host, action: () async {}, done: gone);
+  }
+
+  @override
+  Widget build(BuildContext context) => LinkRow(
+        key: const ValueKey('delete-my-data'),
+        label: context.tr('Delete my data', 'Padam data saya', '删除我的数据'),
+        last: true,
+        onTap: () => _delete(context),
+      );
 }
 
 /// Turning it off needs the phone's check first.

@@ -5,6 +5,7 @@ import 'package:flood_core/flood_core.dart';
 import 'package:material_ui/material_ui.dart' hide Table;
 
 import '../security/phone_lock.dart';
+import '../security/staff_passkeys.dart';
 import 'platform.dart';
 import 'zh.dart';
 
@@ -34,6 +35,10 @@ class AppDeps {
     SettingsStore? flagsStore,
     SettingsStore? routeStore,
     SettingsStore? reportsStore,
+    SettingsStore? cardStore,
+    this.cardKeys = trustedForecastKeys,
+    this.passkeys,
+    this.deleteAccount,
     this.reports,
     this.contacts,
     this.refreshEvery,
@@ -49,7 +54,8 @@ class AppDeps {
   })  : heights = heights ?? HeightAlertStore(InMemorySettingsStore()),
         flagsStore = flagsStore ?? InMemorySettingsStore(),
         routeStore = routeStore ?? InMemorySettingsStore(),
-        reportsStore = reportsStore ?? InMemorySettingsStore();
+        reportsStore = reportsStore ?? InMemorySettingsStore(),
+        cardStore = cardStore ?? InMemorySettingsStore();
 
   final StationRepository repository;
   final FollowedStore followedStore;
@@ -95,6 +101,16 @@ class AppDeps {
   final SettingsStore routeStore;
 
   final SettingsStore reportsStore;
+
+  /// Signed warnings for this phone's areas, for when there is no internet
+  final SettingsStore cardStore;
+  final Map<String, String> cardKeys;
+
+  /// Null until the invite website is online, so staff only see the password
+  final StaffPasskeys? passkeys;
+
+  /// Deletes this phone's account and everything under it on the server
+  final Future<void> Function()? deleteAccount;
 
   /// Null keeps them on the phone, and the app says staff will not see them
   final PublicReportsBackend? reports;
@@ -231,6 +247,9 @@ class AppController extends ChangeNotifier {
   MyHeadcount? headcount;
 
   final Map<String, SavedRoute> savedRoutes = {};
+
+  /// Checked warnings kept on this phone, filled only when new data cannot be loaded
+  List<WarningCard> savedWarnings = const [];
   DateTime? _lastRefresh;
   Timer? _timer;
   StreamSubscription<void>? _live;
@@ -273,6 +292,7 @@ class AppController extends ChangeNotifier {
       loadError = null;
     } catch (e, st) {
       debugPrint('load failed: $e\n$st');
+      await _openSavedWarnings();
       loadError = 'Could not load data. Pull down to try again.';
     }
     loading = false;
@@ -297,6 +317,7 @@ class AppController extends ChangeNotifier {
       loadError = null;
     } catch (e, st) {
       debugPrint('refresh failed: $e\n$st');
+      await _openSavedWarnings();
       loadError = 'Could not load data. Pull down to try again.';
     }
     notifyListeners();
@@ -319,7 +340,55 @@ class AppController extends ChangeNotifier {
     final n = homeData!.areaCards.length;
     if (areaIndex >= n) areaIndex = n == 0 ? 0 : n - 1;
     await _checkDangerRain();
+    await _keepWarnings();
     _lastRefresh = DateTime.now();
+  }
+
+  /// Throws [WarningCardException] for a fake or old card
+  Future<WarningCard> openCard(String text) => WarningCard.open(text, now: DateTime.now(), trustedKeys: deps.cardKeys);
+
+  Future<void> _keepWarnings() async {
+    savedWarnings = const [];
+    final now = forecast?.forecasts.values ?? const <StationForecast>[];
+    // A practice forecast stands in when the real one could not be loaded, so the saved cards stay
+    if (now.isEmpty || now.first.isPracticeData) return;
+    final mine = {?nearest?.station.id, for (final a in areas) riverStatusFor(a).station.id};
+    await deps.cardStore.save({
+      for (final f in now)
+        if (mine.contains(f.stationId)) f.stationId: ?f.card,
+    });
+  }
+
+  Future<void> _openSavedWarnings() async {
+    final out = <WarningCard>[];
+    for (final text in (await deps.cardStore.load()).values) {
+      try {
+        out.add(await openCard(text));
+      } on WarningCardException {
+        // Too old by now
+      }
+    }
+    savedWarnings = out..sort((a, b) => b.worst.index - a.worst.index);
+  }
+
+  /// Removes this person from the server and the phone. Language and text size stay.
+  Future<void> deleteMyData() async {
+    await deps.deleteAccount?.call();
+    for (final s in [
+      deps.profileStore, deps.progressStore, deps.contactStore, deps.routeStore, deps.reportsStore,
+      deps.flagsStore, deps.cardStore, deps.heights.store,
+    ]) {
+      await s.save({});
+    }
+    await deps.followedStore.save([]);
+    await deps.family?.forgetKey();
+    family = null;
+    familyPins = const [];
+    headcount = null;
+    partyChosen = null;
+    savedRoutes.clear();
+    _syncSharing();
+    await init();
   }
 
   /// At Danger, a long rain spell with more rain coming means leave now instead of waiting 30 minutes

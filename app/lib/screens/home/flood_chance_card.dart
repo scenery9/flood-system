@@ -63,7 +63,7 @@ class FloodChanceSummary extends StatelessWidget {
             key: const ValueKey('flood-headline'),
             style: context.text.titleLarge!.copyWith(color: chanceBandColor(e.band))),
         const SizedBox(height: 2),
-        Text(floodMeaning(context, chance), style: context.text.bodyMedium),
+        Text(floodMeaning(context, chance.headlineLevel), style: context.text.bodyMedium),
         if (others.isNotEmpty) Text(others, style: context.text.bodyMedium!.copyWith(fontFeatures: AppText.tabular)),
       ],
       if (reasons && head && (e.supporting.isNotEmpty || e.against.isNotEmpty)) const SizedBox(height: 8),

@@ -56,7 +56,7 @@ class ForecastGauge extends StatelessWidget {
         if (f.nextHour case final n?) ...[
           Expanded(
               child: _Fact(
-                  label: context.tr('In 1 hour (${_clock(context, n.validAt)})', 'Dalam 1 jam (${_clock(context, n.validAt)})', '1小时后（${_clock(context, n.validAt)}）'),
+                  label: context.tr('In 1 hour (${clockText(context, n.validAt)})', 'Dalam 1 jam (${clockText(context, n.validAt)})', '1小时后（${clockText(context, n.validAt)}）'),
                   value: context.tr('about ${metres(n.predictedLevelM)}', 'kira-kira ${metres(n.predictedLevelM)}', '约 ${metres(n.predictedLevelM)}'),
                   notes: ['${n.lowM.toStringAsFixed(2)} – ${metres(n.highM)}', ?hitRateText(context, n.rangeCoverage)],
                   valueKey: 'gauge-next-hour')),
@@ -96,9 +96,9 @@ class _Fact extends StatelessWidget {
       );
 }
 
-String forecastTime(BuildContext context, StationForecast f) => _clock(context, f.validAt);
+String forecastTime(BuildContext context, StationForecast f) => clockText(context, f.validAt);
 
-String _clock(BuildContext context, DateTime at) {
+String clockText(BuildContext context, DateTime at) {
   final t = at.toLocal();
   return MaterialLocalizations.of(context)
       .formatTimeOfDay(TimeOfDay.fromDateTime(t), alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat);

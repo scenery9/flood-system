@@ -162,20 +162,20 @@ Future<void> showLocationPopup(BuildContext context) {
     context: context,
     builder: (dialog) {
       final app = AppScope.of(dialog);
-      return AlertDialog(
-        title: Text(dialog.tr('Your location', 'Lokasi anda', '您的位置')),
-        content: Text(locationSourceText(dialog, app), key: const ValueKey('location-popup-text'), style: dialog.text.bodyLarge),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialog).pop(), child: Text(dialog.tr('Close', 'Tutup', '关闭'))),
-          FilledButton(
-            key: const ValueKey('location-popup-change'),
-            onPressed: () {
-              Navigator.of(dialog).pop();
-              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ChooseLocationScreen()));
-            },
-            child: Text(dialog.tr('Change location', 'Tukar lokasi', '更改位置')),
-          ),
-        ],
+      return PopupFrame(
+        icon: Icons.my_location,
+        title: dialog.tr('Your location', 'Lokasi anda', '您的位置'),
+        body: Text(locationSourceText(dialog, app),
+            key: const ValueKey('location-popup-text'), textAlign: TextAlign.center, style: dialog.text.bodyLarge),
+        primary: PopupAction(
+          dialog.tr('Change location', 'Tukar lokasi', '更改位置'),
+          () {
+            Navigator.of(dialog).pop();
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ChooseLocationScreen()));
+          },
+          key: const ValueKey('location-popup-change'),
+        ),
+        secondary: PopupAction(dialog.tr('Close', 'Tutup', '关闭'), () => Navigator.of(dialog).pop()),
       );
     },
   );

@@ -1,6 +1,8 @@
 import 'package:flood_core/flood_core.dart';
 import 'package:test/test.dart';
 
+import 'helpers.dart';
+
 void main() {
   test('FE1 a jkr_flood_event row reads into a flood event with its rivers', () {
     final e = FloodEvent.fromRow({
@@ -50,5 +52,15 @@ void main() {
     final list = await SampleFloodEventSource().events();
     expect(list.where((e) => e.ongoing), hasLength(1));
     expect(list.where((e) => !e.ongoing), hasLength(1));
+  });
+
+  test('FE4 the last check time is the newest logger run, or null when it never ran', () async {
+    final http = FakeHttp()
+      ..reply('/rest/v1/jkr_run', 200, '[{"ran_at": "2026-12-28T12:17:13+00:00"}]')
+      ..reply('/rest/v1/jkr_run', 200, '[]');
+    final source = LiveFloodEventSource(http.api(signedIn: false));
+    expect(await source.lastChecked(), DateTime.utc(2026, 12, 28, 12, 17, 13));
+    expect(http.calls.single.uri.queryParameters['order'], 'ran_at.desc');
+    expect(await source.lastChecked(), isNull);
   });
 }

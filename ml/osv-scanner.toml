@@ -1,0 +1,10 @@
+# Checked 28 Dec 2026, no fixed version yet. The dates make the scan ask again.
+[[IgnoredVulns]]
+id = "GHSA-fhjh-xqqj-cjf5"
+ignoreUntil = 2027-03-31
+reason = "LightGBM: needs a crafted model file. This project only uses models it has just trained."
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-03-31
+reason = "Pillow: needs ImageMath on a crafted TIFF. It is only here for matplotlib charts."

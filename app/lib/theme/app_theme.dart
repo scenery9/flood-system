@@ -68,19 +68,19 @@ class RiskStyle {
       };
 }
 
-/// Body text is 17.
+/// Body text is 16, or 17 before scaling in the Large setting.
 class AppText {
   static const tabular = [FontFeature.tabularFigures()];
 
-  static TextTheme textTheme(AppColors c) => TextTheme(
+  static TextTheme textTheme(AppColors c, {bool large = false}) => TextTheme(
         displayMedium: TextStyle(fontSize: 64, height: 1.05, fontWeight: FontWeight.w700, letterSpacing: -1.5, color: c.text),
         headlineLarge: TextStyle(fontSize: 34, height: 1.2, fontWeight: FontWeight.w700, letterSpacing: -0.5, color: c.text),
         headlineSmall: TextStyle(fontSize: 28, height: 1.2, fontWeight: FontWeight.w700, color: c.text),
-        titleLarge: TextStyle(fontSize: 20, height: 1.3, fontWeight: FontWeight.w600, color: c.text),
-        titleMedium: TextStyle(fontSize: 17, height: 1.3, fontWeight: FontWeight.w600, color: c.text),
-        bodyLarge: TextStyle(fontSize: 17, height: 1.35, color: c.text),
+        titleLarge: TextStyle(fontSize: large ? 20 : 18, height: 1.3, fontWeight: FontWeight.w600, color: c.text),
+        titleMedium: TextStyle(fontSize: large ? 17 : 16, height: 1.3, fontWeight: FontWeight.w600, color: c.text),
+        bodyLarge: TextStyle(fontSize: large ? 17 : 16, height: 1.35, color: c.text),
         bodyMedium: TextStyle(fontSize: 15, height: 1.35, color: c.textMuted),
-        labelLarge: const TextStyle(fontSize: 17, height: 1, fontWeight: FontWeight.w600),
+        labelLarge: TextStyle(fontSize: large ? 17 : 16, height: 1, fontWeight: FontWeight.w600),
         labelMedium: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: c.textMuted),
         labelSmall: TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w600, color: c.textMuted),
       );
@@ -107,7 +107,7 @@ const double kCardRadius = 16;
 const double kButtonRadius = 16;
 const double kMinTap = 48;
 
-ThemeData buildTheme({required bool highContrast}) {
+ThemeData buildTheme({required bool highContrast, bool large = false}) {
   final c = highContrast ? AppColors.highContrast : AppColors.normal;
   final scheme = ColorScheme.fromSeed(seedColor: c.primary).copyWith(
     primary: c.primary,
@@ -118,10 +118,12 @@ ThemeData buildTheme({required bool highContrast}) {
   );
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(kButtonRadius));
   const size = Size(kMinTap, 56);
+  final text = AppText.textTheme(c, large: large);
   return ThemeData(
     colorScheme: scheme,
     scaffoldBackgroundColor: c.background,
-    textTheme: AppText.textTheme(c),
+    textTheme: text,
+    dialogTheme: DialogThemeData(backgroundColor: c.surface),
     dividerColor: c.divider,
     extensions: [AppThemeExt(c)],
     appBarTheme: AppBarTheme(
@@ -133,7 +135,7 @@ ThemeData buildTheme({required bool highContrast}) {
       titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: c.text),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(minimumSize: size, shape: shape, textStyle: AppText.textTheme(c).labelLarge),
+      style: FilledButton.styleFrom(minimumSize: size, shape: shape, textStyle: text.labelLarge),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
@@ -141,11 +143,11 @@ ThemeData buildTheme({required bool highContrast}) {
         shape: shape,
         foregroundColor: c.primary,
         side: BorderSide(color: c.primary, width: 1.5),
-        textStyle: AppText.textTheme(c).labelLarge,
+        textStyle: text.labelLarge,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(minimumSize: const Size(kMinTap, kMinTap), foregroundColor: c.primary, textStyle: AppText.textTheme(c).labelLarge),
+      style: TextButton.styleFrom(minimumSize: const Size(kMinTap, kMinTap), foregroundColor: c.primary, textStyle: text.labelLarge),
     ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating, showCloseIcon: true),
   );

@@ -66,6 +66,10 @@ dependencies:
   qr_flutter: ^4.1.0
   # Staff changes to relief centres reach open apps at once (Supabase's own package).
   realtime_client: ^2.13.2
+  # Keeps the family key, sign-in and household details encrypted on the phone.
+  flutter_secure_storage: ^11.2.0
+  # Fingerprint sign-in for relief centre staff.
+  passkeys: ^2.24.2
 
 dev_dependencies:
   flutter_test:

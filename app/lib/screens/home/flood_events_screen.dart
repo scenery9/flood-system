@@ -10,6 +10,15 @@ import 'station_detail_screen.dart';
 
 enum _Show { ongoing, settled }
 
+typedef _Floods = ({List<FloodEvent> events, DateTime? checked});
+
+/// The list is read twice a day, so a day without a read means checks were missed
+const _outOfDateAfter = Duration(hours: 24);
+
+Future<_Floods>? _read(FloodEventSource? s) => s == null
+    ? null
+    : (s.events(), s.lastChecked()).wait.then((r) => (events: r.$1, checked: r.$2));
+
 class FloodEventsScreen extends StatefulWidget {
   const FloodEventsScreen({super.key});
 
@@ -18,18 +27,18 @@ class FloodEventsScreen extends StatefulWidget {
 }
 
 class _FloodEventsScreenState extends State<FloodEventsScreen> {
-  Future<List<FloodEvent>>? _load;
+  Future<_Floods>? _load;
   _Show _show = _Show.ongoing;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _load ??= AppScope.of(context).deps.floodEvents?.events();
+    _load ??= _read(AppScope.of(context).deps.floodEvents);
   }
 
   Future<void> _reload() async {
-    final f = AppScope.of(context).deps.floodEvents?.events();
-    setState(() => _load = f);
+    final f = _read(AppScope.of(context).deps.floodEvents);
+    setState(() { _load = f; });
     try {
       await f;
     } catch (_) {} // shown by the FutureBuilder
@@ -44,11 +53,14 @@ class _FloodEventsScreenState extends State<FloodEventsScreen> {
         top: false,
         child: RefreshIndicator(
           onRefresh: _reload,
-          child: FutureBuilder<List<FloodEvent>>(
+          child: FutureBuilder<_Floods>(
             future: _load,
             builder: (context, snap) {
               final loading = snap.connectionState == ConnectionState.waiting && snap.data == null;
-              final all = snap.data ?? const <FloodEvent>[];
+              final all = snap.data?.events ?? const <FloodEvent>[];
+              final checked = snap.data?.checked;
+              final outOfDate =
+                  snap.data != null && (checked == null || DateTime.now().difference(checked) > _outOfDateAfter);
               final ongoing = [for (final e in all) if (e.ongoing) e];
               final settled = [for (final e in all) if (!e.ongoing) e]
                 ..sort((a, b) => b.settledAt!.compareTo(a.settledAt!));
@@ -62,9 +74,9 @@ class _FloodEventsScreenState extends State<FloodEventsScreen> {
                       key: const ValueKey('floods-show'),
                       values: _Show.values,
                       selected: _show,
-                      // No number until the list has loaded, so it never says 0 too early
+                      // No number until the list has loaded or when it is out of date, so it never says 0 wrongly
                       label: (v) {
-                        final n = snap.data == null ? '' : ' (${(v == _Show.ongoing ? ongoing : settled).length})';
+                        final n = snap.data == null || (v == _Show.ongoing && outOfDate) ? '' : ' (${(v == _Show.ongoing ? ongoing : settled).length})';
                         return v == _Show.ongoing ? context.tr('Ongoing$n', 'Semasa$n', '进行中$n') : context.tr('Settled$n', 'Selesai$n', '已结束$n');
                       },
                       onChanged: (v) => setState(() => _show = v),
@@ -83,8 +95,13 @@ class _FloodEventsScreenState extends State<FloodEventsScreen> {
                                 NoteText(context.tr('Could not load flood reports. Pull down to try again.',
                                     'Laporan banjir tidak dapat dimuatkan. Tarik ke bawah untuk cuba lagi.', '无法载入水灾报告。下拉重试。'))
                               else ...[
-                                const SizedBox(height: 16),
-                                if (list.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(kMargin, 12, kMargin, 12),
+                                  child: _LastChecked(checked, outOfDate: outOfDate),
+                                ),
+                                if (list.isEmpty && _show == _Show.ongoing && outOfDate)
+                                  const SizedBox.shrink()
+                                else if (list.isEmpty)
                                   GroupCard(children: [
                                     Padding(
                                       padding: const EdgeInsets.symmetric(vertical: 16),
@@ -116,6 +133,31 @@ class _FloodEventsScreenState extends State<FloodEventsScreen> {
         ),
       ),
     );
+  }
+}
+
+class _LastChecked extends StatelessWidget {
+  const _LastChecked(this.time, {required this.outOfDate});
+  final DateTime? time;
+  final bool outOfDate;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = time;
+    if (t == null) {
+      return AmberBanner(context.tr('Flood reports have not been checked yet. There may be floods not shown here.',
+          'Laporan banjir belum disemak. Mungkin ada banjir yang tidak dipaparkan di sini.', '尚未检查水灾报告。可能有水灾未在此显示。'));
+    }
+    final when = dayClock(context, t);
+    if (outOfDate) {
+      return AmberBanner(context.tr(
+          'Flood reports may be out of date. Last checked $when. There may be new floods not shown here.',
+          'Laporan banjir mungkin sudah lama. Kali terakhir disemak $when. Mungkin ada banjir baharu yang tidak dipaparkan di sini.',
+          '水灾报告可能已过时。上次检查：$when。可能有新的水灾未在此显示。'));
+    }
+    return Text(context.tr('Last checked $when', 'Kali terakhir disemak $when', '上次检查：$when'),
+        key: const ValueKey('floods-checked'),
+        style: context.text.bodyMedium!.copyWith(color: context.colors.textMuted, fontFeatures: AppText.tabular));
   }
 }
 

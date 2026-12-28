@@ -1,9 +1,12 @@
+import 'package:flood_core/flood_core.dart' show WarningCard;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../app/app_controller.dart';
 import '../app/platform.dart';
 import '../theme/app_theme.dart';
+import 'common.dart';
 import 'result_dialog.dart';
 
 /// [header] goes above the buttons, e.g. the invite QR code.
@@ -84,4 +87,38 @@ Future<void> showShareSheet(BuildContext context, String text, {String? title, W
       );
     }),
   );
+}
+
+/// Shares a signed warning. The QR code carries the whole warning, so the other phone needs no internet.
+Future<void> showWarningShare(BuildContext context, WarningCard c, {String? text}) {
+  final link = '${c.toUri(inviteWebPage)}';
+  final level = context.levelName(c.worst);
+  final about = text ??
+      context.tr('${c.stationName}: $level. River ${c.levelM.toStringAsFixed(2)} m at ${clock24(c.measuredAt)}.',
+          '${c.stationName}: $level. Sungai ${c.levelM.toStringAsFixed(2)} m pada ${clock24(c.measuredAt)}.',
+          '${c.stationName}：$level。${clock24(c.measuredAt)} 河水位 ${c.levelM.toStringAsFixed(2)} 米。');
+  final check = context.tr('Check that it is real in FloodReady:', 'Semak kesahihannya dalam FloodReady:', '在 FloodReady 中核实：');
+  return showShareSheet(context, '$about\n$check\n$link',
+      title: context.tr('Share warning', 'Kongsi amaran', '分享警报'),
+      header: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Center(
+          child: Semantics(
+            label: context.tr('Warning QR code', 'Kod QR amaran', '警报二维码'),
+            child: Container(
+              key: const ValueKey('warning-qr'),
+              color: Colors.white,
+              padding: const EdgeInsets.all(12),
+              child: QrImageView(data: link, size: 240, errorCorrectionLevel: QrErrorCorrectLevel.L),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+            context.tr('Next to you? Let them scan this with their phone camera. If they have FloodReady, it works without internet.',
+                'Di sebelah anda? Biar mereka imbas dengan kamera telefon. Jika ada FloodReady, ia berfungsi tanpa internet.',
+                '在您身边？让他们用手机相机扫描。若已安装 FloodReady，无需网络也可使用。'),
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium),
+        const SizedBox(height: 16),
+      ]));
 }

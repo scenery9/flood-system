@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 
 export const ORDER = ['schema.sql', 'readings.sql', 'staff_districts.sql', 'alerts.sql', 'routing.sql',
   'public_reports.sql', 'household_groups.sql', 'places.sql', 'sources.sql', 'reading_problems.sql',
-  'security.sql', 'family.sql', 'shelter.sql', 'report_triage.sql', 'relief_supplies.sql', 'arrivals.sql', 'durations.sql', 'input_safety.sql', 'live_updates.sql'];
+  'security.sql', 'family.sql', 'shelter.sql', 'report_triage.sql', 'relief_supplies.sql', 'arrivals.sql', 'durations.sql', 'input_safety.sql', 'live_updates.sql',
+  'security_2.sql', 'staff_changes.sql'];
 
 export async function makeDb(upTo, { columnKey = 'a'.repeat(64) } = {}) {
   const db = new PGlite({ extensions: { pgcrypto, pg_trgm } });

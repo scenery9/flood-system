@@ -12,6 +12,9 @@ class HttpReply {
 typedef HttpSend = Future<HttpReply> Function(String method, Uri uri,
     {Map<String, String> headers, String? body});
 
+/// Shows the phone's passkey prompt for the server's options and returns the signed answer.
+typedef PasskeyPrompt = Future<Map<String, dynamic>> Function(Map<String, dynamic> options);
+
 /// Publishable key only, never a secret key.
 class SupabaseConfig {
   const SupabaseConfig({required this.url, required this.publishableKey});
@@ -77,6 +80,31 @@ class SupabaseAuth {
     return userId!;
   }
 
+  /// [ask] shows the phone's fingerprint prompt. Returns the user id.
+  Future<String> signInWithPasskey(PasskeyPrompt ask) async {
+    final o = _passkey(await _call('/auth/v1/passkeys/authentication/options', {}));
+    final j = await _call('/auth/v1/passkeys/authentication/verify', {'challenge_id': o.id, 'credential': await ask(o.options)});
+    await _keep(j!, _clock());
+    return userId!;
+  }
+
+  /// Saves a passkey on this phone for the signed-in user
+  Future<void> addPasskey(PasskeyPrompt ask, {required String name}) async {
+    final o = _passkey(await _call('/auth/v1/passkeys/registration/options', {}, token: await accessToken()));
+    if (o.options['user'] case final Map user) {
+      if ('${user['name'] ?? ''}'.isEmpty) user['name'] = name;
+      if ('${user['displayName'] ?? ''}'.isEmpty) user['displayName'] = name;
+    }
+    await _call('/auth/v1/passkeys/registration/verify', {'challenge_id': o.id, 'credential': await ask(o.options)},
+        token: await accessToken());
+  }
+
+  static ({String id, Map<String, dynamic> options}) _passkey(Map<String, dynamic>? j) {
+    final id = j?['challenge_id'], options = j?['options'];
+    if (id is! String || options is! Map<String, dynamic>) throw SupabaseException('Unexpected sign-in reply');
+    return (id: id, options: options);
+  }
+
   Future<String> _keep(Map<String, dynamic> j, DateTime now) async {
     final token = j['access_token'], refresh = j['refresh_token'], user = j['user'];
     final expiresIn = j['expires_in'];
@@ -94,11 +122,15 @@ class SupabaseAuth {
   }
 
   Future<Map<String, dynamic>?> _call(String path, Map<String, Object?> body,
-      {Map<String, String>? query, bool allowFail = false}) async {
+      {Map<String, String>? query, bool allowFail = false, String? token}) async {
     final HttpReply r;
     try {
       r = await send('POST', config.uri(path, query),
-          headers: {'apikey': config.publishableKey, 'Content-Type': 'application/json'},
+          headers: {
+            'apikey': config.publishableKey,
+            'Content-Type': 'application/json',
+            if (token != null) 'Authorization': 'Bearer $token',
+          },
           body: jsonEncode(body));
     } catch (_) {
       throw SupabaseException('Could not reach the server');

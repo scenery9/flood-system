@@ -1,6 +1,7 @@
 // TP75-TP79: alerts page, saved route and headcount.
 import 'package:flood_app/app/app_controller.dart';
 import 'package:flood_app/app/platform.dart';
+import 'package:flood_app/screens/home/station_detail_screen.dart';
 import 'package:flood_app/screens/home/weather_screen.dart';
 import 'package:flood_core/flood_core.dart';
 import 'package:flood_app/widgets/common.dart';
@@ -171,8 +172,9 @@ void main() {
       await reveal(tester, find.byKey(const ValueKey('area-chance')));
       // Main alert: the AI's 3-hour Danger chance (the sample forecast has one for JHR-BULOH).
       expect(n.hoursAhead, 3);
-      expect(find.textContaining(n.atDanger ? 'is at the JPS Danger level now' : 'Chance the nearest river reaches Danger in 3 hours'),
+      expect(find.textContaining(n.atDanger ? 'is at the JPS Danger level now' : 'Chance of flood near ${n.gauge.station.name} in the next 3 hours'),
           findsWidgets);
+      expect(find.byKey(const ValueKey('flood-meaning')), n.atDanger ? findsNothing : findsOneWidget);
       // Home is the short version: a higher river only when it is at Danger, no source line.
       expect(find.byKey(const ValueKey('higher-river')), a.higher?.atDanger == true ? findsWidgets : findsNothing);
       expect(find.textContaining('2026-11-17 to 2026-11-27'), findsNothing);
@@ -406,6 +408,23 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const ValueKey('gauge-next-hour-note'))).data, '19.93 – 20.05 m');
       expect(tester.widget<Text>(find.byKey(const ValueKey('gauge-next-hour-note1'))).data, 'Right about 8 in 10 times');
       expect(find.textContaining('In 1 hour ('), findsOneWidget);
+    });
+    testWidgets('the station page shows the next-hour level, and nothing when there is none', (tester) async {
+      await TestApp().start(tester);
+      final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+      Future<void> open(String id) async {
+        nav.push(MaterialPageRoute<void>(builder: (_) => StationDetailScreen(stationId: id)));
+        await tester.pumpAndSettle();
+      }
+
+      await open('JHR-AWAT');
+      await reveal(tester, find.byKey(const ValueKey('station-next-hour')));
+      expect(tester.widget<Text>(find.byKey(const ValueKey('station-next-hour'))).data, allOf(startsWith('In 1 hour ('), endsWith('about 19.99 m')));
+      nav.pop();
+      await tester.pumpAndSettle();
+      await open('JHR-BULOH'); // no next_1h in the sample forecast
+      await reveal(tester, find.byKey(const ValueKey('area-chance')));
+      expect(find.byKey(const ValueKey('station-next-hour')), findsNothing);
     });
   });
 }

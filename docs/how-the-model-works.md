@@ -149,7 +149,8 @@ steady, falling), it counts the past hours and how many reached **Danger** withi
 Chance = reached / hours. The river's own history is used when it has at least 30 hours in that
 cell, otherwise all rivers together. For a place, the app takes every river gauge within 10 km and
 shows the most likely one. Limits: 11 days of logs; neighbouring hours are not independent; it says
-"a river near you reaches Danger", not "your street floods" (that needs flood maps).
+"chance of flood near (river)" and explains that a flood means the river reaching Danger. It does not
+mean "your street floods" (that needs flood maps).
 
 ## 7b. Flood warning test on real floods (`replay.py`, `warnscore.py`)
 

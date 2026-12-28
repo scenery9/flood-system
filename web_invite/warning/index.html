@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Loads nothing from other sites, so the warning after the # never leaves the phone -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Flood warning on FloodReady</title>
+<style>
+  body { margin: 0; font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #F4F6F8; color: #1B2430; }
+  main { max-width: 440px; margin: 0 auto; padding: 32px 20px; }
+  .card { background: #fff; border-radius: 8px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h1 { font-size: 24px; line-height: 1.3; margin: 0 0 8px; }
+  p { margin: 0 0 16px; }
+  .btn { display: block; box-sizing: border-box; width: 100%; min-height: 52px; padding: 14px 16px; border-radius: 8px;
+         font: 600 17px/1.4 inherit; text-align: center; text-decoration: none; border: 2px solid #1F4E9A; cursor: pointer; }
+  .main { background: #1F4E9A; color: #fff; margin-bottom: 12px; }
+  .alt { background: #fff; color: #1F4E9A; }
+  .btn:focus-visible { outline: 3px solid #F2A900; outline-offset: 2px; }
+  .muted { color: #4F5966; font-size: 15px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>Someone sent you a flood warning</h1>
+    <div id="ok" hidden>
+      <p>Open it in FloodReady to check that it is real. This page cannot check it.</p>
+      <a id="open" class="btn main" href="#">Open in FloodReady</a>
+      <p class="muted">No FloodReady app? Check your river on the official JPS site, publicinfobanjir.water.gov.my. In danger, call 999.</p>
+    </div>
+    <p id="bad" hidden>This warning link is broken. Do not pass it on.</p>
+  </div>
+</main>
+<script>
+  // Signed card in the fragment: #c=... (see WarningCard in flood_core)
+  var c = new URLSearchParams(location.hash.slice(1)).get('c') || '';
+  var good = /^[A-Za-z0-9_-]{40,600}\.[A-Za-z0-9_-]{86}$/.test(c);
+  document.getElementById(good ? 'ok' : 'bad').hidden = false;
+  if (good) {
+    document.getElementById('open').href = /Android/i.test(navigator.userAgent)
+      ? 'intent://warning/#c=' + c + '#Intent;scheme=floodready;package=com.scenery9.floodready;end'
+      : 'floodready://warning/#c=' + c;
+  }
+</script>
+</body>
+</html>

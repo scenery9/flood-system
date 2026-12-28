@@ -37,7 +37,7 @@ From GitHub's own docs (checked 7 Dec 2026):
 
 | Item | Free limit | This page uses |
 |---|---|---|
-| Site size | 1 GB | about 5 KB (3 small files) |
+| Site size | 1 GB | about 7 KB (4 small files) |
 | Traffic | 100 GB a month, a "soft" limit | about 5 KB per opened invite, so about 20 million opens a month |
 | Updates | 10 an hour, a soft limit | only when the files change |
 
@@ -57,8 +57,8 @@ Sources:
 ## Findings on debug builds (no Play Store yet)
 
 - The fingerprint in `web_invite/.well-known/assetlinks.json` is this computer's debug key:
-  `7F:59:A1:33:...:C1:1D`. Debug builds and, for now, release builds are signed with it
-  (`android/app/build.gradle.kts`).
+  `7F:59:A1:33:...:C1:1D`. Debug builds are signed with it, and so are release builds until you make
+  your own key ([release-signing-key.md](release-signing-key.md)).
 - **Only builds made on this computer** will open tapped links directly. Every computer has its own
   debug key. For a teammate's laptop, add their fingerprint as a second line in
   `sha256_cert_fingerprints`. To read it:
@@ -73,9 +73,11 @@ Sources:
 
 1. On github.com, signed in as scenery9, go to **+ > New repository**. Name it exactly
    `scenery9.github.io`, choose **Public**, tick *Add a README file*, and click **Create repository**.
-2. Use **Add file > Create new file** three times. Typing `/` in the name makes a folder.
+2. Use **Add file > Create new file** four times. Typing `/` in the name makes a folder.
    - `.well-known/assetlinks.json`: paste the contents of `web_invite/.well-known/assetlinks.json`.
    - `join/index.html`: paste the contents of `web_invite/join/index.html`.
+   - `warning/index.html`: paste the contents of `web_invite/warning/index.html`. It opens shared flood
+     warnings.
    - `.nojekyll`: leave it empty. Without it, GitHub Pages skips the `.well-known` folder.
 
    Click **Commit changes** after each one.
@@ -83,6 +85,7 @@ Sources:
    **Save**. Wait 1-2 minutes.
 4. Check the site:
    - https://scenery9.github.io/.well-known/assetlinks.json shows the file;
+   - https://scenery9.github.io/warning/ opens;
    - https://scenery9.github.io/join/ says "This invite link is broken" (correct with no invite);
    - Google's checker lists `com.scenery9.floodready`:
      https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://scenery9.github.io&relation=delegate_permission/common.handle_all_urls

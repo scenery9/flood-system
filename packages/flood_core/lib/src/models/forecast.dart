@@ -91,8 +91,12 @@ class RawStationForecast {
     this.floodChance3h,
     this.nextHour,
     this.rangeCoverage,
+    this.card,
   });
   final String stationId;
+
+  /// Signed warning card, only at Alert or above
+  final String? card;
   final DateTime basedOn;
   final double currentLevelM;
   final double predictedLevelM;
@@ -171,8 +175,12 @@ class StationForecast {
     this.nextHour,
     this.rangeCoverage,
     this.otherImpactM = 0,
+    this.card,
   });
   final String stationId;
+
+  /// Signed warning card to share, only at Alert or above and never for practice forecasts
+  final String? card;
   final int horizonHours;
 
   final DateTime validAt;

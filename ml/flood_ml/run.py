@@ -13,7 +13,7 @@ import pandas as pd
 from .features import TARGET, TARGET_1H, build_features, clean_readings, validate_stations
 from .practice_data import make_practice_readings
 from .predict import make_forecast, write_forecast
-from .sign import sign_file
+from .sign import add_warning_cards, sign_file
 from .probability import FloodChance
 from .conformal import check
 from .train import choose_inputs, evaluate, range_band, save, time_split, train_model
@@ -112,6 +112,9 @@ def main():
         key_id = os.environ.get("FORECAST_KEY_ID")
         if not key_id:
             raise SystemExit("FORECAST_SIGNING_KEY is set but FORECAST_KEY_ID is not")
+        cards = add_warning_cards(forecast, stations, seed, key_id)
+        write_forecast(forecast, Path(a.out) / "forecast.json")
+        print(f"{cards} warning cards")
         print(f"Signed with key {key_id}: {sign_file(Path(a.out) / 'forecast.json', seed, key_id)}")
     n1 = metrics["next_1h"]
     print(f"Next hour ({n1['inputs']['set']}): MAE {n1['mae_m']:.3f} m vs no-change {n1['baseline_mae_m']:.3f} m, "

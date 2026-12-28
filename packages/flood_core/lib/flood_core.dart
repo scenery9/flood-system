@@ -70,6 +70,7 @@ export 'src/data/live_staff.dart';
 export 'src/security/aes_gcm.dart';
 export 'src/security/family_location_crypto.dart';
 export 'src/security/forecast_signature.dart';
+export 'src/security/warning_card.dart';
 
 export 'src/models/rain_outlook.dart';
 export 'src/risk/flood_explainer.dart';

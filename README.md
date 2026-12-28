@@ -58,6 +58,7 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
 - **Ongoing floods:** floods JKR reported on roads, ongoing and settled shown apart, each with the
   nearby rivers' highest and current level. Settled when JKR marks it completed or takes the notice
   down, or 8 days after the nearby rivers fall back to Alert or lower (docs/references.md, 29-31).
+  The page shows when the JKR list was last checked, and warns when that is over 24 hours ago or never.
   *Weather* shows MET Malaysia's latest rain radar picture. It opens on the user's side of
   Malaysia (Peninsular or Sabah & Sarawak, or all of Malaysia when the real location is unknown),
   can be switched between the three, and pinched to zoom. *Next 3 hours* plays MET's nowcast: the
@@ -107,6 +108,8 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
     the centres again. The 15-minute refresh stays as a backup.
   - If two staff change the same number at once, the app reads it again instead of overwriting it.
   - The session is kept in memory only, so closing the app signs staff out.
+  - Staff pages lock after 15 minutes without use, and open again with the phone's fingerprint or PIN.
+  - Every staff change is recorded in `staff_changes`, which only a Super Admin can read.
   - In sample mode there is no sign-in, and changes show on the same phone only.
   - The public never sees supplies.
   - *Overview*: four tiles that open their details (open centres, people sheltered per centre,
@@ -202,12 +205,17 @@ The app has four tabs and runs in **English, Bahasa Melayu and Chinese**.
   [docs/rain-forecast-evidence.md](docs/rain-forecast-evidence.md). Plan to the W10 performance
   analysis and panel demo: [docs/roadmap.md](docs/roadmap.md); progress by day:
   [docs/daily-updates.md](docs/daily-updates.md).
+- **News check of floods** (`logger/jps_logger/news.py`, run by hand): finds news reports near a river that
+  reached Danger and saves the links in `data/incidents/news/`. A person confirms each match. Place names are
+  from OpenStreetMap contributors (ODbL).
 - **Reported incidents from JKR** (`logger/jps_logger/jkr.py`, twice a day on a PC in Malaysia, `logger/run_jkr_local.ps1`): the
   current floods, landslides and road collapses on JKR's public portal (bencana.jkr.gov.my),
   with position, district, status (e.g. "Water Rising"), road status and flood depth, plus the
   3 nearest JPS river stations and rain gauges within 15 km and what they read at that moment
   (`supabase/jkr.sql`, archived in `data/incidents/`). The officer's name and phone numbers in
-  the portal's records are never stored. The 6-hourly rain forecast also covers each current
+  the portal's records are never stored. When JKR types a position outside Malaysia, the logger puts the
+  decimal point back only if a nearby station agrees, else the flood is saved without a position.
+  The 6-hourly rain forecast also covers each current
   incident location (ids `JKR-<id>`), so the areas being reported get their own forecast.
 - **Push alerts.** The phone signs in to Supabase anonymously (no account) and registers its
   Firebase token and its rules. Every 15 minutes Supabase's `pg_cron` calls the `send-alerts`
@@ -558,6 +566,30 @@ An APK is the file that installs an app on Android.
 4. Tap the file on the phone and tap **Install**. If the phone blocks it, tap **Settings**, turn on
    **Allow from this source**, then go back and tap **Install** again.
 
+**Before you share an APK**
+
+- An APK built with `secrets.json` uses your real database. Anything the other person saves is kept there.
+- They need Android 7 or newer. Staff pages also need a [staff login](#step-9-create-a-staff-login), so give
+  them a test account.
+- Never share `logger/.env`, because its secret key can change the whole database.
+- Make your own signing key first, with the steps in
+  [release-signing-key.md](docs/release-signing-key.md). Without it, the release build uses the test key
+  of your PC, which has a password that everyone knows.
+
+**Google's rules for APKs (checked 28 Dec 2026)**
+
+| Rule | When | Effect on this app |
+|---|---|---|
+| Developer check for apps from certain app stores | From 30 Sep 2026 in Brazil, Indonesia, Singapore and Thailand | None for an APK sent directly |
+| The same check for all apps on certified Android phones | 2027, no exact date given | An unregistered app needs a one-time wait of one day on the phone, or a USB install with `adb` |
+| Play Protect blocks risky APKs in Malaysia | Since April 2026 | Low risk, because the app does not ask for SMS or similar permissions |
+
+Google offers a free limited account for students and hobbyists, with no government ID. Its pages disagree
+on the limit, which is 20 phones on one page and 50 on others. Sources are
+[Google's announcement](https://android-developers.googleblog.com/2026/06/android-developer-verification.html),
+[Google's FAQ](https://developer.android.com/developer-verification/guides/faq) and
+[Google Malaysia on Play Protect](https://malaysia.googleblog.com/2026/04/google-launches-enhanced-protection-in.html).
+
 #### Option C. On the Android emulator
 
 An emulator is a phone that runs on your computer screen.
@@ -568,10 +600,19 @@ An emulator is a phone that runs on your computer screen.
 3. Click the play button beside the new device and wait for it to start.
 4. Run the same `flutter run` command as in Option A.
 
+- **Allow the connection.** If the emulator asks **Allow USB debugging**, tap **Allow**. Until then,
+  `adb devices` shows it as `unauthorized`.
+- **Memory.** The emulator used about 4.5 GB on a 16 GB laptop, so close Chrome and other heavy programs
+  first.
 - **Set a location.** The emulator has no GPS. Click the three dots (**⋯**) beside it, open
   **Location**, and set a point such as `3.0185, 101.5310` (Taman Sri Muda).
 - **Test the fingerprint lock.** In the emulator's **Settings > Security**, set a screen PIN and add a
   fingerprint. When the app asks for it, click **⋯ > Fingerprint > Touch sensor**.
+- **Test location sharing with one emulator and one phone.** Install the same live APK on both and follow
+  M-LOC1 to M-LOC3 in the [UI test plan](docs/ui_test_plan.md). You can also set the emulator's place with
+  `adb -s emulator-5554 emu geo fix 101.5310 3.0185`, where longitude comes first.
+- **Storage.** Allow about 14 GB. The Android files and emulator program take about 4 GB, and the virtual
+  phone can grow to 10 GB. **Wipe Data** in Virtual Device Manager frees the space the phone has used.
 
 #### Option D. In VS Code
 
@@ -591,6 +632,58 @@ flutter run -d windows --dart-define-from-file=secrets.json
 - These have no push alerts, household lock or contact picker.
 - In Chrome, press **F12** and click the phone icon to see the phone layout.
 - For Windows, first install Visual Studio with **Desktop development with C++** ticked.
+
+### Show your phone screen on the computer
+
+[scrcpy](https://github.com/Genymobile/scrcpy) is a free, open-source program that shows an Android phone
+on the computer. It takes about 26 MB, and you do not need to install an app on the phone. Install it once
+with this command, then open a new PowerShell window.
+
+```powershell
+winget install --id Genymobile.scrcpy -e
+```
+
+#### With a cable
+
+1. Turn on **USB debugging** as in steps 1 and 2 of
+   [Option A](#option-a-on-an-android-phone-recommended).
+2. Connect the phone with a USB cable, unlock it and tap **Allow**.
+3. Run `scrcpy --select-usb`.
+
+#### Without a cable (Android 11 or newer)
+
+The commands below use `adb`, which is in the `platform-tools` folder of the Android SDK. If PowerShell does
+not recognise `adb`, add that folder to **Path**.
+
+1. Connect the phone and the computer to the same Wi-Fi.
+2. On the phone, open **Developer options > Wireless debugging** and turn it on.
+3. Pair them, which is needed only the first time. On the phone, tap **Pair device with pairing code**. Run
+   this command with the address shown there, then type the code.
+
+   ```powershell
+   adb pair PHONE-IP:PAIRING-PORT
+   ```
+
+4. Run `adb devices`. If the phone is not listed, connect it with the address on the main **Wireless
+   debugging** page. Its port is different from the pairing port.
+
+   ```powershell
+   adb connect PHONE-IP:PORT
+   ```
+
+5. Run `scrcpy --select-tcpip`.
+
+#### Useful options
+
+| What you want | Command |
+|---|---|
+| A lighter picture when it lags | `scrcpy --max-size=1024 --video-bit-rate=2M --max-fps=30` |
+| Save a video for a demo | `scrcpy --record=demo.mp4` |
+
+- **Control the phone.** Click to tap, drag to swipe, right-click to go back, and type with your keyboard.
+  Close the window to stop.
+- **Privacy.** Messages and notifications also appear on the computer and in recordings, so turn on
+  **Do Not Disturb** first.
 
 ### If something goes wrong
 
@@ -662,6 +755,13 @@ an error, stop and fix it first, because later files depend on earlier ones.
 | 22 | `training.sql` | Other states' readings, for model training only |
 | 23 | `input_safety.sql` | Refuses unsafe typed text |
 | 24 | `live_updates.sql` | Staff changes reach open apps at once |
+| 25 | `security_2.sql` | Limit on unconfirmed sign-ups, robot check, new invite link after a removal, and *Delete my data* |
+| 26 | `staff_changes.sql` | Record of what staff changed |
+
+To see which files a database is still missing, run `check_files.sql`. It changes nothing.
+
+Run files 25 and 26 on the day that phones get the new app. After file 25, an older app can no longer
+send "We're coming".
 
 The other SQL files in the folder are used in later steps. Do **not** run `jkr_schedule.sql`, because JKR
 blocks Supabase and GitHub. Skip `melaka_duplicates_cleanup.sql` too, because it was a one-time fix for
@@ -915,6 +1015,10 @@ checks are in [docs/ui_test_plan.md](docs/ui_test_plan.md).
 **Backend**
 - Tapping 5 times only hides the staff page. The sign-in and the database rules are the lock.
 - Each phone is an anonymous Supabase user, and reinstalling creates a new one.
+- The hidden robot check before "We're coming" slows down fake sign-ups but does not stop them. Unconfirmed
+  sign-ups therefore count for at most half of a centre's free places.
+- Offline QR warnings, tappable family links and staff fingerprint sign-in are built but switched off. The
+  setup steps are in [docs/fyp2-security-steps.md](docs/fyp2-security-steps.md).
 - Free-plan limits:
   - Supabase becomes read-only at 500 MB, so the logger moves readings older than 14 days into `data/`.
   - Supabase pauses after 7 days idle; the logger's writes keep it active.
@@ -927,6 +1031,8 @@ checks are in [docs/ui_test_plan.md](docs/ui_test_plan.md).
 ## More documents
 
 - [docs/staff-login-guide.md](docs/staff-login-guide.md): how to create, test and switch off a staff login.
+- [docs/fyp2-security-steps.md](docs/fyp2-security-steps.md): security setup left for FYP2.
+- [docs/release-signing-key.md](docs/release-signing-key.md): how to make the app's signing key.
 - [docs/forecast-switch-plan.md](docs/forecast-switch-plan.md): moving the AI forecast from
   practice to the real model.
 - [docs/development-log.md](docs/development-log.md): the build history (rounds 1–8), detailed

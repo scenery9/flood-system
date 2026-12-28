@@ -105,9 +105,10 @@ class _WeatherScreenState extends State<WeatherScreen> {
   /// Fills the tall frame, centred on the user when known
   TransformationController _openingView(RadarRegion r, Size box, Offset centre, double scale) {
     if (_viewFor == (r, box)) return _view!;
+    // min: rounding can leave the lower limit a hair above 0, which clamp refuses
     final t = Offset(
-      (box.width / 2 - centre.dx * scale).clamp(box.width - r.size.width * scale, 0.0),
-      (box.height / 2 - centre.dy * scale).clamp(box.height - r.size.height * scale, 0.0),
+      (box.width / 2 - centre.dx * scale).clamp(math.min(0.0, box.width - r.size.width * scale), 0.0),
+      (box.height / 2 - centre.dy * scale).clamp(math.min(0.0, box.height - r.size.height * scale), 0.0),
     );
     _view?.dispose();
     _viewFor = (r, box);

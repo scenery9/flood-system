@@ -8,12 +8,14 @@ import base64
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 PREFIX = b"FloodReady forecast.json v1\n"
+CARD_PREFIX = b"FloodReady warning card v1\n"
 
 
 def _private_key(seed_b64):
@@ -41,6 +43,30 @@ def verify_bytes(data, signature_b64, public_b64):
         return True
     except Exception:
         return False
+
+
+def _b64url(data):
+    return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+
+def add_warning_cards(forecast, stations, seed_b64, key_id):
+    """Signs one small card per station at Alert or above, now or in 3 hours. Phones share it as a QR code."""
+    if forecast["is_practice_data"]:
+        return 0
+    key, by_id, n = _private_key(seed_b64), {s["id"]: s for s in stations}, 0
+    for e in forecast["stations"]:
+        st = by_id[e["station_id"]]
+        now, later = (sum(e[k] >= st[lv] for lv in ("alert", "warning", "danger"))
+                      for k in ("current_level_m", "predicted_level_m"))
+        if max(now, later) == 0:
+            continue
+        measured = datetime.strptime(e["based_on"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        body = json.dumps({"k": key_id, "s": st["id"], "n": st["name"], "t": int(measured.timestamp()),
+                           "m": round(e["current_level_m"], 2), "r": now,
+                           "p": round(e["predicted_level_m"], 2), "f": later}, separators=(",", ":")).encode("ascii")
+        e["card"] = f"{_b64url(body)}.{_b64url(key.sign(CARD_PREFIX + body))}"
+        n += 1
+    return n
 
 
 def sign_file(path, seed_b64, key_id):

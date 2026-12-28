@@ -86,6 +86,7 @@ class FamilyCheckIn {
     this.registeredBy,
     this.registeredByMe = false,
     this.expiresAt,
+    this.crowded = false,
   });
   final int total;
 
@@ -99,6 +100,9 @@ class FamilyCheckIn {
   final String? registeredBy;
   final bool registeredByMe;
   final DateTime? expiresAt;
+
+  /// More people are on the way than the centre can promise places to
+  final bool crowded;
 
   bool get arrived => status == 'arrived';
 
@@ -119,6 +123,7 @@ class FamilyCheckIn {
       registeredBy: j['registered_by'] as String?,
       registeredByMe: j['registered_by_me'] == true,
       expiresAt: DateTime.tryParse('${j['expires_at']}'),
+      crowded: j['crowded'] == true,
     );
   }
 }

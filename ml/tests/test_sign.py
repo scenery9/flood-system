@@ -9,7 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from flood_ml.sign import keygen, public_key_b64, sign_bytes, sign_file, verify_bytes  # noqa: E402
+from flood_ml.sign import add_warning_cards, keygen, public_key_b64, sign_bytes, sign_file, verify_bytes  # noqa: E402
 
 FIX = ROOT.parent / "packages" / "flood_core" / "test" / "fixtures" / "signed"
 KEYS = json.loads((FIX / "keys.json").read_text())
@@ -50,3 +50,24 @@ def test_refuses_non_ascii_and_bad_keys():
         sign_bytes("{\"name\": \"Sg. Klang \u00e9\"}".encode(), KEYS["test_seed"])
     with pytest.raises(ValueError):
         sign_bytes(b"{}", base64.b64encode(b"short").decode())
+
+
+STATION = {"id": "BKLG0002L", "name": "TAMAN SRI MUDA", "normal": 2.8, "alert": 4.4, "warning": 4.7, "danger": 5.0}
+
+
+def _forecast(now, later, practice=False):
+    return {"is_practice_data": practice, "stations": [{"station_id": "BKLG0002L", "based_on": "2026-12-28T02:00:00Z",
+                                                        "current_level_m": now, "predicted_level_m": later}]}
+
+
+def test_warning_card_matches_the_app_fixture():
+    f = _forecast(4.512, 5.031)
+    assert add_warning_cards(f, [STATION], KEYS["test_seed"], "test-2026-1") == 1
+    assert f["stations"][0]["card"] == (FIX / "warning_card.txt").read_text().strip()
+    assert len(f["stations"][0]["card"]) < 300  # still an easy QR code to scan
+
+
+def test_no_card_below_alert_or_for_practice_data():
+    for f in (_forecast(3.0, 4.39), _forecast(4.5, 5.0, practice=True)):
+        assert add_warning_cards(f, [STATION], KEYS["test_seed"], "test-2026-1") == 0
+        assert "card" not in f["stations"][0]

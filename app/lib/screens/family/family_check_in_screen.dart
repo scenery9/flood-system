@@ -44,7 +44,7 @@ class _FamilyCheckInScreenState extends State<FamilyCheckInScreen> {
       if (!mounted) return;
       if (!r.registered) {
         final ci = r.checkIn;
-        final again = await confirm(
+        final again = await askFirst(
             context,
             context.tr('Already registered', 'Sudah didaftar', '已登记'),
             context.tr(
@@ -64,8 +64,11 @@ class _FamilyCheckInScreenState extends State<FamilyCheckInScreen> {
       final kept = await saveAndShow(context,
           action: () async {},
           done: context.tr('Your family is registered.', 'Keluarga anda sudah didaftar.', '您的家庭已登记。'),
-          detail: context.tr('All ${ci!.total} of you can go to ${ci.centreName}.', 'Kesemua ${ci.total} orang boleh pergi ke ${ci.centreName}.',
-              '全部 ${ci.total} 人可前往${ci.centreName}。'),
+          detail: [
+            context.tr('All ${ci!.total} of you can go to ${ci.centreName}.', 'Kesemua ${ci.total} orang boleh pergi ke ${ci.centreName}.',
+                '全部 ${ci.total} 人可前往${ci.centreName}。'),
+            if (ci.crowded) crowdedText(context),
+          ].join(' '),
           undo: () async {
             if (before == null) return app.cancelFamilyCheckIn();
             await app.registerFamily(
@@ -180,7 +183,9 @@ class _FamilyCheckInScreenState extends State<FamilyCheckInScreen> {
         child: FilledButton(
           key: const ValueKey('family-register'),
           onPressed: _busy || total < 1 ? null : _send,
-          child: Text(f.checkIn == null
+          child: Text(_busy
+              ? context.tr('Sending…', 'Menghantar…', '正在发送……')
+              : f.checkIn == null
               ? context.tr("Tell the centre we're coming", 'Beritahu pusat kami akan datang', '告知中心我们正前往')
               : context.tr('Update', 'Kemas kini', '更新')),
         ),

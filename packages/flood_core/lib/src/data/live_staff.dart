@@ -114,15 +114,15 @@ class LiveStaff {
     evacuation = EvacuationService(points: centres, newId: newUuid);
     resources = _LiveResources(api, points: points, items: items, evacuationPoints: centres);
     headcount = _LiveHeadcounts(api, entries: families, evacuationPoints: centres, changed: refresh);
-    _login = StaffLoginService(
-        signIn: supabaseStaffSignIn(_auth),
-        accounts: StaffAccountService(
-            accounts: LiveTable(api, 'staff_profiles',
-                columns: 'id,full_name,username,role,assigned_district,assigned_resource_point_id,active', read: _account),
-            resourcePoints: points));
+    _accounts = StaffAccountService(
+        accounts: LiveTable(api, 'staff_profiles',
+            columns: 'id,full_name,username,role,assigned_district,assigned_resource_point_id,active', read: _account),
+        resourcePoints: points);
+    _login = StaffLoginService(signIn: supabaseStaffSignIn(_auth), accounts: _accounts);
   }
 
   late final SupabaseAuth _auth;
+  late final StaffAccountService _accounts;
   late final StaffLoginService _login;
   late final LiveTable<EvacuationPoint> centres;
   late final LiveTable<ResourcePoint> points;
@@ -135,10 +135,24 @@ class LiveStaff {
   /// Null until someone signs in
   StaffSession? session;
 
-  Future<StaffSession> signIn(String username, String password) async {
+  /// The staff pages ask for the fingerprint again after this long without a touch
+  static const idleLimit = Duration(minutes: 15);
+  DateTime lastUsed = DateTime.now();
+  bool get idle => DateTime.now().difference(lastUsed) >= idleLimit;
+
+  Future<StaffSession> signIn(String username, String password) => _start(() => _login.login(username, password));
+
+  Future<StaffSession> signInWithPasskey(PasskeyPrompt ask) =>
+      _start(() async => _accounts.sessionFor(await _auth.signInWithPasskey(ask)));
+
+  Future<void> addPasskey(PasskeyPrompt ask) => _auth.addPasskey(ask, name: session!.account.username);
+
+  Future<StaffSession> _start(Future<StaffSession> Function() login) async {
     await signOut();
     try {
-      return session = await _login.login(username, password);
+      session = await login();
+      lastUsed = DateTime.now();
+      return session!;
     } catch (_) {
       await signOut();
       rethrow;

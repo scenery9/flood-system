@@ -1,17 +1,20 @@
 import 'dart:async';
 
 import 'package:flood_core/flood_core.dart';
+import 'package:flutter/gestures.dart' show GestureBinding, PointerDownEvent, PointerEvent;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
 // Table also exists in Flutter; this file uses flood_core's.
 import 'package:material_ui/material_ui.dart' hide Table;
 
 import '../../app/app_controller.dart';
+import '../../security/staff_passkeys.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/pill_nav.dart';
 import '../../widgets/result_dialog.dart';
 import '../../widgets/skeleton.dart';
 import 'centre_pin_screen.dart';
+import 'staff_lock_screen.dart';
 import 'staff_sign_in.dart';
 
 /// What the staff pages work on: the real tables after sign-in, or practice data in sample mode.
@@ -173,13 +176,80 @@ class _StaffDashboardState extends State<StaffDashboard> {
       if (_w == null || (_liveWait?.isActive ?? false)) return;
       _liveWait = Timer(const Duration(milliseconds: 500), _refresh);
     });
-    if (staff.session != null) _signedIn();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_touched);
+    _life = AppLifecycleListener(onResume: () {
+      if (staff.idle) _lock();
+    });
+    if (staff.session == null) return;
+    if (staff.idle) WidgetsBinding.instance.addPostFrameCallback((_) => _lock());
+    _signedIn();
   }
 
   bool _started = false;
+  Timer? _idle;
+  AppLifecycleListener? _life;
+  bool _locked = false;
 
-  void _signedIn() {
+  void _touched(PointerEvent e) {
+    if (e is PointerDownEvent && !_locked && _w != null) _used();
+  }
+
+  void _used() {
+    _app.deps.staff!.lastUsed = DateTime.now();
+    _idle?.cancel();
+    _idle = Timer(LiveStaff.idleLimit, _lock);
+  }
+
+  /// Covers every staff page until the phone's own check passes
+  Future<void> _lock() async {
+    if (_locked || !mounted || _w == null) return;
+    _locked = true;
+    final nav = Navigator.of(context);
+    final here = ModalRoute.of(context);
+    bool? open;
+    // Asked again if something else closed the lock page
+    while (open == null && mounted) {
+      open = await nav.push<bool>(MaterialPageRoute(builder: (_) => StaffLockScreen(phone: _app.deps.phone)));
+    }
+    _locked = false;
+    if (!mounted) return;
+    if (open == true) return _used();
+    nav.popUntil((r) => r == here);
+    await _signOut();
+  }
+
+  /// "Use fingerprint next time", offered once after a password sign-in. Null hides it.
+  bool? _fingerprintSaved;
+  bool _savingFingerprint = false;
+
+  Future<void> _offerFingerprint() async {
+    final keys = _app.deps.passkeys;
+    if (keys == null || (await _app.deps.flagsStore.load())[StaffSignInScreen.passkeyFlag] == 'true') return;
+    if (await keys.available() && mounted) setState(() => _fingerprintSaved = false);
+  }
+
+  Future<void> _saveFingerprint() async {
+    final host = dialogHost(context);
+    final failed = context.tr('Could not save the fingerprint. You can still use your password.', 'Cap jari tidak dapat disimpan. Anda masih boleh guna kata laluan.');
+    setState(() => _savingFingerprint = true);
+    try {
+      await _app.deps.staff!.addPasskey(_app.deps.passkeys!.create);
+      final flags = _app.deps.flagsStore;
+      await flags.save({...await flags.load(), StaffSignInScreen.passkeyFlag: 'true'});
+      if (mounted) setState(() => _fingerprintSaved = true);
+    } on PasskeyCancelled {
+      // The button stays for another try
+    } catch (_) {
+      if (host.mounted) await showProblem(host, failed);
+    }
+    if (mounted) setState(() => _savingFingerprint = false);
+  }
+
+  void _signedIn({bool byPassword = false}) {
     final staff = _app.deps.staff!;
+    if (!staff.idle) _used();
+    _fingerprintSaved = null;
+    if (byPassword) _offerFingerprint();
     setState(() {
       _w = StaffWorkspace.live(staff, staff.session!);
       _loaded = false;
@@ -190,12 +260,16 @@ class _StaffDashboardState extends State<StaffDashboard> {
   }
 
   Future<void> _signOut() async {
+    _idle?.cancel();
     await _app.deps.staff!.signOut();
     if (mounted) setState(() => _w = null);
   }
 
   @override
   void dispose() {
+    if (_life != null) GestureBinding.instance.pointerRouter.removeGlobalRoute(_touched);
+    _life?.dispose();
+    _idle?.cancel();
     _live?.cancel();
     _liveWait?.cancel();
     _reloads.dispose();
@@ -331,6 +405,20 @@ class _StaffDashboardState extends State<StaffDashboard> {
                                 'Mod latihan. Perubahan pusat dipaparkan di tab Pusat awam. Stor dan stok ialah data contoh.')
                             : context.tr('Could not refresh. These numbers may be old. Pull down to try again.',
                                 'Tidak dapat dikemas kini. Angka ini mungkin lama. Tarik ke bawah untuk cuba lagi.')),
+                      ),
+                    if (_fingerprintSaved case final saved?)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(kMargin, 12, kMargin, 0),
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('staff-add-fingerprint'),
+                          onPressed: saved || _savingFingerprint ? null : _saveFingerprint,
+                          icon: Icon(saved ? Icons.check_circle : Icons.fingerprint),
+                          label: Text(saved
+                              ? context.tr('Fingerprint is ready', 'Cap jari sudah sedia')
+                              : _savingFingerprint
+                                  ? context.tr('Saving…', 'Menyimpan…')
+                                  : context.tr('Use fingerprint next time', 'Guna cap jari lain kali')),
+                        ),
                       ),
                     ...switch (_tab) {
                       0 => _overview(context),
@@ -1178,9 +1266,9 @@ Future<double?> _askNumber(BuildContext context, String title, {String? initial,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, redraw) {
         final good = double.tryParse(t.text.trim()) != null;
-        return AlertDialog(
-          title: Text(title),
-          content: TextField(
+        return PopupFrame(
+          title: title,
+          body: TextField(
             controller: t,
             autofocus: true,
             inputFormatters: whole ? [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)] : amountText,
@@ -1188,30 +1276,14 @@ Future<double?> _askNumber(BuildContext context, String title, {String? initial,
             onChanged: (_) => redraw(() {}),
             decoration: InputDecoration(errorText: good || t.text.isEmpty ? null : hint),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(context.tr('Cancel', 'Batal'))),
-            FilledButton(onPressed: good ? () => Navigator.pop(ctx, true) : null, child: Text(context.tr('Save', 'Simpan'))),
-          ],
+          primary: PopupAction(context.tr('Save', 'Simpan'), good ? () => Navigator.pop(ctx, true) : null),
+          secondary: PopupAction(context.tr('Cancel', 'Batal'), () => Navigator.pop(ctx, false)),
         );
       },
     ),
   );
   return ok == true ? double.tryParse(t.text.trim()) : null;
 }
-
-Future<bool> _confirm(BuildContext context, String title, String body, String action) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(context.tr('Cancel', 'Batal'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
-        ],
-      ),
-    ) ==
-    true;
 
 /// One line per fact, and only the facts that are not zero
 Widget _familyFacts(BuildContext context, Iterable<HeadcountRow> rows) {
@@ -1426,7 +1498,7 @@ class _CentreScreenState extends State<_CentreScreen> {
   Future<void> _setOpen(EvacuationPoint c, bool open) async {
     if (!open &&
         c.occupancy > 0 &&
-        !await _confirm(
+        !await askFirst(
             context,
             context.tr('Close ${c.name}?', 'Tutup ${c.name}?'),
             context.tr('${c.occupancy} people are still recorded here. The public will see it as not open; set the count to 0 when everyone has gone home.',
@@ -1440,7 +1512,7 @@ class _CentreScreenState extends State<_CentreScreen> {
         undo: () => w.evacuation.setOpen(w.session, c.id, !open));
   }
 
-  /// Nothing is sent until the pop-up closes, so Undo is the only question needed
+  /// Nothing is sent until the user taps OK, so no extra question is needed
   Future<void> _delete(EvacuationPoint c) async {
     final nav = Navigator.of(context);
     final sent = await holdAndShow(context,

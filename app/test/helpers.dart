@@ -6,6 +6,7 @@ import 'package:flood_app/app/platform.dart';
 import 'package:flood_app/app/sample_data.dart';
 import 'package:flood_app/main.dart';
 import 'package:flood_app/security/phone_lock.dart';
+import 'package:flood_app/security/staff_passkeys.dart';
 import 'package:flood_core/flood_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 // Table also exists in Flutter; tests use flood_core's.
@@ -138,6 +139,10 @@ class TestApp {
     this.inviteTapToJoin = false,
     Stream<void>? centreChanges,
     LiveStaff? staff,
+    StaffPasskeys? passkeys,
+    Map<String, String> cardKeys = trustedForecastKeys,
+    Map<String, String> cards = const {},
+    Future<void> Function()? deleteAccount,
   })  : flagsStore = InMemorySettingsStore(flags ??
             {
               if (pushAskedBefore) 'pushAsked': 'true',
@@ -188,6 +193,10 @@ class TestApp {
       inviteTapToJoin: inviteTapToJoin,
       centreChanges: centreChanges,
       staff: staff,
+      passkeys: passkeys,
+      cardKeys: cardKeys,
+      cardStore: InMemorySettingsStore(cards),
+      deleteAccount: deleteAccount,
       // The real table shipped with the app, read at once (an asset load would not finish in a test).
       floodHistory: () async => File('assets/flood_history.json').readAsStringSync(),
     ));

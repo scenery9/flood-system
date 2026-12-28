@@ -8,6 +8,7 @@ import '../../widgets/read_aloud_button.dart';
 import '../../widgets/river_gauge.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
+import '../../widgets/result_dialog.dart';
 import '../../widgets/impact_bar.dart';
 import '../more/info_screens.dart';
 import 'area_chance.dart';
@@ -115,10 +116,11 @@ class _ForecastWhyScreenState extends State<ForecastWhyScreen> {
             FloodChanceCard(forecast: f, short: true),
             // Shows the 3-hour chance in full while the 24-hour tab is hidden
             if (!AppController.show24hChance)
-              if (app.areaChanceFor(app.currentArea?.station.id == stationId ? app.currentArea! : s) case final a?)
+              if (app.areaChanceFor(app.currentArea?.station.id == stationId ? app.currentArea! : s) case final a?
+                  when f.floodChance3h == null || _addsToCard(a))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(kMargin, kGap, kMargin, 0),
-                  child: AppCard(child: AreaChanceBlock(a)),
+                  child: AppCard(child: AreaChanceBlock(a, meaning: f.floodChance3h == null)),
                 ),
             _HelpHeader(practice: f.isPracticeData),
             Padding(
@@ -189,6 +191,9 @@ class _ForecastWhyScreenState extends State<ForecastWhyScreen> {
   }
 }
 
+/// The chance card above already covers this river, so the area block needs something new to say
+bool _addsToCard(AreaFloodChance a) => a.nearest.atDanger || a.nearest.distanceKm != null || a.higher != null || a.heavyRainNow;
+
 class _Row extends StatelessWidget {
   const _Row(this.label, this.value, {this.note});
   final String label;
@@ -258,10 +263,10 @@ class _HelpHeader extends StatelessWidget {
           icon: Icon(Icons.help_outline, color: context.colors.primary),
           onPressed: () => showDialog<void>(
             context: context,
-            builder: (d) => AlertDialog(
-              title: Text(title),
-              content: SingleChildScrollView(
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            builder: (d) => PopupFrame(
+              icon: Icons.help_outline,
+              title: title,
+              body: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(
                     d.tr(
                       'The AI learned from past rainfall and river readings. It says which readings pushed this forecast up or down the most. '
@@ -281,8 +286,7 @@ class _HelpHeader extends StatelessWidget {
                     ),
                   ],
                 ]),
-              ),
-              actions: [TextButton(key: const ValueKey('why-help-close'), onPressed: () => Navigator.of(d).pop(), child: Text(d.tr('Close', 'Tutup', '关闭')))],
+              primary: PopupAction(d.tr('Close', 'Tutup', '关闭'), () => Navigator.of(d).pop(), key: const ValueKey('why-help-close')),
             ),
           ),
         ),

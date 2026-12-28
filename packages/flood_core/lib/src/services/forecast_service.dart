@@ -120,7 +120,8 @@ ForecastFile parseForecast(String body) {
           floodChance: m['flood_chance'] is Map ? _chance(m['flood_chance'] as Map) : null,
           floodChance3h: m['flood_chance_3h'] is Map ? _chance(m['flood_chance_3h'] as Map) : null,
           nextHour: _nextHour(m['next_1h'], basedOn),
-          rangeCoverage: _coverage(m['range_coverage']));
+          rangeCoverage: _coverage(m['range_coverage']),
+          card: m['card'] is String ? m['card'] as String : null);
     }
     return ForecastFile(
         generatedAt: DateTime.parse(j['generated_at'] as String).toUtc(),
@@ -337,6 +338,7 @@ class ForecastService {
         summary: summary,
         reasons: [for (final f in shown) describeFactor(f)],
         isPracticeData: file.isPracticeData,
+        card: file.isPracticeData ? null : raw.card,
         currentRisk: currentRisk,
         factors: shown,
         otherImpactM: change - shown.fold(0.0, (a, f) => a + f.impactM),

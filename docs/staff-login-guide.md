@@ -10,7 +10,7 @@ app refuses a login that has only Part 1.
 
 - You can open the project at https://supabase.com/dashboard.
 - All the SQL files in the [README](../README.md#step-2-create-the-tables) have been run, and
-  `supabase/live_updates.sql` was the last one.
+  `supabase/staff_changes.sql` was the last one.
 - The app was built in live mode (with `app/secrets.json`). In sample mode there is no sign-in.
 
 ## Choose a role
@@ -93,7 +93,37 @@ or the store name for a Field Officer, does not match. Correct it and run the bl
 3. In **Username**, type only the username, such as `admin1`. Do not type the `@` part.
 4. Type the password and tap **Sign in**.
 
-Closing the app signs the person out, so they sign in again next time.
+Closing the app signs the person out, so they sign in again next time. The staff pages also lock after 15
+minutes without use, and open again with the phone's fingerprint or PIN.
+
+## Sign in with a fingerprint (optional)
+
+This uses a passkey, which is a sign-in key that stays on the person's phone, so there is no password to
+steal. Supabase still calls passkeys experimental, so the password keeps working as a backup.
+
+Set it up once.
+
+1. Put the website online and build the app with `INVITE_SITE_LIVE=true`. The steps are in
+   [family-invite-link.md](family-invite-link.md).
+2. Turn the app's signing fingerprint into the form that Supabase needs. Paste the code after `SHA256:`
+   from [release-signing-key.md](release-signing-key.md) into the first line, then run both lines in
+   PowerShell.
+
+   ```powershell
+   $code = "PASTE-THE-CODE-HERE"
+   "android:apk-key-hash:" + [Convert]::ToBase64String([byte[]]($code -split ":" | ForEach-Object { [Convert]::ToByte($_, 16) })).TrimEnd("=").Replace("+", "-").Replace("/", "_")
+   ```
+
+3. In Supabase, open **Authentication > Passkeys** and turn passkeys on. For the relying party ID, which
+   is the website name, type `scenery9.github.io`. For the origin, paste the line from step 2.
+
+Each staff member then signs in once with the password and taps **Use fingerprint next time**.
+
+## See who changed what
+
+Open **Table Editor > staff_changes** in Supabase. Each row shows the time, the username, and the value
+before and after the change. Nobody can edit these rows in the app. Changes to staff accounts made in
+Supabase show the username `dashboard`.
 
 ## Part 4. Check that changes reach other phones
 
@@ -115,6 +145,7 @@ You need two phones with the live app and internet.
 | The staff page opens without asking for a login | The app is in sample mode. Build it again with `--dart-define-from-file=secrets.json`. |
 | `duplicate key` error in Part 2 | This person already has a role, or someone else has that username. |
 | `violates foreign key constraint` error in Part 2 | The district name is wrong. Copy it from the list above. |
+| There is no fingerprint button | The person must sign in with the password once and tap **Use fingerprint next time**. The app must also be built with `INVITE_SITE_LIVE=true`. |
 | The other phone does not change | Check that `supabase/live_updates.sql` was run, and that both phones have the new app. The other phone still updates within 15 minutes. |
 
 ## Switch off a login
@@ -126,6 +157,8 @@ update public.staff_profiles set active = false
 where username = 'klang1'
 returning username, active;
 ```
+
+If a staff phone is lost, switch off its login straight away.
 
 Use `true` instead of `false` to switch it on again. The database refuses to switch off the last
 Super Admin.

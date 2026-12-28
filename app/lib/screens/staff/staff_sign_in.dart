@@ -2,6 +2,7 @@ import 'package:flood_core/flood_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_controller.dart';
+import '../../security/staff_passkeys.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common.dart';
 
@@ -9,7 +10,12 @@ import '../../widgets/common.dart';
 class StaffSignInScreen extends StatefulWidget {
   const StaffSignInScreen({super.key, required this.staff, required this.onDone});
   final LiveStaff staff;
-  final VoidCallback onDone;
+
+  /// True when the password was used, so the fingerprint can be offered for next time
+  final void Function({required bool byPassword}) onDone;
+
+  /// Set once this phone has a staff passkey
+  static const passkeyFlag = 'staffPasskey';
 
   @override
   State<StaffSignInScreen> createState() => _StaffSignInScreenState();
@@ -21,11 +27,48 @@ class _StaffSignInScreenState extends State<StaffSignInScreen> {
   bool _busy = false;
   String? _problem;
 
+  /// This phone has a passkey for a staff account
+  bool _fingerprint = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final d = AppScope.read(context).deps;
+    () async {
+      final on = d.passkeys != null && (await d.flagsStore.load())[StaffSignInScreen.passkeyFlag] == 'true' && await d.passkeys!.available();
+      if (on && mounted) setState(() => _fingerprint = true);
+    }();
+  }
+
   @override
   void dispose() {
     _user.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  Future<void> _useFingerprint() async {
+    if (_busy) return;
+    final failed = context.tr('The fingerprint did not work. Use your password.', 'Cap jari tidak berjaya. Guna kata laluan anda.');
+    setState(() {
+      _busy = true;
+      _problem = null;
+    });
+    String? problem;
+    var cancelled = false;
+    try {
+      await widget.staff.signInWithPasskey(AppScope.read(context).deps.passkeys!.use);
+    } on PasskeyCancelled {
+      cancelled = true;
+    } catch (_) {
+      problem = failed;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _problem = problem;
+    });
+    if (problem == null && !cancelled) widget.onDone(byPassword: false);
   }
 
   Future<void> _signIn() async {
@@ -55,7 +98,7 @@ class _StaffSignInScreenState extends State<StaffSignInScreen> {
       _busy = false;
       _problem = problem;
     });
-    if (problem == null) widget.onDone();
+    if (problem == null) widget.onDone(byPassword: true);
   }
 
   @override
@@ -69,6 +112,17 @@ class _StaffSignInScreenState extends State<StaffSignInScreen> {
             padding: const EdgeInsets.fromLTRB(kMargin, 16, kMargin, 0),
             child: AutofillGroup(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (_fingerprint) ...[
+                  FilledButton.icon(
+                    key: const ValueKey('staff-fingerprint'),
+                    onPressed: _busy ? null : _useFingerprint,
+                    icon: const Icon(Icons.fingerprint),
+                    label: Text(context.tr('Use fingerprint', 'Guna cap jari')),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(context.tr('Or use your password', 'Atau guna kata laluan anda'), textAlign: TextAlign.center, style: context.text.bodyMedium),
+                  const SizedBox(height: 16),
+                ],
                 TextField(
                   key: const ValueKey('staff-username'),
                   controller: _user,
@@ -111,11 +165,14 @@ class _StaffSignInScreenState extends State<StaffSignInScreen> {
                     ),
                   ),
                 const SizedBox(height: 24),
-                FilledButton(
-                  key: const ValueKey('staff-sign-in'),
-                  onPressed: _busy ? null : _signIn,
-                  child: Text(_busy ? context.tr('Signing in…', 'Sedang log masuk…') : context.tr('Sign in', 'Log masuk')),
-                ),
+                () {
+                  final label = Text(_busy ? context.tr('Signing in…', 'Sedang log masuk…') : context.tr('Sign in', 'Log masuk'));
+                  final onTap = _busy ? null : _signIn;
+                  const key = ValueKey('staff-sign-in');
+                  return _fingerprint
+                      ? OutlinedButton(key: key, onPressed: onTap, child: label)
+                      : FilledButton(key: key, onPressed: onTap, child: label);
+                }(),
               ]),
             ),
           ),

@@ -1,0 +1,33 @@
+version: 2
+updates:
+  # Waits a week, so a hijacked release is usually found before it reaches this project
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { all: { patterns: ['*'] } }
+  - package-ecosystem: pub
+    directory: /app
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { all: { patterns: ['*'] } }
+  - package-ecosystem: pub
+    directory: /packages/flood_core
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { all: { patterns: ['*'] } }
+  - package-ecosystem: npm
+    directory: /supabase/test
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { all: { patterns: ['*'] } }
+  - package-ecosystem: pip
+    directory: /ml
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { all: { patterns: ['*'] } }
+  - package-ecosystem: pip
+    directory: /logger
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { all: { patterns: ['*'] } }

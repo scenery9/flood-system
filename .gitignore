@@ -23,3 +23,8 @@ docs/report
 logger/jkr_local.log
 logger/.env
 CLAUDE.md
+# Copyrighted papers, never upload
+AAA Papers/
+
+# Supabase tool files, they name the project
+supabase/.temp/

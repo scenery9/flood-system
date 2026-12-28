@@ -170,3 +170,57 @@ def test_collect_reads_training_gauges_only_for_states_with_incidents(raw, monke
     monkeypatch.setattr(jkr, "live_gauges", lambda now, problems=None, training_states=(): asked.append(training_states) or [])
     jkr.collect(NOW, out=lambda m: None)
     assert asked == [["Kelantan"]]
+
+
+JENGAI = {"kind": "river", "code": "0630151WL", "name": "Sg. Dungun di Kuala Jengai", "district": "DUNGUN",
+          "lat": 4.733939, "lon": 103.086101}
+
+
+def incident(lat, lon, district="Dungun", route="Jalan Tepus Kuala Jengai"):
+    return {"incident_id": 10657, "seen_at": SEEN, "lat": lat, "lon": lon, "district": district,
+            "route_name": route, "location_name": "6HPHQ272+82"}
+
+
+@pytest.mark.parametrize("lat, lon", [(4.763339, 103113411.0), (4763339.0, 103.113411), (4763339.0, 103113411.0)])
+def test_a_missing_decimal_point_is_repaired_when_a_station_agrees(lat, lon):
+    i = incident(lat, lon)
+    assert "Kuala Jengai" in jkr.fix_position(i, [JENGAI])
+    assert (i["lat"], i["lon"]) == (4.763339, 103.113411)
+
+
+def test_a_station_name_can_confirm_a_repair_across_a_district_border():
+    i = incident(4.763339, 103113411.0, district="Kemaman")
+    jkr.fix_position(i, [JENGAI])
+    assert i["lon"] == 103.113411
+
+
+@pytest.mark.parametrize("i, gauges", [
+    (incident(4.763339, 103113411.0), []),
+    (incident(4.763339, 103113411.0, "Kemaman", "Jalan Kuala Lain"), [JENGAI]),   # only "Kuala" is shared
+    (incident(4.763339, 103113411.0), [dict(JENGAI, lat=6.0)]),                    # too far away
+    (incident(4.763339, 0.0), [JENGAI]),
+    (incident(-4.763339, 103.113411), [JENGAI]),
+    (incident(None, 103113411.0), [JENGAI]),
+])
+def test_an_unconfirmed_position_is_left_blank(i, gauges):
+    assert "without a position" in jkr.fix_position(i, gauges)
+    assert i["lat"] is None and i["lon"] is None
+
+
+def test_a_normal_position_is_not_touched():
+    i = incident(4.763339, 103.113411)
+    assert jkr.fix_position(i, []) is None and (i["lat"], i["lon"]) == (4.763339, 103.113411)
+
+
+def test_one_bad_coordinate_does_not_block_the_other_incidents(raw, monkeypatch):
+    bad = dict(raw[0], id=99, longitude="103113411")
+    monkeypatch.setattr(jkr, "fetch", lambda session=None: raw + [bad])
+    monkeypatch.setattr(jkr, "live_gauges", lambda now, problems=None, training_states=(): [])
+    saved = {}
+
+    class Rec:
+        def insert(self, table, rows, cols, update_existing=False):
+            saved[table] = rows
+    assert jkr.collect(NOW, store=Rec(), out=lambda m: None)[0] == 0
+    rows = {r["incident_id"]: r for r in saved["jkr_incident"]}
+    assert len(rows) == 3 and rows[99]["lon"] is None and rows[10637]["lon"] == 101.65328

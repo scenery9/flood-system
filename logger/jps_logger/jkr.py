@@ -4,6 +4,7 @@
 """
 import argparse
 import math
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -23,6 +24,8 @@ MYT = timezone(timedelta(hours=8))
 FMT = "%Y-%m-%dT%H:%M:%SZ"
 NEAR_KM = 15.0
 NEAREST = 3
+LAT_RANGE, LON_RANGE = (0.8, 7.5), (99.5, 119.5)  # Malaysia
+PLACE_FILLER = {"JALAN", "KAMPUNG", "SUNGAI", "KUALA", "BUKIT", "BATU", "JAMBATAN", "MALAYSIA"}
 INCIDENT_DIR = DATA_DIR / "incidents"
 
 INCIDENT_COLUMNS = ["incident_id", "seen_at", "type", "type_ms", "occurred_at", "lat", "lon", "state", "district",
@@ -108,6 +111,41 @@ def nearest(incident, gauges, kind, n=NEAREST, max_km=NEAR_KM):
     return [(round(d, 2), g) for d, g in found[:n]]
 
 
+def _put_decimal_back(x, limits):
+    """103113411 becomes 103.113411. None when no decimal place puts it inside Malaysia."""
+    lo, hi = limits
+    while x is not None and x > hi:
+        x = x / 10
+    return round(x, 7) if x is not None and x >= lo else None
+
+
+def _place_words(*texts):
+    words = re.findall(r"[A-Z]{4,}", " ".join(t or "" for t in texts).upper())
+    return set(words) - PLACE_FILLER
+
+
+def fix_position(incident, gauges):
+    """Repairs a coordinate outside Malaysia if a nearby station agrees, else blanks it. Returns a note or None."""
+    lat, lon = incident["lat"], incident["lon"]
+    if lat is None and lon is None:
+        return None
+    new_lat, new_lon = _put_decimal_back(lat, LAT_RANGE), _put_decimal_back(lon, LON_RANGE)
+    if (new_lat, new_lon) == (lat, lon):
+        return None
+    was = f"{incident['incident_id']} has an impossible position ({lat}, {lon})"
+    incident["lat"], incident["lon"] = new_lat, new_lon
+    if new_lat is not None and new_lon is not None:
+        district = (incident["district"] or "").upper().removeprefix("DAERAH ").strip()
+        words = _place_words(incident["route_name"], incident["location_name"])
+        near = [x for kind in ("river", "rain") for x in nearest(incident, gauges, kind, n=None)]
+        for d, g in sorted(near, key=lambda x: x[0]):
+            same_district = district and (g.get("district") or "").upper().strip() == district
+            if same_district or words & _place_words(g.get("name")):
+                return f"{was}, repaired to ({new_lat}, {new_lon}); agrees with station {g['name']}, {d} km away"
+    incident["lat"] = incident["lon"] = None
+    return f"{was}, saved without a position because no nearby station confirms a repair"
+
+
 def gauge_rows(incidents, gauges):
     out = []
     for inc in incidents:
@@ -125,7 +163,8 @@ def _add_gauge(gauges, kind, s, r):
     if (kind, s["station_code"]) in gauges or s.get("lat") is None or s.get("lon") is None:
         return
     gauges[(kind, s["station_code"])] = {
-        "kind": kind, "code": s["station_code"], "name": s.get("name"), "lat": s["lat"], "lon": s["lon"],
+        "kind": kind, "code": s["station_code"], "name": s.get("name"), "district": s.get("district"),
+        "lat": s["lat"], "lon": s["lon"],
         "observed_at": r.get("observed_at"), "level_m": r.get("level_m"),
         "alert": s.get("wl_alert"), "warning": s.get("wl_warning"), "danger": s.get("wl_danger"),
         "hourly_mm": r.get("hourly_mm"), "today_mm": r.get("today_mm")}
@@ -167,7 +206,8 @@ def live_gauges(now, problems=None, training_states=()):
 def incident_points(incidents):
     out = []
     for i in incidents:
-        if i.get("lat") is None or i.get("lon") is None:
+        lat, lon = i.get("lat"), i.get("lon")
+        if lat is None or lon is None or abs(lat) > 90 or abs(lon) > 180:
             continue
         district = (i.get("district") or "")
         if district.upper().startswith("DAERAH "):
@@ -195,6 +235,10 @@ def collect(now, store=None, files_root=None, session=None, out=print):
         out(f"::warning::JPS gauges could not be read: {e}")
     for p in problems:
         out(f"::warning::Could not read {p}")
+    for i in incidents:
+        note = fix_position(i, gauges)
+        if note:
+            out(f"::warning::{note}")
     near = gauge_rows(incidents, gauges)
     out(f"JKR incidents: {len(incidents)} ({sum(i['type'] == 'Flood' for i in incidents)} floods); "
         f"{len(near)} nearby gauge rows from {len(gauges)} JPS gauges")

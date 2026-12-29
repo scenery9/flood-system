@@ -164,7 +164,7 @@ def run_training(step, store, root, today, out=print):
 def check_size(store, out=print):
     mb = store.storage_mb()
     if mb >= FAIL_MB:
-        out(f"::error::Supabase database is {mb:.0f} MB (free limit 500 MB). Lower KEEP_DAYS in archive.py.")
+        out(f"::error::Supabase database is {mb:.0f} MB (free limit 500 MB). Run Parts 1 and 2 of supabase/storage_check.sql.")
         return 1
     if mb >= WARN_MB:
         out(f"::warning::Supabase database is {mb:.0f} MB (free limit 500 MB)")

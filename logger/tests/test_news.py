@@ -46,6 +46,13 @@ def test_checks_by_a_person_survive_a_new_run(tmp_path):
     assert got.loc[0, ["confirmed", "note"]].tolist() == ["yes", "JPS list"]
 
 
+def test_rows_marked_yes_come_first():
+    row = ["A", "s", "d", "t", "p", 1.0, "t", "t"]
+    df = pd.DataFrame([row + [u, c, ""] for u, c in (("1", "not used"), ("2", ""), ("3", "yes"))], columns=news.COLUMNS)
+    got = news.checked_first(df)
+    assert got["url"].tolist() == ["3", "2", "1"] and list(got)[:2] == ["confirmed", "note"]
+
+
 def test_a_later_report_matches_only_when_it_names_the_day():
     cases = news.danger_cases(levels(("2026-12-01T12:00:00Z", 3.1)), ST)
     index = news.place_index([("Meru", 3.14, 101.45)], ST)

@@ -241,7 +241,14 @@ def keep_checks(new, path):
     old = pd.read_csv(path, dtype=str, keep_default_na=False).drop_duplicates(KEYS).set_index(KEYS)
     for col in ("confirmed", "note"):
         new[col] = [old[col].get(tuple(r), "") for r in new[KEYS].itertuples(index=False, name=None)]
-    return new
+    return checked_first(new)
+
+
+def checked_first(df):
+    """Rows marked yes come first, then unread rows, then the ones not used. The answer is the first column."""
+    order = df["confirmed"].map({"yes": 0, "": 1}).fillna(2)
+    front = ["confirmed", "note"]
+    return df.iloc[order.argsort(kind="stable")][front + [c for c in df if c not in front]].reset_index(drop=True)
 
 
 def nearest_state(place, stations):

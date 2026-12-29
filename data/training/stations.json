@@ -39,10 +39,10 @@
   "lon": 103.989754,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 13,
+  "wl_normal": 13.0,
   "wl_alert": 14.5,
-  "wl_warning": 15,
-  "wl_danger": 16
+  "wl_warning": 15.0,
+  "wl_danger": 16.0
  },
  {
   "station_code": "0152637",
@@ -55,9 +55,9 @@
   "has_river_level": true,
   "has_rainfall": true,
   "wl_normal": 0.5,
-  "wl_alert": 2,
-  "wl_warning": 3,
-  "wl_danger": 4
+  "wl_alert": 2.0,
+  "wl_warning": 3.0,
+  "wl_danger": 4.0
  },
  {
   "station_code": "0200012",
@@ -69,10 +69,10 @@
   "lon": 102.810976,
   "has_river_level": true,
   "has_rainfall": true,
-  "wl_normal": 2,
+  "wl_normal": 2.0,
   "wl_alert": 2.5,
   "wl_warning": 3.5,
-  "wl_danger": 4
+  "wl_danger": 4.0
  },
  {
   "station_code": "0230996",
@@ -85,9 +85,9 @@
   "has_river_level": true,
   "has_rainfall": true,
   "wl_normal": 1.2,
-  "wl_alert": 4,
-  "wl_warning": 5,
-  "wl_danger": 6
+  "wl_alert": 4.0,
+  "wl_warning": 5.0,
+  "wl_danger": 6.0
  },
  {
   "station_code": "0310021RF",
@@ -444,7 +444,7 @@
   "lon": 103.007778,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 34,
+  "wl_normal": 34.0,
   "wl_alert": 36.1,
   "wl_warning": 36.7,
   "wl_danger": 37.3
@@ -639,9 +639,9 @@
   "lon": 102.928686,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
+  "wl_normal": 1.0,
   "wl_alert": 1.5,
-  "wl_warning": 2,
+  "wl_warning": 2.0,
   "wl_danger": 2.5
  },
  {
@@ -670,7 +670,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.6,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.4,
   "wl_danger": 2.74
  },
@@ -730,9 +730,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 0.5,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.5,
-  "wl_danger": 3
+  "wl_danger": 3.0
  },
  {
   "station_code": "0340671RF",
@@ -765,6 +765,36 @@
   "wl_danger": null
  },
  {
+  "station_code": "0340711RF",
+  "state": "Johor",
+  "name": "Projek Pertanian Moden",
+  "district": "BATU PAHAT",
+  "river_basin": null,
+  "lat": 2.012949,
+  "lon": 103.20995,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
+  "station_code": "0340711WL",
+  "state": "Johor",
+  "name": "Sg. Sembrong di Projek Pertanian Moden",
+  "district": "BATU PAHAT",
+  "river_basin": "Sungai Batu Pahat",
+  "lat": 2.012949,
+  "lon": 103.20995,
+  "has_river_level": true,
+  "has_rainfall": false,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
   "station_code": "0340761RF",
   "state": "Johor",
   "name": "Kg. Kangkar, Chaah",
@@ -789,10 +819,10 @@
   "lon": 103.032535,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 11,
+  "wl_normal": 11.0,
   "wl_alert": 12.6,
   "wl_warning": 12.72,
-  "wl_danger": 13
+  "wl_danger": 13.0
  },
  {
   "station_code": "0340771WL",
@@ -804,8 +834,8 @@
   "lon": 103.248588,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 18,
-  "wl_alert": 19,
+  "wl_normal": 18.0,
+  "wl_alert": 19.0,
   "wl_warning": 19.4,
   "wl_danger": 19.8
  },
@@ -879,7 +909,7 @@
   "lon": 103.15288,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
+  "wl_normal": 1.0,
   "wl_alert": 2.5,
   "wl_warning": 2.7,
   "wl_danger": 2.9
@@ -894,8 +924,8 @@
   "lon": 103.27811,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 6,
-  "wl_alert": 7,
+  "wl_normal": 6.0,
+  "wl_alert": 7.0,
   "wl_warning": 7.4,
   "wl_danger": 7.8
  },
@@ -1014,7 +1044,7 @@
   "lon": 103.47441,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 2,
+  "wl_normal": 2.0,
   "wl_alert": 3.5,
   "wl_warning": 4.1,
   "wl_danger": 4.7
@@ -1089,10 +1119,10 @@
   "lon": 103.542536,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 23,
-  "wl_alert": 25,
+  "wl_normal": 23.0,
+  "wl_alert": 25.0,
   "wl_warning": 25.5,
-  "wl_danger": 26
+  "wl_danger": 26.0
  },
  {
   "station_code": "0400081RF",
@@ -1224,9 +1254,9 @@
   "lon": 103.57273,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 23,
+  "wl_normal": 23.0,
   "wl_alert": 24.5,
-  "wl_warning": 25,
+  "wl_warning": 25.0,
   "wl_danger": 25.5
  },
  {
@@ -1254,10 +1284,10 @@
   "lon": 103.518799,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 37,
-  "wl_alert": 38,
+  "wl_normal": 37.0,
+  "wl_alert": 38.0,
   "wl_warning": 38.5,
-  "wl_danger": 39
+  "wl_danger": 39.0
  },
  {
   "station_code": "0420011RF",
@@ -1385,8 +1415,8 @@
   "name": "Kg. Sg. Siam",
   "district": "KULAI",
   "river_basin": null,
-  "lat": null,
-  "lon": null,
+  "lat": 1.802562,
+  "lon": 103.489256,
   "has_river_level": false,
   "has_rainfall": true,
   "wl_normal": null,
@@ -1400,8 +1430,8 @@
   "name": "Sg. Siam di Kg. Sg. Siam",
   "district": "KULAI",
   "river_basin": "Sungai Johor",
-  "lat": null,
-  "lon": null,
+  "lat": 1.802562,
+  "lon": 103.489256,
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 18.5,
@@ -1435,7 +1465,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.8,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.3,
   "wl_danger": 2.6
  },
@@ -1475,8 +1505,8 @@
   "name": "Pasir Salam",
   "district": "KOTA TINGGI",
   "river_basin": null,
-  "lat": null,
-  "lon": null,
+  "lat": 1.89265,
+  "lon": 103.6911,
   "has_river_level": false,
   "has_rainfall": true,
   "wl_normal": null,
@@ -1524,9 +1554,9 @@
   "lon": 103.469652,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 22,
+  "wl_normal": 22.0,
   "wl_alert": 22.5,
-  "wl_warning": 23,
+  "wl_warning": 23.0,
   "wl_danger": 23.5
  },
  {
@@ -1585,9 +1615,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.5,
-  "wl_alert": 4,
-  "wl_warning": 5,
-  "wl_danger": 6
+  "wl_alert": 4.0,
+  "wl_warning": 5.0,
+  "wl_danger": 6.0
  },
  {
   "station_code": "0440071RF",
@@ -1644,7 +1674,7 @@
   "lon": 104.283571,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 0,
+  "wl_normal": 0.0,
   "wl_alert": 1.1,
   "wl_warning": 1.3,
   "wl_danger": 1.5
@@ -1884,7 +1914,7 @@
   "lon": 103.624022,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
+  "wl_normal": 1.0,
   "wl_alert": 3.2,
   "wl_warning": 3.38,
   "wl_danger": 3.8
@@ -1974,10 +2004,10 @@
   "lon": 103.19834,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 32,
-  "wl_alert": 35,
-  "wl_warning": 36,
-  "wl_danger": 37
+  "wl_normal": 32.0,
+  "wl_alert": 35.0,
+  "wl_warning": 36.0,
+  "wl_danger": 37.0
  },
  {
   "station_code": "0500661RF",
@@ -2109,9 +2139,9 @@
   "lon": 103.443502,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 38,
+  "wl_normal": 38.0,
   "wl_alert": 38.5,
-  "wl_warning": 39,
+  "wl_warning": 39.0,
   "wl_danger": 39.5
  },
  {
@@ -2154,10 +2184,10 @@
   "lon": 103.011667,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 11,
-  "wl_alert": 14,
-  "wl_warning": 15,
-  "wl_danger": 16
+  "wl_normal": 11.0,
+  "wl_alert": 14.0,
+  "wl_warning": 15.0,
+  "wl_danger": 16.0
  },
  {
   "station_code": "0520241RF",
@@ -2185,7 +2215,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.2,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.4,
   "wl_danger": 2.8
  },
@@ -2289,10 +2319,10 @@
   "lon": 102.45423,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 24,
-  "wl_alert": 26,
-  "wl_warning": 27,
-  "wl_danger": 28
+  "wl_normal": 24.0,
+  "wl_alert": 26.0,
+  "wl_warning": 27.0,
+  "wl_danger": 28.0
  },
  {
   "station_code": "0551851RF",
@@ -2325,6 +2355,21 @@
   "wl_danger": null
  },
  {
+  "station_code": "0551921WL",
+  "state": "Pahang",
+  "name": "Bandar Maran di Sg. Maran",
+  "district": "MARAN",
+  "river_basin": "Sungai Pahang",
+  "lat": 3.582153,
+  "lon": 102.774353,
+  "has_river_level": true,
+  "has_rainfall": false,
+  "wl_normal": 21.3,
+  "wl_alert": 23.0,
+  "wl_warning": 24.0,
+  "wl_danger": 25.0
+ },
+ {
   "station_code": "0551931WL",
   "state": "Pahang",
   "name": "Sg. Lepar di Jam. Gelugor",
@@ -2334,10 +2379,10 @@
   "lon": 102.972222,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 27,
+  "wl_normal": 27.0,
   "wl_alert": 28.5,
   "wl_warning": 29.25,
-  "wl_danger": 30
+  "wl_danger": 30.0
  },
  {
   "station_code": "0551941WL",
@@ -2350,9 +2395,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 27.4,
-  "wl_alert": 29,
-  "wl_warning": 30,
-  "wl_danger": 31
+  "wl_alert": 29.0,
+  "wl_warning": 30.0,
+  "wl_danger": 31.0
  },
  {
   "station_code": "0551971WL",
@@ -2365,9 +2410,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 12.5,
-  "wl_alert": 15,
+  "wl_alert": 15.0,
   "wl_warning": 15.5,
-  "wl_danger": 16
+  "wl_danger": 16.0
  },
  {
   "station_code": "0551991WL",
@@ -2379,10 +2424,10 @@
   "lon": 102.1736,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 41,
+  "wl_normal": 41.0,
   "wl_alert": 43.5,
-  "wl_warning": 45,
-  "wl_danger": 46
+  "wl_warning": 45.0,
+  "wl_danger": 46.0
  },
  {
   "station_code": "0552001RF",
@@ -2427,7 +2472,7 @@
   "wl_normal": 34.5,
   "wl_alert": 36.5,
   "wl_warning": 38.5,
-  "wl_danger": 40
+  "wl_danger": 40.0
  },
  {
   "station_code": "0552061RF",
@@ -2469,10 +2514,10 @@
   "lon": 102.545674,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 21,
-  "wl_alert": 24,
-  "wl_warning": 25,
-  "wl_danger": 26
+  "wl_normal": 21.0,
+  "wl_alert": 24.0,
+  "wl_warning": 25.0,
+  "wl_danger": 26.0
  },
  {
   "station_code": "0552101WL",
@@ -2486,7 +2531,7 @@
   "has_rainfall": false,
   "wl_normal": 28.2,
   "wl_alert": 30.5,
-  "wl_warning": 31,
+  "wl_warning": 31.0,
   "wl_danger": 31.5
  },
  {
@@ -2499,7 +2544,7 @@
   "lon": 102.248901,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 50,
+  "wl_normal": 50.0,
   "wl_alert": 51.86,
   "wl_warning": 52.46,
   "wl_danger": 53.66
@@ -2545,9 +2590,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 17.14,
-  "wl_alert": 19,
-  "wl_warning": 21,
-  "wl_danger": 23
+  "wl_alert": 19.0,
+  "wl_warning": 21.0,
+  "wl_danger": 23.0
  },
  {
   "station_code": "0552201RF",
@@ -2589,10 +2634,10 @@
   "lon": 102.143972,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 55,
-  "wl_alert": 58,
-  "wl_warning": 60,
-  "wl_danger": 62
+  "wl_normal": 55.0,
+  "wl_alert": 58.0,
+  "wl_warning": 60.0,
+  "wl_danger": 62.0
  },
  {
   "station_code": "0552241RF",
@@ -2619,10 +2664,10 @@
   "lon": 102.44284,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 37,
-  "wl_alert": 41,
-  "wl_warning": 43,
-  "wl_danger": 45
+  "wl_normal": 37.0,
+  "wl_alert": 41.0,
+  "wl_warning": 43.0,
+  "wl_danger": 45.0
  },
  {
   "station_code": "0552251RF",
@@ -2664,10 +2709,10 @@
   "lon": 102.384879,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 52,
-  "wl_alert": 57,
-  "wl_warning": 59,
-  "wl_danger": 61
+  "wl_normal": 52.0,
+  "wl_alert": 57.0,
+  "wl_warning": 59.0,
+  "wl_danger": 61.0
  },
  {
   "station_code": "0552281RF",
@@ -2697,7 +2742,7 @@
   "wl_normal": 94.95,
   "wl_alert": 96.5,
   "wl_warning": 97.25,
-  "wl_danger": 98
+  "wl_danger": 98.0
  },
  {
   "station_code": "0552291RF",
@@ -2787,7 +2832,7 @@
   "wl_normal": 132.5,
   "wl_alert": 133.6,
   "wl_warning": 134.16,
-  "wl_danger": 135
+  "wl_danger": 135.0
  },
  {
   "station_code": "0552351RF",
@@ -2816,7 +2861,7 @@
   "has_rainfall": false,
   "wl_normal": 1277.5,
   "wl_alert": 1278.7,
-  "wl_warning": 1279,
+  "wl_warning": 1279.0,
   "wl_danger": 1279.3
  },
  {
@@ -2865,6 +2910,21 @@
   "wl_danger": null
  },
  {
+  "station_code": "0552401WL",
+  "state": "Pahang",
+  "name": "Sg. Pahang di Jerantut Feri",
+  "district": "JERANTUT",
+  "river_basin": "Sungai Pahang",
+  "lat": 3.959972,
+  "lon": 102.426092,
+  "has_river_level": true,
+  "has_rainfall": false,
+  "wl_normal": 41.0,
+  "wl_alert": 45.0,
+  "wl_warning": 47.0,
+  "wl_danger": 49.0
+ },
+ {
   "station_code": "0552411RF",
   "state": "Pahang",
   "name": "Pahang Tua",
@@ -2890,9 +2950,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 5.5,
-  "wl_alert": 7,
-  "wl_warning": 8,
-  "wl_danger": 9
+  "wl_alert": 7.0,
+  "wl_warning": 8.0,
+  "wl_danger": 9.0
  },
  {
   "station_code": "0552421RF",
@@ -2919,10 +2979,10 @@
   "lon": 102.645,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 102,
-  "wl_alert": 104,
-  "wl_warning": 105,
-  "wl_danger": 106
+  "wl_normal": 102.0,
+  "wl_alert": 104.0,
+  "wl_warning": 105.0,
+  "wl_danger": 106.0
  },
  {
   "station_code": "0552431RF",
@@ -3067,6 +3127,21 @@
   "river_basin": null,
   "lat": 3.6113290044229,
   "lon": 101.95666425582,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
+  "station_code": "0552561RF",
+  "state": "Pahang",
+  "name": "Kg. Salong",
+  "district": "PEKAN",
+  "river_basin": null,
+  "lat": 3.48792,
+  "lon": 102.92816,
   "has_river_level": false,
   "has_rainfall": true,
   "wl_normal": null,
@@ -3384,10 +3459,10 @@
   "lon": 101.939056,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 66,
-  "wl_alert": 70,
-  "wl_warning": 71,
-  "wl_danger": 72
+  "wl_normal": 66.0,
+  "wl_alert": 70.0,
+  "wl_warning": 71.0,
+  "wl_danger": 72.0
  },
  {
   "station_code": "0552881RF",
@@ -3455,8 +3530,8 @@
   "name": "Pos Leryar",
   "district": "CAMERON HIGHLANDS",
   "river_basin": null,
-  "lat": null,
-  "lon": null,
+  "lat": 4.42587,
+  "lon": 101.520163,
   "has_river_level": false,
   "has_rainfall": true,
   "wl_normal": null,
@@ -3490,7 +3565,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 113.2,
-  "wl_alert": 114,
+  "wl_alert": 114.0,
   "wl_warning": 114.24,
   "wl_danger": 114.8
  },
@@ -3549,10 +3624,10 @@
   "lon": 102.757111,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 14,
-  "wl_alert": 17,
-  "wl_warning": 18,
-  "wl_danger": 19
+  "wl_normal": 14.0,
+  "wl_alert": 17.0,
+  "wl_warning": 18.0,
+  "wl_danger": 19.0
  },
  {
   "station_code": "0553041RF",
@@ -3579,10 +3654,40 @@
   "lon": 102.425667,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 26,
-  "wl_alert": 29,
-  "wl_warning": 31,
-  "wl_danger": 33
+  "wl_normal": 26.0,
+  "wl_alert": 29.0,
+  "wl_warning": 31.0,
+  "wl_danger": 33.0
+ },
+ {
+  "station_code": "0553051RF",
+  "state": "Pahang",
+  "name": "Pekan",
+  "district": "PEKAN",
+  "river_basin": null,
+  "lat": 3.50558,
+  "lon": 103.394356,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
+  "station_code": "0553051WL",
+  "state": "Pahang",
+  "name": "Sg. Pahang di Pekan",
+  "district": "PEKAN",
+  "river_basin": "Sungai Pahang",
+  "lat": 3.50558,
+  "lon": 103.394356,
+  "has_river_level": true,
+  "has_rainfall": false,
+  "wl_normal": 1.0,
+  "wl_alert": 2.44,
+  "wl_warning": 3.05,
+  "wl_danger": 3.66
  },
  {
   "station_code": "0553061RF",
@@ -3612,7 +3717,7 @@
   "wl_normal": 1398.4,
   "wl_alert": 1399.2,
   "wl_warning": 1399.6,
-  "wl_danger": 1400
+  "wl_danger": 1400.0
  },
  {
   "station_code": "0553071RF",
@@ -3654,7 +3759,7 @@
   "lon": 102.411667,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 31,
+  "wl_normal": 31.0,
   "wl_alert": 33.5,
   "wl_warning": 33.8,
   "wl_danger": 34.5
@@ -3665,8 +3770,8 @@
   "name": "JPS Stor Raub",
   "district": "RAUB",
   "river_basin": null,
-  "lat": null,
-  "lon": null,
+  "lat": 3.8055335,
+  "lon": 101.8476862,
   "has_river_level": false,
   "has_rainfall": true,
   "wl_normal": null,
@@ -3759,9 +3864,9 @@
   "lon": 102.055059,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 59,
-  "wl_alert": 62,
-  "wl_warning": 64,
+  "wl_normal": 59.0,
+  "wl_alert": 62.0,
+  "wl_warning": 64.0,
   "wl_danger": 65.5
  },
  {
@@ -3789,10 +3894,10 @@
   "lon": 102.09275,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 49,
-  "wl_alert": 51,
-  "wl_warning": 52,
-  "wl_danger": 53
+  "wl_normal": 49.0,
+  "wl_alert": 51.0,
+  "wl_warning": 52.0,
+  "wl_danger": 53.0
  },
  {
   "station_code": "0553481RF",
@@ -3819,10 +3924,10 @@
   "lon": 102.319999,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 45,
-  "wl_alert": 49,
-  "wl_warning": 51,
-  "wl_danger": 53
+  "wl_normal": 45.0,
+  "wl_alert": 49.0,
+  "wl_warning": 51.0,
+  "wl_danger": 53.0
  },
  {
   "station_code": "0570201RF",
@@ -3910,7 +4015,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 0.5,
-  "wl_alert": 3,
+  "wl_alert": 3.0,
   "wl_warning": 3.15,
   "wl_danger": 3.5
  },
@@ -3939,10 +4044,10 @@
   "lon": 103.033178,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 32,
-  "wl_alert": 34,
-  "wl_warning": 35,
-  "wl_danger": 36
+  "wl_normal": 32.0,
+  "wl_alert": 34.0,
+  "wl_warning": 35.0,
+  "wl_danger": 36.0
  },
  {
   "station_code": "0570261RF",
@@ -4074,10 +4179,10 @@
   "lon": 103.170833,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 10,
-  "wl_alert": 17,
-  "wl_warning": 18,
-  "wl_danger": 19
+  "wl_normal": 10.0,
+  "wl_alert": 17.0,
+  "wl_warning": 18.0,
+  "wl_danger": 19.0
  },
  {
   "station_code": "0600121RF",
@@ -4120,9 +4225,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.5,
-  "wl_alert": 3,
-  "wl_warning": 4,
-  "wl_danger": 5
+  "wl_alert": 3.0,
+  "wl_warning": 4.0,
+  "wl_danger": 5.0
  },
  {
   "station_code": "0600201RF",
@@ -4149,10 +4254,10 @@
   "lon": 103.214572,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 9,
+  "wl_normal": 9.0,
   "wl_alert": 12.5,
-  "wl_warning": 13,
-  "wl_danger": 14
+  "wl_warning": 13.0,
+  "wl_danger": 14.0
  },
  {
   "station_code": "0600211RF",
@@ -4179,10 +4284,10 @@
   "lon": 103.433278,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
-  "wl_alert": 3,
-  "wl_warning": 4,
-  "wl_danger": 5
+  "wl_normal": 1.0,
+  "wl_alert": 3.0,
+  "wl_warning": 4.0,
+  "wl_danger": 5.0
  },
  {
   "station_code": "0600251RF",
@@ -4209,10 +4314,10 @@
   "lon": 103.260833,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 4,
-  "wl_alert": 10,
-  "wl_warning": 11,
-  "wl_danger": 12
+  "wl_normal": 4.0,
+  "wl_alert": 10.0,
+  "wl_warning": 11.0,
+  "wl_danger": 12.0
  },
  {
   "station_code": "0600261RF",
@@ -4299,9 +4404,9 @@
   "lon": 103.261242,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 15,
+  "wl_normal": 15.0,
   "wl_alert": 17.5,
-  "wl_warning": 18,
+  "wl_warning": 18.0,
   "wl_danger": 18.5
  },
  {
@@ -4344,10 +4449,10 @@
   "lon": 103.260183,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 2,
-  "wl_alert": 10,
-  "wl_warning": 12,
-  "wl_danger": 14
+  "wl_normal": 2.0,
+  "wl_alert": 10.0,
+  "wl_warning": 12.0,
+  "wl_danger": 14.0
  },
  {
   "station_code": "0620091RF",
@@ -4374,10 +4479,10 @@
   "lon": 103.21741,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 16,
-  "wl_alert": 18,
-  "wl_warning": 21,
-  "wl_danger": 24
+  "wl_normal": 16.0,
+  "wl_alert": 18.0,
+  "wl_warning": 21.0,
+  "wl_danger": 24.0
  },
  {
   "station_code": "0620121WL",
@@ -4389,8 +4494,8 @@
   "lon": 103.434924,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 0,
-  "wl_alert": 2,
+  "wl_normal": 0.0,
+  "wl_alert": 2.0,
   "wl_warning": 2.5,
   "wl_danger": 3.5
  },
@@ -4449,10 +4554,10 @@
   "lon": 103.086101,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 14,
+  "wl_normal": 14.0,
   "wl_alert": 19.5,
-  "wl_warning": 20,
-  "wl_danger": 21
+  "wl_warning": 20.0,
+  "wl_danger": 21.0
  },
  {
   "station_code": "0630161RF",
@@ -4494,10 +4599,10 @@
   "lon": 103.048098,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 20,
-  "wl_alert": 30,
-  "wl_warning": 32,
-  "wl_danger": 34
+  "wl_normal": 20.0,
+  "wl_alert": 30.0,
+  "wl_warning": 32.0,
+  "wl_danger": 34.0
  },
  {
   "station_code": "0630221RF",
@@ -4539,10 +4644,10 @@
   "lon": 103.410932,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
-  "wl_alert": 2,
-  "wl_warning": 3,
-  "wl_danger": 4
+  "wl_normal": 1.0,
+  "wl_alert": 2.0,
+  "wl_warning": 3.0,
+  "wl_danger": 4.0
  },
  {
   "station_code": "0630241RF",
@@ -4584,8 +4689,8 @@
   "lon": 103.144611,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
-  "wl_alert": 2,
+  "wl_normal": 1.0,
+  "wl_alert": 2.0,
   "wl_warning": 2.4,
   "wl_danger": 2.7
  },
@@ -4659,9 +4764,9 @@
   "lon": 102.941667,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 8,
-  "wl_alert": 12,
-  "wl_warning": 13,
+  "wl_normal": 8.0,
+  "wl_alert": 12.0,
+  "wl_warning": 13.0,
   "wl_danger": 14.5
  },
  {
@@ -4689,9 +4794,9 @@
   "lon": 102.904496,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 6,
+  "wl_normal": 6.0,
   "wl_alert": 10.5,
-  "wl_warning": 12,
+  "wl_warning": 12.0,
   "wl_danger": 13.2
  },
  {
@@ -4719,10 +4824,10 @@
   "lon": 102.96372,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 18,
-  "wl_alert": 19,
-  "wl_warning": 20,
-  "wl_danger": 21
+  "wl_normal": 18.0,
+  "wl_alert": 19.0,
+  "wl_warning": 20.0,
+  "wl_danger": 21.0
  },
  {
   "station_code": "0670361WL",
@@ -4734,9 +4839,9 @@
   "lon": 103.04494,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 2,
-  "wl_alert": 8,
-  "wl_warning": 9,
+  "wl_normal": 2.0,
+  "wl_alert": 8.0,
+  "wl_warning": 9.0,
   "wl_danger": 9.8
  },
  {
@@ -4765,9 +4870,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.5,
-  "wl_alert": 2,
-  "wl_warning": 3,
-  "wl_danger": 4
+  "wl_alert": 2.0,
+  "wl_warning": 3.0,
+  "wl_danger": 4.0
  },
  {
   "station_code": "0670381WL",
@@ -4779,10 +4884,10 @@
   "lon": 102.59599,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 287,
-  "wl_alert": 296,
-  "wl_warning": 297,
-  "wl_danger": 298
+  "wl_normal": 287.0,
+  "wl_alert": 296.0,
+  "wl_warning": 297.0,
+  "wl_danger": 298.0
  },
  {
   "station_code": "0670401RF",
@@ -4811,7 +4916,7 @@
   "has_rainfall": false,
   "wl_normal": 0.5,
   "wl_alert": 1.6,
-  "wl_warning": 2,
+  "wl_warning": 2.0,
   "wl_danger": 2.5
  },
  {
@@ -4840,9 +4945,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 4.5,
-  "wl_alert": 9,
-  "wl_warning": 11,
-  "wl_danger": 13
+  "wl_alert": 9.0,
+  "wl_warning": 11.0,
+  "wl_danger": 13.0
  },
  {
   "station_code": "0670421RF",
@@ -4929,9 +5034,9 @@
   "lon": 103.060389,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 20,
+  "wl_normal": 20.0,
   "wl_alert": 23.5,
-  "wl_warning": 24,
+  "wl_warning": 24.0,
   "wl_danger": 24.5
  },
  {
@@ -4991,7 +5096,7 @@
   "has_rainfall": false,
   "wl_normal": 0.5,
   "wl_alert": 1.6,
-  "wl_warning": 2,
+  "wl_warning": 2.0,
   "wl_danger": 2.4
  },
  {
@@ -5049,10 +5154,10 @@
   "lon": 102.72667,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 138,
-  "wl_alert": 145,
-  "wl_warning": 146,
-  "wl_danger": 147
+  "wl_normal": 138.0,
+  "wl_alert": 145.0,
+  "wl_warning": 146.0,
+  "wl_danger": 147.0
  },
  {
   "station_code": "0670551RF",
@@ -5124,10 +5229,10 @@
   "lon": 102.70969,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 42,
-  "wl_alert": 45,
-  "wl_warning": 46,
-  "wl_danger": 47
+  "wl_normal": 42.0,
+  "wl_alert": 45.0,
+  "wl_warning": 46.0,
+  "wl_danger": 47.0
  },
  {
   "station_code": "0670591RF",
@@ -5199,9 +5304,9 @@
   "lon": 102.815278,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 2,
+  "wl_normal": 2.0,
   "wl_alert": 2.5,
-  "wl_warning": 3,
+  "wl_warning": 3.0,
   "wl_danger": 4.5
  },
  {
@@ -5229,8 +5334,8 @@
   "lon": 102.834092,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 5,
-  "wl_alert": 7,
+  "wl_normal": 5.0,
+  "wl_alert": 7.0,
   "wl_warning": 7.7,
   "wl_danger": 8.4
  },
@@ -5244,10 +5349,10 @@
   "lon": 102.782534,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 3,
-  "wl_alert": 4,
-  "wl_warning": 5,
-  "wl_danger": 6
+  "wl_normal": 3.0,
+  "wl_alert": 4.0,
+  "wl_warning": 5.0,
+  "wl_danger": 6.0
  },
  {
   "station_code": "0680221RF",
@@ -5275,9 +5380,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 8.5,
-  "wl_alert": 11,
-  "wl_warning": 12,
-  "wl_danger": 13
+  "wl_alert": 11.0,
+  "wl_warning": 12.0,
+  "wl_danger": 13.0
  },
  {
   "station_code": "0680261RF",
@@ -5319,10 +5424,10 @@
   "lon": 102.771552,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 0,
-  "wl_alert": 1,
+  "wl_normal": 0.0,
+  "wl_alert": 1.0,
   "wl_warning": 1.5,
-  "wl_danger": 2
+  "wl_danger": 2.0
  },
  {
   "station_code": "0680291RF",
@@ -5364,10 +5469,10 @@
   "lon": 102.8325,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 3,
-  "wl_alert": 4,
-  "wl_warning": 5,
-  "wl_danger": 6
+  "wl_normal": 3.0,
+  "wl_alert": 4.0,
+  "wl_warning": 5.0,
+  "wl_danger": 6.0
  },
  {
   "station_code": "0690081RF",
@@ -5500,9 +5605,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 28.5,
-  "wl_alert": 33,
-  "wl_warning": 34,
-  "wl_danger": 35
+  "wl_alert": 33.0,
+  "wl_warning": 34.0,
+  "wl_danger": 35.0
  },
  {
   "station_code": "0700221RF",
@@ -5559,10 +5664,10 @@
   "lon": 102.561583,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 3,
-  "wl_alert": 4,
-  "wl_warning": 5,
-  "wl_danger": 6
+  "wl_normal": 3.0,
+  "wl_alert": 4.0,
+  "wl_warning": 5.0,
+  "wl_danger": 6.0
  },
  {
   "station_code": "0700271RF",
@@ -5604,7 +5709,7 @@
   "lon": 102.455556,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 8,
+  "wl_normal": 8.0,
   "wl_alert": 10.5,
   "wl_warning": 11.5,
   "wl_danger": 12.5
@@ -5620,8 +5725,8 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 2.3,
-  "wl_alert": 6,
-  "wl_warning": 7,
+  "wl_alert": 6.0,
+  "wl_warning": 7.0,
   "wl_danger": 8.5
  },
  {
@@ -5664,10 +5769,10 @@
   "lon": 102.455287,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
-  "wl_alert": 2,
-  "wl_warning": 3,
-  "wl_danger": 4
+  "wl_normal": 1.0,
+  "wl_alert": 2.0,
+  "wl_warning": 3.0,
+  "wl_danger": 4.0
  },
  {
   "station_code": "0710161WL",
@@ -5679,10 +5784,10 @@
   "lon": 102.479529,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 0,
+  "wl_normal": 0.0,
   "wl_alert": 2.5,
-  "wl_warning": 3,
-  "wl_danger": 4
+  "wl_warning": 3.0,
+  "wl_danger": 4.0
  },
  {
   "station_code": "0720071RF",
@@ -5739,10 +5844,10 @@
   "lon": 102.297742,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 6,
-  "wl_alert": 7,
-  "wl_warning": 8,
-  "wl_danger": 9
+  "wl_normal": 6.0,
+  "wl_alert": 7.0,
+  "wl_warning": 8.0,
+  "wl_danger": 9.0
  },
  {
   "station_code": "0730061RF",
@@ -5784,8 +5889,8 @@
   "lon": 102.14559,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 4,
-  "wl_alert": 9,
+  "wl_normal": 4.0,
+  "wl_alert": 9.0,
   "wl_warning": 9.82,
   "wl_danger": 10.65
  },
@@ -5814,10 +5919,10 @@
   "lon": 102.21313,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 3,
-  "wl_alert": 4,
-  "wl_warning": 5,
-  "wl_danger": 6
+  "wl_normal": 3.0,
+  "wl_alert": 4.0,
+  "wl_warning": 5.0,
+  "wl_danger": 6.0
  },
  {
   "station_code": "0730671RF",
@@ -5844,10 +5949,10 @@
   "lon": 102.23478,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
-  "wl_alert": 3,
-  "wl_warning": 4,
-  "wl_danger": 5
+  "wl_normal": 1.0,
+  "wl_alert": 3.0,
+  "wl_warning": 4.0,
+  "wl_danger": 5.0
  },
  {
   "station_code": "0730761WL",
@@ -5859,10 +5964,10 @@
   "lon": 102.256925,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 19,
-  "wl_alert": 27,
-  "wl_warning": 33,
-  "wl_danger": 34
+  "wl_normal": 19.0,
+  "wl_alert": 27.0,
+  "wl_warning": 33.0,
+  "wl_danger": 34.0
  },
  {
   "station_code": "0730771RF",
@@ -5904,9 +6009,9 @@
   "lon": 102.106406,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 16,
-  "wl_alert": 18,
-  "wl_warning": 21,
+  "wl_normal": 16.0,
+  "wl_alert": 18.0,
+  "wl_warning": 21.0,
   "wl_danger": 22.5
  },
  {
@@ -5919,10 +6024,10 @@
   "lon": 102.19145,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 21,
+  "wl_normal": 21.0,
   "wl_alert": 23.5,
-  "wl_warning": 24,
-  "wl_danger": 25
+  "wl_warning": 24.0,
+  "wl_danger": 25.0
  },
  {
   "station_code": "0730831WL",
@@ -5949,10 +6054,10 @@
   "lon": 101.96671,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 80,
-  "wl_alert": 85,
-  "wl_warning": 86,
-  "wl_danger": 87
+  "wl_normal": 80.0,
+  "wl_alert": 85.0,
+  "wl_warning": 86.0,
+  "wl_danger": 87.0
  },
  {
   "station_code": "0730861RF",
@@ -6010,9 +6115,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 19.1,
-  "wl_alert": 30,
-  "wl_warning": 32,
-  "wl_danger": 33
+  "wl_alert": 30.0,
+  "wl_warning": 32.0,
+  "wl_danger": 33.0
  },
  {
   "station_code": "0730881RF",
@@ -6055,9 +6160,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 605.5,
-  "wl_alert": 676,
-  "wl_warning": 678,
-  "wl_danger": 680
+  "wl_alert": 676.0,
+  "wl_warning": 678.0,
+  "wl_danger": 680.0
  },
  {
   "station_code": "0730921RF",
@@ -6099,10 +6204,10 @@
   "lon": 102.07325,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 53,
-  "wl_alert": 58,
-  "wl_warning": 60,
-  "wl_danger": 61
+  "wl_normal": 53.0,
+  "wl_alert": 58.0,
+  "wl_warning": 60.0,
+  "wl_danger": 61.0
  },
  {
   "station_code": "0730941RF",
@@ -6144,10 +6249,10 @@
   "lon": 102.26537,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 23,
-  "wl_alert": 35,
-  "wl_warning": 38,
-  "wl_danger": 43
+  "wl_normal": 23.0,
+  "wl_alert": 35.0,
+  "wl_warning": 38.0,
+  "wl_danger": 43.0
  },
  {
   "station_code": "0730991RF",
@@ -6189,9 +6294,9 @@
   "lon": 102.41139,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 2,
+  "wl_normal": 2.0,
   "wl_alert": 2.5,
-  "wl_warning": 3,
+  "wl_warning": 3.0,
   "wl_danger": 3.2
  },
  {
@@ -6255,6 +6360,21 @@
   "wl_danger": null
  },
  {
+  "station_code": "0731071RF",
+  "state": "Kelantan",
+  "name": "Gua Musang",
+  "district": "GUA MUSANG",
+  "river_basin": null,
+  "lat": 4.87049,
+  "lon": 101.96072,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
   "station_code": "0731101RF",
   "state": "Kelantan",
   "name": "Jabatan Orang Asli, Kuala Betis",
@@ -6292,6 +6412,21 @@
   "river_basin": null,
   "lat": 5.00776,
   "lon": 102.38307,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
+  "station_code": "0731131RF",
+  "state": "Kelantan",
+  "name": "Kg. Tg. Abd. Rahman Kuala Balah",
+  "district": "JELI",
+  "river_basin": null,
+  "lat": 5.424453,
+  "lon": 101.914775,
   "has_river_level": false,
   "has_rainfall": true,
   "wl_normal": null,
@@ -6414,9 +6549,9 @@
   "lon": 101.81841,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 70,
+  "wl_normal": 70.0,
   "wl_alert": 71.3,
-  "wl_warning": 73,
+  "wl_warning": 73.0,
   "wl_danger": 74.7
  },
  {
@@ -6549,8 +6684,8 @@
   "lon": 102.149219,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 12,
-  "wl_alert": 14,
+  "wl_normal": 12.0,
+  "wl_alert": 14.0,
   "wl_warning": 15.5,
   "wl_danger": 17.5
  },
@@ -6699,10 +6834,10 @@
   "lon": 101.976143,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 5,
-  "wl_alert": 7,
-  "wl_warning": 8,
-  "wl_danger": 9
+  "wl_normal": 5.0,
+  "wl_alert": 7.0,
+  "wl_warning": 8.0,
+  "wl_danger": 9.0
  },
  {
   "station_code": "0740241WL",
@@ -6715,9 +6850,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 0.7,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.5,
-  "wl_danger": 3
+  "wl_danger": 3.0
  },
  {
   "station_code": "0740261RF",
@@ -6774,10 +6909,10 @@
   "lon": 103.915888,
   "has_river_level": true,
   "has_rainfall": true,
-  "wl_normal": 1,
-  "wl_alert": 2,
-  "wl_warning": 3,
-  "wl_danger": 4
+  "wl_normal": 1.0,
+  "wl_alert": 2.0,
+  "wl_warning": 3.0,
+  "wl_danger": 4.0
  },
  {
   "station_code": "1334108",
@@ -6837,7 +6972,7 @@
   "wl_normal": 0.5,
   "wl_alert": 2.4,
   "wl_warning": 2.7,
-  "wl_danger": 3
+  "wl_danger": 3.0
  },
  {
   "station_code": "1436001",
@@ -6865,9 +7000,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": -0.3,
-  "wl_alert": 0,
+  "wl_alert": 0.0,
   "wl_warning": 0.5,
-  "wl_danger": 1
+  "wl_danger": 1.0
  },
  {
   "station_code": "1437001",
@@ -6924,7 +7059,7 @@
   "lon": 103.88311,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 2,
+  "wl_normal": 2.0,
   "wl_alert": 4.7,
   "wl_warning": 5.3,
   "wl_danger": 5.9
@@ -6969,7 +7104,7 @@
   "lon": 104.283571,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 0,
+  "wl_normal": 0.0,
   "wl_alert": 1.1,
   "wl_warning": 1.3,
   "wl_danger": 1.5
@@ -7016,7 +7151,7 @@
   "has_rainfall": false,
   "wl_normal": 3.5,
   "wl_alert": 4.5,
-  "wl_warning": 5,
+  "wl_warning": 5.0,
   "wl_danger": 5.5
  },
  {
@@ -7030,9 +7165,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.2,
-  "wl_alert": 4,
-  "wl_warning": 5,
-  "wl_danger": 6
+  "wl_alert": 4.0,
+  "wl_warning": 5.0,
+  "wl_danger": 6.0
  },
  {
   "station_code": "1535001",
@@ -7089,7 +7224,7 @@
   "lon": 103.646645,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 23,
+  "wl_normal": 23.0,
   "wl_alert": 23.7,
   "wl_warning": 24.2,
   "wl_danger": 24.7
@@ -7149,7 +7284,7 @@
   "lon": 103.768184,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
+  "wl_normal": 1.0,
   "wl_alert": 2.1,
   "wl_warning": 2.5,
   "wl_danger": 2.9
@@ -7194,10 +7329,10 @@
   "lon": 113.800805,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
-  "wl_alert": 3,
+  "wl_normal": 1.0,
+  "wl_alert": 3.0,
   "wl_warning": 3.5,
-  "wl_danger": 4
+  "wl_danger": 4.0
  },
  {
   "station_code": "1539136",
@@ -7284,10 +7419,10 @@
   "lon": 103.53292,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 9,
-  "wl_alert": 12,
-  "wl_warning": 13,
-  "wl_danger": 14
+  "wl_normal": 9.0,
+  "wl_alert": 12.0,
+  "wl_warning": 13.0,
+  "wl_danger": 14.0
  },
  {
   "station_code": "1636002",
@@ -7314,10 +7449,10 @@
   "lon": 103.623889,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 14,
-  "wl_alert": 16,
+  "wl_normal": 14.0,
+  "wl_alert": 16.0,
   "wl_warning": 16.5,
-  "wl_danger": 17
+  "wl_danger": 17.0
  },
  {
   "station_code": "1641001",
@@ -7360,7 +7495,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 2.7,
-  "wl_alert": 3,
+  "wl_alert": 3.0,
   "wl_warning": 3.15,
   "wl_danger": 3.5
  },
@@ -7389,7 +7524,7 @@
   "lon": 103.15288,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
+  "wl_normal": 1.0,
   "wl_alert": 2.5,
   "wl_warning": 2.7,
   "wl_danger": 2.9
@@ -7419,10 +7554,10 @@
   "lon": 103.263496,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 0,
-  "wl_alert": 2,
+  "wl_normal": 0.0,
+  "wl_alert": 2.0,
   "wl_warning": 2.3,
-  "wl_danger": 3
+  "wl_danger": 3.0
  },
  {
   "station_code": "1734002",
@@ -7464,9 +7599,9 @@
   "lon": 103.436806,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 9,
+  "wl_normal": 9.0,
   "wl_alert": 10.5,
-  "wl_warning": 11,
+  "wl_warning": 11.0,
   "wl_danger": 11.5
  },
  {
@@ -7494,7 +7629,7 @@
   "lon": 103.53722,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 15,
+  "wl_normal": 15.0,
   "wl_alert": 17.5,
   "wl_warning": 17.8,
   "wl_danger": 18.1
@@ -7539,7 +7674,7 @@
   "lon": 103.740278,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 4,
+  "wl_normal": 4.0,
   "wl_alert": 7.6,
   "wl_warning": 8.7,
   "wl_danger": 9.8
@@ -7585,7 +7720,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 0.5,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.3,
   "wl_danger": 2.6
  },
@@ -7662,7 +7797,7 @@
   "wl_normal": 0.5,
   "wl_alert": 1.6,
   "wl_warning": 1.8,
-  "wl_danger": 2
+  "wl_danger": 2.0
  },
  {
   "station_code": "1831080",
@@ -7690,7 +7825,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.3,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.1,
   "wl_danger": 2.3
  },
@@ -7720,7 +7855,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 16.5,
-  "wl_alert": 17,
+  "wl_alert": 17.0,
   "wl_warning": 17.1,
   "wl_danger": 17.4
  },
@@ -7749,10 +7884,10 @@
   "lon": 103.296667,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 5,
+  "wl_normal": 5.0,
   "wl_alert": 6.1,
   "wl_warning": 6.6,
-  "wl_danger": 7
+  "wl_danger": 7.0
  },
  {
   "station_code": "1834003",
@@ -7779,7 +7914,7 @@
   "lon": 103.489334,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 19,
+  "wl_normal": 19.0,
   "wl_alert": 20.1,
   "wl_warning": 20.4,
   "wl_danger": 20.7
@@ -7824,10 +7959,10 @@
   "lon": 103.69135,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 26,
-  "wl_alert": 28,
-  "wl_warning": 29,
-  "wl_danger": 30
+  "wl_normal": 26.0,
+  "wl_alert": 28.0,
+  "wl_warning": 29.0,
+  "wl_danger": 30.0
  },
  {
   "station_code": "1839196",
@@ -7854,10 +7989,10 @@
   "lon": 103.9723,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
-  "wl_alert": 3,
-  "wl_warning": 5,
-  "wl_danger": 6
+  "wl_normal": 1.0,
+  "wl_alert": 3.0,
+  "wl_warning": 5.0,
+  "wl_danger": 6.0
  },
  {
   "station_code": "1841002",
@@ -7914,8 +8049,8 @@
   "lon": 102.928686,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
-  "wl_alert": 2,
+  "wl_normal": 1.0,
+  "wl_alert": 2.0,
   "wl_warning": 2.3,
   "wl_danger": 2.5
  },
@@ -7925,7 +8060,7 @@
   "name": "Ladang Air Manis",
   "district": "MUAR",
   "river_basin": null,
-  "lat": 2,
+  "lat": 2.0,
   "lon": 102.69167,
   "has_river_level": false,
   "has_rainfall": true,
@@ -7990,9 +8125,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 0.5,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.5,
-  "wl_danger": 3
+  "wl_danger": 3.0
  },
  {
   "station_code": "1929065",
@@ -8020,7 +8155,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.4,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.09,
   "wl_danger": 2.3
  },
@@ -8079,10 +8214,10 @@
   "lon": 103.182778,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 9,
-  "wl_alert": 10,
-  "wl_warning": 11,
-  "wl_danger": 12
+  "wl_normal": 9.0,
+  "wl_alert": 10.0,
+  "wl_warning": 11.0,
+  "wl_danger": 12.0
  },
  {
   "station_code": "1940001",
@@ -8125,9 +8260,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.2,
-  "wl_alert": 4,
-  "wl_warning": 5,
-  "wl_danger": 6
+  "wl_alert": 4.0,
+  "wl_warning": 5.0,
+  "wl_danger": 6.0
  },
  {
   "station_code": "2026002",
@@ -8186,7 +8321,7 @@
   "has_rainfall": false,
   "wl_normal": 2.2,
   "wl_alert": 2.5,
-  "wl_warning": 3,
+  "wl_warning": 3.0,
   "wl_danger": 3.5
  },
  {
@@ -8229,7 +8364,7 @@
   "lon": 103.069444,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 16,
+  "wl_normal": 16.0,
   "wl_alert": 18.2,
   "wl_warning": 18.7,
   "wl_danger": 19.2
@@ -8245,7 +8380,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.6,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.4,
   "wl_danger": 2.74
  },
@@ -8289,10 +8424,10 @@
   "lon": 103.3225,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 23,
-  "wl_alert": 24,
+  "wl_normal": 23.0,
+  "wl_alert": 24.0,
   "wl_warning": 24.5,
-  "wl_danger": 25
+  "wl_danger": 25.0
  },
  {
   "station_code": "2125001",
@@ -8337,7 +8472,7 @@
   "wl_normal": 0.1,
   "wl_alert": 0.5,
   "wl_warning": 0.8,
-  "wl_danger": 1
+  "wl_danger": 1.0
  },
  {
   "station_code": "2127001",
@@ -8380,7 +8515,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.65,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.3,
   "wl_danger": 2.5
  },
@@ -8395,7 +8530,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 0.52,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 2.3,
   "wl_danger": 2.5
  },
@@ -8470,9 +8605,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 4.1,
-  "wl_alert": 6,
+  "wl_alert": 6.0,
   "wl_warning": 6.5,
-  "wl_danger": 7
+  "wl_danger": 7.0
  },
  {
   "station_code": "2130402",
@@ -8484,10 +8619,10 @@
   "lon": 103.033333,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 11,
+  "wl_normal": 11.0,
   "wl_alert": 12.6,
   "wl_warning": 12.72,
-  "wl_danger": 13
+  "wl_danger": 13.0
  },
  {
   "station_code": "2130422",
@@ -8499,7 +8634,7 @@
   "lon": 103.041049,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 5,
+  "wl_normal": 5.0,
   "wl_alert": 6.55,
   "wl_warning": 6.73,
   "wl_danger": 7.16
@@ -8544,7 +8679,7 @@
   "lon": 103.529518,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 10,
+  "wl_normal": 10.0,
   "wl_alert": 13.8,
   "wl_warning": 14.1,
   "wl_danger": 14.5
@@ -8589,10 +8724,10 @@
   "lon": 102.504753,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 2,
-  "wl_alert": 3,
+  "wl_normal": 2.0,
+  "wl_alert": 3.0,
   "wl_warning": 3.5,
-  "wl_danger": 4
+  "wl_danger": 4.0
  },
  {
   "station_code": "2226001",
@@ -8635,8 +8770,8 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 2.7,
-  "wl_alert": 4,
-  "wl_warning": 5,
+  "wl_alert": 4.0,
+  "wl_warning": 5.0,
   "wl_danger": 5.5
  },
  {
@@ -8679,10 +8814,10 @@
   "lon": 103.19839,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 32,
-  "wl_alert": 35,
-  "wl_warning": 36,
-  "wl_danger": 37
+  "wl_normal": 32.0,
+  "wl_alert": 35.0,
+  "wl_warning": 36.0,
+  "wl_danger": 37.0
  },
  {
   "station_code": "2235001",
@@ -8739,8 +8874,8 @@
   "lon": 102.829241,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
-  "wl_alert": 2,
+  "wl_normal": 1.0,
+  "wl_alert": 2.0,
   "wl_warning": 2.74,
   "wl_danger": 3.3
  },
@@ -8784,7 +8919,7 @@
   "lon": 103.022561,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 36,
+  "wl_normal": 36.0,
   "wl_alert": 39.9,
   "wl_warning": 40.5,
   "wl_danger": 41.1
@@ -8844,10 +8979,10 @@
   "lon": 103.0527,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 45,
+  "wl_normal": 45.0,
   "wl_alert": 45.8,
   "wl_warning": 46.4,
-  "wl_danger": 47
+  "wl_danger": 47.0
  },
  {
   "station_code": "2438001",
@@ -8994,10 +9129,10 @@
   "lon": 102.831603,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 6,
-  "wl_alert": 8,
+  "wl_normal": 6.0,
+  "wl_alert": 8.0,
   "wl_warning": 8.5,
-  "wl_danger": 9
+  "wl_danger": 9.0
  },
  {
   "station_code": "2528414",
@@ -9009,7 +9144,7 @@
   "lon": 102.819444,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 5,
+  "wl_normal": 5.0,
   "wl_alert": 7.92,
   "wl_warning": 8.53,
   "wl_danger": 9.14
@@ -9039,8 +9174,8 @@
   "lon": 112.912388,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 25,
-  "wl_alert": 27,
+  "wl_normal": 25.0,
+  "wl_alert": 27.0,
   "wl_warning": 27.6,
   "wl_danger": 28.2
  },
@@ -9084,7 +9219,7 @@
   "lon": 103.007778,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 34,
+  "wl_normal": 34.0,
   "wl_alert": 36.1,
   "wl_warning": 36.7,
   "wl_danger": 37.3
@@ -9131,7 +9266,7 @@
   "has_rainfall": false,
   "wl_normal": 0.5,
   "wl_alert": 1.8,
-  "wl_warning": 2,
+  "wl_warning": 2.0,
   "wl_danger": 2.2
  },
  {
@@ -9220,9 +9355,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 40.8,
-  "wl_alert": 44,
+  "wl_alert": 44.0,
   "wl_warning": 44.3,
-  "wl_danger": 45
+  "wl_danger": 45.0
  },
  {
   "station_code": "2636170",
@@ -9264,7 +9399,7 @@
   "lon": 103.624022,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
+  "wl_normal": 1.0,
   "wl_alert": 3.2,
   "wl_warning": 3.38,
   "wl_danger": 3.8
@@ -9370,9 +9505,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.5,
-  "wl_alert": 3,
+  "wl_alert": 3.0,
   "wl_warning": 3.3,
-  "wl_danger": 4
+  "wl_danger": 4.0
  },
  {
   "station_code": "3420132",
@@ -9399,10 +9534,10 @@
   "lon": 102.671,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 49,
-  "wl_alert": 51,
-  "wl_warning": 52,
-  "wl_danger": 53
+  "wl_normal": 49.0,
+  "wl_alert": 51.0,
+  "wl_warning": 52.0,
+  "wl_danger": 53.0
  },
  {
   "station_code": "3428001",
@@ -9475,9 +9610,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 1.5,
-  "wl_alert": 3,
-  "wl_warning": 4,
-  "wl_danger": 5
+  "wl_alert": 3.0,
+  "wl_warning": 4.0,
+  "wl_danger": 5.0
  },
  {
   "station_code": "3717001",
@@ -9549,7 +9684,7 @@
   "lon": 103.191397,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 2,
+  "wl_normal": 2.0,
   "wl_alert": 4.6,
   "wl_warning": 6.4,
   "wl_danger": 8.2
@@ -9594,10 +9729,10 @@
   "lon": 103.175,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 10,
-  "wl_alert": 17,
-  "wl_warning": 18,
-  "wl_danger": 19
+  "wl_normal": 10.0,
+  "wl_alert": 17.0,
+  "wl_warning": 18.0,
+  "wl_danger": 19.0
  },
  {
   "station_code": "4232002",
@@ -9650,8 +9785,8 @@
   "name": "JPS Kemaman",
   "district": "KEMAMAN",
   "river_basin": null,
-  "lat": null,
-  "lon": null,
+  "lat": 4.231944,
+  "lon": 103.422222,
   "has_river_level": false,
   "has_rainfall": true,
   "wl_normal": null,
@@ -9759,7 +9894,7 @@
   "lon": 103.43383,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
+  "wl_normal": 1.0,
   "wl_alert": 1.6,
   "wl_warning": 1.9,
   "wl_danger": 2.7
@@ -9806,7 +9941,7 @@
   "has_rainfall": false,
   "wl_normal": 1277.5,
   "wl_alert": 1278.7,
-  "wl_warning": 1279,
+  "wl_warning": 1279.0,
   "wl_danger": 1279.3
  },
  {
@@ -9832,6 +9967,21 @@
   "river_basin": null,
   "lat": 4.694444,
   "lon": 102.005,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
+  "station_code": "4634085",
+  "state": "Terengganu",
+  "name": "Pusat Kesihatan Paka",
+  "district": "DUNGUN",
+  "river_basin": null,
+  "lat": 4.636111,
+  "lon": 103.4375,
   "has_river_level": false,
   "has_rainfall": true,
   "wl_normal": null,
@@ -9879,7 +10029,7 @@
   "lon": 103.204167,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 5,
+  "wl_normal": 5.0,
   "wl_alert": 10.9,
   "wl_warning": 11.7,
   "wl_danger": 12.5
@@ -9954,8 +10104,8 @@
   "lon": 103.147222,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1,
-  "wl_alert": 2,
+  "wl_normal": 1.0,
+  "wl_alert": 2.0,
   "wl_warning": 2.4,
   "wl_danger": 2.7
  },
@@ -10029,9 +10179,9 @@
   "lon": 102.905759,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 6,
+  "wl_normal": 6.0,
   "wl_alert": 10.5,
-  "wl_warning": 12,
+  "wl_warning": 12.0,
   "wl_danger": 13.2
  },
  {
@@ -10090,7 +10240,7 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": null,
-  "wl_alert": 2,
+  "wl_alert": 2.0,
   "wl_warning": 3.2,
   "wl_danger": 3.7
  },
@@ -10120,9 +10270,9 @@
   "has_river_level": true,
   "has_rainfall": true,
   "wl_normal": 28.5,
-  "wl_alert": 33,
-  "wl_warning": 34,
-  "wl_danger": 35
+  "wl_alert": 33.0,
+  "wl_warning": 34.0,
+  "wl_danger": 35.0
  },
  {
   "station_code": "5426003",
@@ -10150,8 +10300,8 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 13.3,
-  "wl_alert": 16,
-  "wl_warning": 17,
+  "wl_alert": 16.0,
+  "wl_warning": 17.0,
   "wl_danger": 17.5
  },
  {
@@ -10179,10 +10329,10 @@
   "lon": 102.822777,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 17,
+  "wl_normal": 17.0,
   "wl_alert": 19.5,
-  "wl_warning": 20,
-  "wl_danger": 21
+  "wl_warning": 20.0,
+  "wl_danger": 21.0
  },
  {
   "station_code": "5524001",
@@ -10315,8 +10465,8 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 2.3,
-  "wl_alert": 6,
-  "wl_warning": 7,
+  "wl_alert": 6.0,
+  "wl_warning": 7.0,
   "wl_danger": 8.5
  },
  {
@@ -10449,7 +10599,7 @@
   "lon": 103.027672,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 35,
+  "wl_normal": 35.0,
   "wl_alert": 36.5,
   "wl_warning": 37.5,
   "wl_danger": 38.5
@@ -10464,10 +10614,10 @@
   "lon": 103.670486,
   "has_river_level": true,
   "has_rainfall": true,
-  "wl_normal": 3,
-  "wl_alert": 4,
-  "wl_warning": 5,
-  "wl_danger": 6
+  "wl_normal": 3.0,
+  "wl_alert": 4.0,
+  "wl_warning": 5.0,
+  "wl_danger": 6.0
  },
  {
   "station_code": "7360911",
@@ -10479,7 +10629,7 @@
   "lon": 103.808577,
   "has_river_level": true,
   "has_rainfall": true,
-  "wl_normal": 0,
+  "wl_normal": 0.0,
   "wl_alert": 1.2,
   "wl_warning": 1.5,
   "wl_danger": 1.8
@@ -10494,10 +10644,10 @@
   "lon": 103.876902,
   "has_river_level": true,
   "has_rainfall": true,
-  "wl_normal": 0,
-  "wl_alert": 1,
+  "wl_normal": 0.0,
+  "wl_alert": 1.0,
   "wl_warning": 1.5,
-  "wl_danger": 2
+  "wl_danger": 2.0
  },
  {
   "station_code": "7668291",
@@ -10524,8 +10674,8 @@
   "lon": 101.405166,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 1007,
-  "wl_alert": 1008,
+  "wl_normal": 1007.0,
+  "wl_alert": 1008.0,
   "wl_warning": 1009.02,
   "wl_danger": 1010.22
  },

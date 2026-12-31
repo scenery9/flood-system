@@ -92,7 +92,6 @@
   {"id": "BKLT0018", "name": "TAMAN MAS SEPANG (F2)", "state": "Selangor", "district": "SEPANG", "normal": 1.522, "alert": 2.0, "warning": 3.0, "danger": 5.0, "lat": 2.97385, "lon": 101.57729},
   {"id": "BKLT0018L", "name": "P/A KG. TELUK PULAI", "state": "Selangor", "river": "SG. LANGAT", "district": "KUALA LANGAT", "normal": 0.7, "alert": 1.3, "warning": 1.6, "danger": 1.9, "lat": 2.86314, "lon": 101.44543},
   {"id": "BKLT0022L", "name": "RS BATU 8", "state": "Selangor", "river": "SG LANGAT", "district": "KUALA LANGAT", "normal": 0.1, "alert": 3.5, "warning": 4.0, "danger": 4.5, "lat": 2.93905, "lon": 101.42206},
-  {"id": "BKSL0004L", "name": "SAUJANA AMAN", "state": "Selangor", "river": "SG. BULOH", "district": "KUALA SELANGOR", "normal": 5.0, "alert": 6.5, "warning": 7.0, "danger": 7.5, "lat": 3.23782, "lon": 101.47723},
   {"id": "BKSL0005L", "name": "PARIT MAHANG", "state": "Selangor", "river": "SG. BULOH", "district": "KUALA SELANGOR", "normal": 1.0, "alert": 3.5, "warning": 4.0, "danger": 4.5, "lat": 3.29724, "lon": 101.37845},
   {"id": "BKSL0006", "name": "P/A PEKAN SG. BULOH SASARAN (F2)", "state": "Selangor", "district": "KUALA SELANGOR", "normal": -0.264, "alert": 1.0, "warning": 1.3, "danger": 1.5, "lat": 3.25556, "lon": 101.30321},
   {"id": "BKSL0009", "name": "PINTU AIR TANJONG KARANG (F2)", "state": "Selangor", "district": "KUALA SELANGOR", "normal": -0.3, "alert": 1.5, "warning": 1.8, "danger": 2.1, "lat": 3.42828, "lon": 101.17641},

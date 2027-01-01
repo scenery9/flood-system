@@ -1,6 +1,7 @@
 {
   "0290141WL": "wrong_flood_levels",
   "029022WL": "wrong_flood_levels",
+  "0310271WL": "few_readings",
   "2222402": "few_readings",
   "BGBK0023": "stuck_sensor",
   "BGBK0045L": "few_readings",
@@ -10,7 +11,6 @@
   "BHSL0006": "stuck_sensor",
   "BHSL0007": "stuck_sensor",
   "BHSL0009": "stuck_sensor",
-  "BKSL0004L": "few_readings",
   "BKSL0024L": "wrong_flood_levels",
   "BPTL0051": "wrong_flood_levels",
   "BSBM0003": "stuck_sensor",

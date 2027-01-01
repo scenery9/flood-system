@@ -30,12 +30,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  material_ui: ^1.1.0
+  material_ui: ^1.14.0
   # Backend rules (lock rules, settings, ...) from this repo.
   flood_core:
     path: ../packages/flood_core
   # Phone fingerprint / face / PIN prompt.
-  local_auth: ^3.0.2
+  local_auth: ^3.0.4
   # Saves small values (e.g. the lock choice) on the phone.
   shared_preferences: ^2.5.3
   # Opens the phone dialer (999), SMS and Google Maps directions.
@@ -43,15 +43,15 @@ dependencies:
   # Read aloud for the AI forecast (phone's own text-to-speech).
   flutter_tts: ^4.2.5
   # Street map (OpenStreetMap tiles) and the route line.
-  flutter_map: ^8.3.0
+  flutter_map: ^8.4.0
   latlong2: ^0.10.1
   # Talks to Supabase (live data, routes, push alert settings).
-  http: ^1.2.2
+  http: ^1.7.0
   # The phone's location (falls back to a sample point if refused).
-  geolocator: ^14.0.2
+  geolocator: ^14.2.0
   # Push flood alerts (needs android/app/google-services.json; off without it).
-  firebase_core: ^5.1.0
-  firebase_messaging: ^17.0.1
+  firebase_core: ^5.3.0
+  firebase_messaging: ^17.2.0
   # "Choose from contacts" for the emergency contact (the phone's own picker,
   # no contacts permission needed).
   flutter_native_contact_picker: ^0.0.11

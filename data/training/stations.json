@@ -2385,6 +2385,21 @@
   "wl_danger": null
  },
  {
+  "station_code": "0551801RF",
+  "state": "Pahang",
+  "name": "Ladang Boh (Kwsn. Kilang) F1",
+  "district": "CAMERON HIGHLANDS",
+  "river_basin": null,
+  "lat": 4.44789,
+  "lon": 101.42699,
+  "has_river_level": false,
+  "has_rainfall": true,
+  "wl_normal": null,
+  "wl_alert": null,
+  "wl_warning": null,
+  "wl_danger": null
+ },
+ {
   "station_code": "0551831RF",
   "state": "Pahang",
   "name": "Kg. Chebong",
@@ -2957,12 +2972,12 @@
  {
   "station_code": "0552341RF",
   "state": "Pahang",
-  "name": "Kg. Peruas",
+  "name": "Sg. Dong di Kg. Peruas",
   "district": "RAUB",
   "river_basin": "Sungai Pahang",
   "lat": 3.943527,
   "lon": 102.018345,
-  "has_river_level": false,
+  "has_river_level": true,
   "has_rainfall": true,
   "wl_normal": 132.5,
   "wl_alert": 133.6,
@@ -9265,9 +9280,9 @@
   "has_river_level": true,
   "has_rainfall": false,
   "wl_normal": 7.3,
-  "wl_alert": 7.92,
-  "wl_warning": 8.53,
-  "wl_danger": 9.14
+  "wl_alert": 7.54,
+  "wl_warning": 7.92,
+  "wl_danger": 8.53
  },
  {
   "station_code": "2527004",
@@ -9744,10 +9759,10 @@
   "lon": 102.671,
   "has_river_level": true,
   "has_rainfall": false,
-  "wl_normal": 49.0,
-  "wl_alert": 51.0,
-  "wl_warning": 52.0,
-  "wl_danger": 53.0
+  "wl_normal": 49,
+  "wl_alert": 51,
+  "wl_warning": 52,
+  "wl_danger": 53
  },
  {
   "station_code": "3428001",
